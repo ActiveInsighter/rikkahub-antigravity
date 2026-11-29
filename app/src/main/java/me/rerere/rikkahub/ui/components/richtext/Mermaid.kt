@@ -222,7 +222,7 @@ fun Mermaid(
                 },
             )
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = !isRendered,
                 enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(180)),
