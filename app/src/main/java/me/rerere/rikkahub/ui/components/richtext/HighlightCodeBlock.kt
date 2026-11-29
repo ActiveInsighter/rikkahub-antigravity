@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -120,7 +122,10 @@ fun HighlightCodeBlock(
         mutableStateOf((svgPreviewByDefault && svg != null) || isMermaid)
     }
     var showSvgFullscreen by remember(svg) { mutableStateOf(false) }
-    var exportMermaidPng by remember(code, isMermaid) { mutableStateOf<(() -> Unit)?>(null) }
+    val mermaid = if (isMermaid) rememberMermaidPreviewState(code) else null
+    var showMermaidFullscreen by remember(mermaid) { mutableStateOf(false) }
+    var exportMermaidPng by remember(mermaid) { mutableStateOf<(() -> Unit)?>(null) }
+    val downloadMermaidPng = previewMode && mermaid != null
 
     var isExpanded by remember(settings.displaySetting.codeBlockAutoCollapse) {
         mutableStateOf(!settings.displaySetting.codeBlockAutoCollapse)
@@ -161,22 +166,11 @@ fun HighlightCodeBlock(
                 previewMode = previewMode,
                 canInlinePreview = canInlinePreview,
                 onTogglePreviewMode = { previewMode = !previewMode },
-                onDownloadOverride = if (previewMode && isMermaid) exportMermaidPng else null,
+                onDownloadOverride = if (downloadMermaidPng) exportMermaidPng else null,
+                downloadEnabled = !downloadMermaidPng || exportMermaidPng != null,
                 onFullscreen = when {
                     svg != null -> { { showSvgFullscreen = true } }
-                    isMermaid -> {
-                        val navigator = LocalNavController.current
-                        val colorScheme = MaterialTheme.colorScheme
-                        val open: () -> Unit = {
-                            val fullscreenHtml = buildMermaidFullscreenHtml(
-                                code = code,
-                                colorScheme = colorScheme,
-                            )
-                            val contentId = WebViewContentCache.store(context.cacheDir, fullscreenHtml)
-                            navigator.navigate(Screen.WebView(contentId = contentId))
-                        }
-                        open
-                    }
+                    mermaid != null -> { { showMermaidFullscreen = true } }
                     canInlinePreview && normalizedLanguage == "html" -> {
                         val navigator = LocalNavController.current
                         val open: () -> Unit = {
@@ -197,6 +191,13 @@ fun HighlightCodeBlock(
                 bottom = 12.dp,
             )
         ) {
+            if (mermaid != null) {
+                MermaidPreview(
+                    state = mermaid,
+                    visible = previewMode,
+                    onExportReady = { exportMermaidPng = it },
+                )
+            }
             when {
                 previewMode && svg != null -> {
                     SvgPreview(
@@ -208,14 +209,7 @@ fun HighlightCodeBlock(
                 previewMode && normalizedLanguage == "html" -> {
                     HtmlCodePreview(code, Modifier.fillMaxWidth().height(200.dp))
                 }
-                previewMode && isMermaid -> {
-                    Mermaid(
-                        code = code,
-                        modifier = Modifier.fillMaxWidth(),
-                        showActions = false,
-                        onExportReady = { exportMermaidPng = it },
-                    )
-                }
+                previewMode && mermaid != null -> Unit
                 else -> {
                     val textStyle = LocalTextStyle.current.merge(codeBlockTextStyle(settings.displaySetting.fontSizeRatio))
                     val codeLines = remember(code) { code.lines() }
@@ -288,6 +282,9 @@ fun HighlightCodeBlock(
     }
     if (showSvgFullscreen && svg != null) {
         SvgPreviewDialog(svg, onDismiss = { showSvgFullscreen = false })
+    }
+    if (showMermaidFullscreen && mermaid != null) {
+        MermaidPreviewDialog(mermaid, onDismiss = { showMermaidFullscreen = false })
     }
 }
 
@@ -402,6 +399,7 @@ private fun HighlightCodeActions(
     canInlinePreview: Boolean = false,
     onTogglePreviewMode: () -> Unit,
     onDownloadOverride: (() -> Unit)? = null,
+    downloadEnabled: Boolean = true,
     onFullscreen: (() -> Unit)?,
 ) {
     Row(
@@ -427,10 +425,10 @@ private fun HighlightCodeActions(
             Icon(
                 imageVector = HugeIcons.Download04,
                 contentDescription = stringResource(id = R.string.chat_page_save),
-                tint = iconTint,
+                tint = if (downloadEnabled) iconTint else iconTint.copy(alpha = 0.38f),
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .onClick {
+                    .clickable(enabled = downloadEnabled, role = Role.Button) {
                         if (onDownloadOverride != null) {
                             onDownloadOverride()
                         } else {

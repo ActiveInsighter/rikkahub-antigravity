@@ -103,6 +103,7 @@ fun WebView(
     onCreated: (WebView) -> Unit = {},
     onUpdated: (WebView) -> Unit = {},
     showLoadingIndicator: Boolean = true,
+    reuseView: Boolean = true,
 ) {
     // Remember the clients based on the state
     val webChromeClient = remember { MyWebChromeClient(state) }
@@ -138,13 +139,18 @@ fun WebView(
                 }
             },
             modifier = Modifier.fillMaxWidth(), // Make WebView fill the width
-            onReset = {
-                it.resetState(state.interfaces)
-                Log.d(TAG, "AndroidView: Resetting WebView")
+            onReset = if (reuseView) {
+                { view ->
+                    view.resetState(state.interfaces)
+                    Log.d(TAG, "AndroidView: Resetting WebView")
+                }
+            } else {
+                null
             },
             onRelease = {
                 if (state.webView === it) {
                     state.webView = null
+                    state.lastLoadedData = null
                 }
                 it.release(state.interfaces)
                 Log.d(TAG, "AndroidView: Releasing WebView")
