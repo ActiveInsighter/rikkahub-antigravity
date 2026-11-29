@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -80,7 +79,6 @@ internal fun DocTabs(
     val safeIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
 
     val useCodeLayout = isCodeTabs || remember(tabs) { tabs.all { it.isSingleCodeBlock() } }
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
 
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
@@ -115,8 +113,7 @@ internal fun DocTabs(
 
     Surface(
         shape = if (useCodeLayout) RectangleShape else RoundedCornerShape(16.dp),
-        color = if (useCodeLayout) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = if (useCodeLayout) null else BorderStroke(1.dp, borderColor),
+        color = if (useCodeLayout) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(
@@ -199,10 +196,6 @@ internal fun DocTabs(
                             ),
                     )
                 }
-            }
-
-            if (!useCodeLayout) {
-                Box(Modifier.fillMaxWidth().height(0.8.dp).background(borderColor))
             }
 
             AnimatedContent(

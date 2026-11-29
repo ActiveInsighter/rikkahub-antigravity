@@ -114,11 +114,13 @@ fun HighlightCodeBlock(
     val svg = remember(code, normalizedLanguage, completeCodeBlock) {
         if (completeCodeBlock && normalizedLanguage == "svg") code.toByteArray() else null
     }
-    val canInlinePreview = svg != null || (completeCodeBlock && normalizedLanguage == "html")
+    val isMermaid = completeCodeBlock && normalizedLanguage == "mermaid"
+    val canInlinePreview = svg != null || (completeCodeBlock && normalizedLanguage == "html") || isMermaid
     var previewMode by remember(canInlinePreview, code, normalizedLanguage, svgPreviewByDefault) {
-        mutableStateOf(svgPreviewByDefault && svg != null)
+        mutableStateOf((svgPreviewByDefault && svg != null) || isMermaid)
     }
     var showSvgFullscreen by remember(svg) { mutableStateOf(false) }
+    var exportMermaidPng by remember(code, isMermaid) { mutableStateOf<(() -> Unit)?>(null) }
 
     var isExpanded by remember(settings.displaySetting.codeBlockAutoCollapse) {
         mutableStateOf(!settings.displaySetting.codeBlockAutoCollapse)
@@ -159,8 +161,23 @@ fun HighlightCodeBlock(
                 previewMode = previewMode,
                 canInlinePreview = canInlinePreview,
                 onTogglePreviewMode = { previewMode = !previewMode },
+                onDownloadOverride = if (previewMode && isMermaid) exportMermaidPng else null,
                 onFullscreen = when {
                     svg != null -> { { showSvgFullscreen = true } }
+                    isMermaid -> {
+                        val navigator = LocalNavController.current
+                        val colorScheme = MaterialTheme.colorScheme
+                        val open: () -> Unit = {
+                            val fullscreenHtml = buildMermaidHtml(
+                                code = code,
+                                colorScheme = colorScheme,
+                                fullscreen = true,
+                            )
+                            val contentId = WebViewContentCache.store(context.cacheDir, fullscreenHtml)
+                            navigator.navigate(Screen.WebView(contentId = contentId))
+                        }
+                        open
+                    }
                     canInlinePreview && normalizedLanguage == "html" -> {
                         val navigator = LocalNavController.current
                         val open: () -> Unit = {
@@ -192,10 +209,12 @@ fun HighlightCodeBlock(
                 previewMode && normalizedLanguage == "html" -> {
                     HtmlCodePreview(code, Modifier.fillMaxWidth().height(200.dp))
                 }
-                completeCodeBlock && normalizedLanguage == "mermaid" -> {
+                previewMode && isMermaid -> {
                     Mermaid(
                         code = code,
                         modifier = Modifier.fillMaxWidth(),
+                        showActions = false,
+                        onExportReady = { exportMermaidPng = it },
                     )
                 }
                 else -> {
@@ -383,6 +402,7 @@ private fun HighlightCodeActions(
     previewMode: Boolean = false,
     canInlinePreview: Boolean = false,
     onTogglePreviewMode: () -> Unit,
+    onDownloadOverride: (() -> Unit)? = null,
     onFullscreen: (() -> Unit)?,
 ) {
     Row(
@@ -412,30 +432,35 @@ private fun HighlightCodeActions(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .onClick {
-                        val extension = when (language.lowercase()) {
-                            "kotlin" -> "kt"
-                            "java" -> "java"
-                            "python" -> "py"
-                            "javascript" -> "js"
-                            "typescript" -> "ts"
-                            "cpp", "c++" -> "cpp"
-                            "c" -> "c"
-                            "html" -> "html"
-                            "css" -> "css"
-                            "xml" -> "xml"
-                            "json" -> "json"
-                            "yaml", "yml" -> "yml"
-                            "markdown", "md" -> "md"
-                            "sql" -> "sql"
-                            "sh", "bash" -> "sh"
-                            "svg" -> "svg"
-                            else -> "txt"
+                        if (onDownloadOverride != null) {
+                            onDownloadOverride()
+                        } else {
+                            val extension = when (language.lowercase()) {
+                                "kotlin" -> "kt"
+                                "java" -> "java"
+                                "python" -> "py"
+                                "javascript" -> "js"
+                                "typescript" -> "ts"
+                                "cpp", "c++" -> "cpp"
+                                "c" -> "c"
+                                "html" -> "html"
+                                "css" -> "css"
+                                "xml" -> "xml"
+                                "json" -> "json"
+                                "yaml", "yml" -> "yml"
+                                "markdown", "md" -> "md"
+                                "mermaid" -> "mmd"
+                                "sql" -> "sql"
+                                "sh", "bash" -> "sh"
+                                "svg" -> "svg"
+                                else -> "txt"
+                            }
+                            createDocumentLauncher.launch(
+                                "code_${
+                                    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                                }.$extension"
+                            )
                         }
-                        createDocumentLauncher.launch(
-                            "code_${
-                                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                            }.$extension"
-                        )
                     }
                     .padding(4.dp)
                     .size(iconSize)
