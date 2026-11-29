@@ -168,10 +168,9 @@ fun HighlightCodeBlock(
                         val navigator = LocalNavController.current
                         val colorScheme = MaterialTheme.colorScheme
                         val open: () -> Unit = {
-                            val fullscreenHtml = buildMermaidHtml(
+                            val fullscreenHtml = buildMermaidFullscreenHtml(
                                 code = code,
                                 colorScheme = colorScheme,
-                                fullscreen = true,
                             )
                             val contentId = WebViewContentCache.store(context.cacheDir, fullscreenHtml)
                             navigator.navigate(Screen.WebView(contentId = contentId))

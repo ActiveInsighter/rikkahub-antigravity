@@ -102,6 +102,7 @@ fun WebView(
     modifier: Modifier = Modifier,
     onCreated: (WebView) -> Unit = {},
     onUpdated: (WebView) -> Unit = {},
+    showLoadingIndicator: Boolean = true,
 ) {
     // Remember the clients based on the state
     val webChromeClient = remember { MyWebChromeClient(state) }
@@ -196,7 +197,7 @@ fun WebView(
         )
 
         // Loading Progress Indicator
-        if (state.isLoading) {
+        if (showLoadingIndicator && state.isLoading) {
             LinearProgressIndicator(
                 progress = { state.loadingProgress },
                 modifier = Modifier.fillMaxWidth()
