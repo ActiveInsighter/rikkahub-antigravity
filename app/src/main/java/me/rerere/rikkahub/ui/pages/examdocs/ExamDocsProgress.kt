@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -26,12 +27,12 @@ import me.rerere.rikkahub.data.examdocs.supportsCloudProgress
 import org.koin.compose.koinInject
 import java.util.IdentityHashMap
 
-internal data class DocsReadingProgress(
+internal class DocsReadingProgress(
     val page: DocsPageKey?,
-    val snapshot: DocsPageProgress?,
+    val snapshotState: State<DocsPageProgress?>,
     val identities: Map<ExamDocsSegment.CustomBlock, DocsQuestionKey>,
     val repository: DocsProgressRepository,
-    val storageError: String?,
+    val storageErrorState: State<String?>,
 )
 
 internal val LocalDocsReadingProgress = staticCompositionLocalOf<DocsReadingProgress?> { null }
@@ -65,10 +66,13 @@ internal fun ExamDocsProgressProvider(
     }
     key(page) {
         val progress = remember(page) { if (page == null) flowOf(null) else repository.page(page) }
-        val snapshot by progress.collectAsStateWithLifecycle(initialValue = null)
-        val storageError by repository.storageError.collectAsStateWithLifecycle()
+        val snapshotState = progress.collectAsStateWithLifecycle(initialValue = null)
+        val storageErrorState = repository.storageError.collectAsStateWithLifecycle()
+        val readingProgress = remember(page, snapshotState, identities, repository, storageErrorState) {
+            DocsReadingProgress(page, snapshotState, identities, repository, storageErrorState)
+        }
         CompositionLocalProvider(
-            LocalDocsReadingProgress provides DocsReadingProgress(page, snapshot, identities, repository, storageError),
+            LocalDocsReadingProgress provides readingProgress,
             content = content,
         )
     }

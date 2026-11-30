@@ -40,6 +40,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -151,11 +152,22 @@ private data class DockBlankKey(
     }
 
     private fun normalize(value: String): String = value.trim().lowercase()
-        .replace(Regex("""\s+"""), if (kind == "math") "" else " ")
+        .replace(dockBlankWhitespaceRegex, if (kind == "math") "" else " ")
 }
 
+private val dockBlankWhitespaceRegex = Regex("""\s+""")
+
+internal data class PageQuestionSpec(
+    val id: String,
+    val label: String,
+    val blockIndex: Int,
+    val type: String?,
+    val blankKeys: List<DockBlankKey>,
+    val correctOptions: Set<String>,
+)
+
 private fun evaluateDocQuestionStatus(
-    block: ExamDocsSegment.CustomBlock,
+    spec: PageQuestionSpec,
     saved: DocsSavedAnswer?,
 ): DocQuestionStatus {
     if (saved == null) return DocQuestionStatus.Idle
@@ -167,7 +179,7 @@ private fun evaluateDocQuestionStatus(
         return if (hasDraft) DocQuestionStatus.Draft else DocQuestionStatus.Idle
     }
 
-    val type = block.attrs["type"]
+    val type = spec.type
     if (type.equals("Essay", ignoreCase = true)) {
         return when (answer.selected.firstOrNull()) {
             "A" -> DocQuestionStatus.Correct
@@ -178,46 +190,30 @@ private fun evaluateDocQuestionStatus(
     }
 
     if (type.equals("Blank", ignoreCase = true)) {
-        val blankKeys = block.attrs["blanks"]
-            ?.let { runCatching { Json.decodeFromString<List<DockBlankKey>>(it) }.getOrNull() }
-            .orEmpty()
+        val blankKeys = spec.blankKeys
         val blankCount = maxOf(1, blankKeys.size, answer.values.size)
-        val matches = (0 until blankCount).map { index ->
-            when {
+        var correctCount = 0
+        var checkedCount = 0
+        for (index in 0 until blankCount) {
+            val matched = when {
                 "blank:$index:correct" in answer.selected -> true
                 "blank:$index:incorrect" in answer.selected -> false
                 else -> blankKeys.getOrNull(index)?.matches(answer.values.getOrElse(index) { "" })
             }
+            if (matched != null) {
+                checkedCount++
+                if (matched) correctCount++
+            }
         }
-        val correctCount = matches.count { it == true }
-        val checkedCount = matches.count { it != null }
         return when {
             checkedCount == 0 -> DocQuestionStatus.Recorded
-            correctCount == matches.size -> DocQuestionStatus.Correct
+            correctCount == blankCount -> DocQuestionStatus.Correct
             correctCount > 0 -> DocQuestionStatus.Partial
             else -> DocQuestionStatus.Incorrect
         }
     }
 
-    val correct = if (type.equals("Boolean", ignoreCase = true)) {
-        when (block.attrs["answer"]?.lowercase()?.toBooleanStrictOrNull()) {
-            true -> setOf("A")
-            false -> setOf("B")
-            else -> emptySet()
-        }
-    } else {
-        block.blocks.filterIsInstance<ExamDocsSegment.CustomBlock>()
-            .filter { it.type == "option" }
-            .mapIndexedNotNull { index, option ->
-                if (option.attrs["correct"] == "true") {
-                    option.attrs["label"] ?: ('A' + index).toString()
-                } else {
-                    null
-                }
-            }
-            .toSet()
-    }
-
+    val correct = spec.correctOptions
     return when {
         correct.isEmpty() -> DocQuestionStatus.Recorded
         answer.selected.toSet() == correct -> DocQuestionStatus.Correct
@@ -226,11 +222,11 @@ private fun evaluateDocQuestionStatus(
     }
 }
 
-private fun collectPageQuestions(
+private fun collectPageQuestionSpecs(
     document: ExamDocsDocument,
     reading: DocsReadingProgress?,
-): List<PageQuestionItem> {
-    val items = mutableListOf<PageQuestionItem>()
+): List<PageQuestionSpec> {
+    val items = mutableListOf<PageQuestionSpec>()
     var ordinal = 0
     fun visit(segments: List<ExamDocsSegment>, topBlockIndex: Int) {
         for (segment in segments) {
@@ -240,13 +236,42 @@ private fun collectPageQuestions(
                 val label = segment.attrs["number"]?.takeIf(String::isNotBlank) ?: ordinal.toString()
                 val identity = reading?.identities?.get(segment)
                 val keyId = identity?.answerId ?: "local:$ordinal"
-                val saved = identity?.let { reading.snapshot?.answers?.get(it.answerId) }
+                val type = segment.attrs["type"]
+                val blankKeys = if (type.equals("Blank", ignoreCase = true)) {
+                    segment.attrs["blanks"]
+                        ?.let { runCatching { Json.decodeFromString<List<DockBlankKey>>(it) }.getOrNull() }
+                        .orEmpty()
+                } else {
+                    emptyList()
+                }
+                val correctOptions = if (type.equals("Boolean", ignoreCase = true)) {
+                    when (segment.attrs["answer"]?.lowercase()?.toBooleanStrictOrNull()) {
+                        true -> setOf("A")
+                        false -> setOf("B")
+                        else -> emptySet()
+                    }
+                } else if (!type.equals("Essay", ignoreCase = true) && !type.equals("Blank", ignoreCase = true)) {
+                    segment.blocks.filterIsInstance<ExamDocsSegment.CustomBlock>()
+                        .filter { it.type == "option" }
+                        .mapIndexedNotNull { index, option ->
+                            if (option.attrs["correct"] == "true") {
+                                option.attrs["label"] ?: ('A' + index).toString()
+                            } else {
+                                null
+                            }
+                        }
+                        .toSet()
+                } else {
+                    emptySet()
+                }
                 items.add(
-                    PageQuestionItem(
+                    PageQuestionSpec(
                         id = keyId,
                         label = label,
                         blockIndex = topBlockIndex,
-                        status = evaluateDocQuestionStatus(segment, saved),
+                        type = type,
+                        blankKeys = blankKeys,
+                        correctOptions = correctOptions,
                     ),
                 )
             }
@@ -292,12 +317,28 @@ internal fun ExamDocsQuestionDock(
     hazeState: HazeState,
     displaySetting: DisplaySetting,
     modifier: Modifier = Modifier,
+    firstVisibleBlockIndex: () -> Int = { listState.firstVisibleItemIndex },
+    blockToLazyIndex: (Int) -> Int = { it },
 ) {
     val reading = LocalDocsReadingProgress.current
-    val items = remember(document, reading?.snapshot, reading?.identities) {
-        collectPageQuestions(document, reading)
+    val specs = remember(document, reading?.identities) {
+        collectPageQuestionSpecs(document, reading)
     }
-    if (items.isEmpty()) return
+    if (specs.isEmpty()) return
+
+    val items by remember(specs, reading) {
+        derivedStateOf {
+            val answers = reading?.snapshotState?.value?.answers
+            specs.map { spec ->
+                PageQuestionItem(
+                    id = spec.id,
+                    label = spec.label,
+                    blockIndex = spec.blockIndex,
+                    status = evaluateDocQuestionStatus(spec, answers?.get(spec.id)),
+                )
+            }
+        }
+    }
 
     val stopwatch = remember(document.sourceUrl) { DockStopwatchState() }
     var showSheet by remember { mutableStateOf(false) }
@@ -309,7 +350,7 @@ internal fun ExamDocsQuestionDock(
 
     Surface(
         onClick = {
-            val visibleIndex = listState.firstVisibleItemIndex
+            val visibleIndex = firstVisibleBlockIndex()
             currentQuestionId = items.lastOrNull { it.blockIndex <= visibleIndex }?.id ?: items.firstOrNull()?.id
             showSheet = true
         },
@@ -370,14 +411,14 @@ internal fun ExamDocsQuestionDock(
                 currentQuestionId = currentQuestionId,
                 stopwatch = stopwatch,
                 onMarkHere = {
-                    val visibleIndex = listState.firstVisibleItemIndex
+                    val visibleIndex = firstVisibleBlockIndex()
                     val target = items.lastOrNull { it.blockIndex <= visibleIndex } ?: items.firstOrNull()
                     stopwatch.mark(target?.id, target?.label)
                 },
                 onJumpToQuestion = { blockIndex ->
                     showSheet = false
                     scope.launch {
-                        listState.animateScrollToItem(blockIndex)
+                        listState.animateScrollToItem(blockToLazyIndex(blockIndex))
                     }
                 },
             )
@@ -391,7 +432,18 @@ private fun DockStatusRing(
     modifier: Modifier = Modifier,
 ) {
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-    val segmentColors = items.map { statusAccentColor(it.status) }
+    val dark = LocalDarkMode.current
+    val scheme = MaterialTheme.colorScheme
+    val colorByStatus = remember(dark, scheme) {
+        mapOf(
+            DocQuestionStatus.Idle to scheme.outlineVariant.copy(alpha = 0.5f),
+            DocQuestionStatus.Draft to scheme.secondary.copy(alpha = 0.75f),
+            DocQuestionStatus.Correct to if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A),
+            DocQuestionStatus.Partial to if (dark) Color(0xFFFBBF24) else Color(0xFFD97706),
+            DocQuestionStatus.Incorrect to scheme.error,
+            DocQuestionStatus.Recorded to scheme.primary,
+        )
+    }
 
     Canvas(modifier = modifier) {
         val strokePx = 3.2.dp.toPx()
@@ -405,7 +457,8 @@ private fun DockStatusRing(
         val step = 360f / count
         val gap = if (count > 1) minOf(8f, step * 0.28f) else 0f
         val sweep = (step - gap).coerceAtLeast(1f)
-        segmentColors.forEachIndexed { index, color ->
+        items.forEachIndexed { index, item ->
+            val color = colorByStatus.getValue(item.status)
             val startAngle = -90f + index * step + gap / 2f
             drawArc(
                 color = color,

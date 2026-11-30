@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -22,8 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +65,7 @@ private const val PREFETCH_GROUP = 8
 @Composable
 internal fun rememberDocMathLayouts(document: ExamDocsDocument): DocMathLayouts {
     val context = LocalContext.current.applicationContext
-    return remember(document, context) { DocMathLayouts(context) }
+    return remember(context) { DocMathLayouts.getShared(context) }
 }
 
 @Composable
@@ -72,34 +75,45 @@ internal fun rememberExamDocsRenderer(
     onLinkClick: (String) -> Unit,
     imageUrlResolver: (String) -> String,
     cache: DocMathLayouts = rememberDocMathLayouts(document),
+    lazyToBlockIndex: (Int) -> Int = { it },
 ): RichMarkdownRenderer {
     val context = LocalContext.current.applicationContext
     val painter = rememberLatexPainter()
     val displayMath: @Composable (String) -> Unit = remember(cache) {
         { formula ->
             val compact = LocalCompactMathBlock.current
-            val layout = remember(formula, cache) { cache.get(formula, display = true) }
-            val style = LocalTextStyle.current
-            val fontSize = style.fontSize.takeOrElse { MaterialTheme.typography.bodyLarge.fontSize }
-            val color = style.color.takeOrElse { LocalContentColor.current }
-            if (compact) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+            val cached = remember(formula, cache) { cache.getIfPresent(formula, display = true) }
+            val layout by produceState(initialValue = cached, formula, cache) {
+                if (value == null) {
+                    value = withContext(Dispatchers.Default) { cache.get(formula, display = true) }
+                }
+            }
+            val resolved = layout
+            if (resolved == null) {
+                Spacer(modifier = Modifier.fillMaxWidth().height(if (compact) 28.dp else 36.dp))
+            } else {
+                val style = LocalTextStyle.current
+                val fontSize = style.fontSize.takeOrElse { MaterialTheme.typography.bodyLarge.fontSize }
+                val color = style.color.takeOrElse { LocalContentColor.current }
+                if (compact) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        LatexBlock(
+                            resolved,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            fontSize = fontSize,
+                            scale = 1.08f,
+                            color = color,
+                        )
+                    }
+                } else {
                     LatexBlock(
-                        layout,
-                        modifier = Modifier.padding(vertical = 2.dp),
+                        resolved,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         fontSize = fontSize,
-                        scale = 1.08f,
+                        scale = 1.15f,
                         color = color,
                     )
                 }
-            } else {
-                LatexBlock(
-                    layout,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    fontSize = fontSize,
-                    scale = 1.15f,
-                    color = color,
-                )
             }
         }
     }
@@ -109,12 +123,10 @@ internal fun rememberExamDocsRenderer(
 
     val renderLatex = LocalSettings.current.displaySetting.enableLatexRendering
     val prefetchedUrls = remember(document) { Collections.synchronizedSet(mutableSetOf<String>()) }
-    LaunchedEffect(cache, listState, renderLatex, imageUrlResolver) {
+    LaunchedEffect(document, cache, listState, renderLatex, imageUrlResolver) {
         val imageLoader = context.imageLoader
-        snapshotFlow { listState.firstVisibleItemIndex / PREFETCH_GROUP }.collectLatest { group ->
+        suspend fun prefetchRange(start: Int, end: Int) {
             withContext(Dispatchers.Default) {
-                val start = ((group - 1).coerceAtLeast(0) * PREFETCH_GROUP)
-                val end = ((group + 3) * PREFETCH_GROUP).coerceAtMost(document.blocks.size)
                 for (index in start until end) {
                     ensureActive()
                     val segment = document.blocks[index]
@@ -131,6 +143,15 @@ internal fun rememberExamDocsRenderer(
                     }
                 }
             }
+        }
+
+        // Warm up the initial viewport blocks immediately.
+        prefetchRange(0, minOf(24, document.blocks.size))
+
+        snapshotFlow { lazyToBlockIndex(listState.firstVisibleItemIndex) / PREFETCH_GROUP }.collectLatest { group ->
+            val start = ((group - 1).coerceAtLeast(0) * PREFETCH_GROUP)
+            val end = ((group + 4) * PREFETCH_GROUP).coerceAtMost(document.blocks.size)
+            prefetchRange(start, end)
         }
     }
     val imageContent: @Composable (MarkdownInline.Image, String?, String) -> Unit = remember(onLinkClick) {
@@ -201,38 +222,53 @@ internal fun rememberExamDocsMathBlockRenderer(
     return remember(cache) {
         { formula, display ->
             val compact = LocalCompactMathBlock.current
-            val layout = remember(formula, display, cache) { cache.get(formula, display = display) }
-            val style = LocalTextStyle.current
-            val fontSize = style.fontSize.takeOrElse { MaterialTheme.typography.bodyLarge.fontSize }
-            val color = style.color.takeOrElse { LocalContentColor.current }
-            if (compact || !display) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+            val cached = remember(formula, display, cache) { cache.getIfPresent(formula, display = display) }
+            val layout by produceState(initialValue = cached, formula, display, cache) {
+                if (value == null) {
+                    value = withContext(Dispatchers.Default) { cache.get(formula, display = display) }
+                }
+            }
+            val resolved = layout
+            if (resolved == null) {
+                Spacer(modifier = Modifier.fillMaxWidth().height(if (compact || !display) 28.dp else 36.dp))
+            } else {
+                val style = LocalTextStyle.current
+                val fontSize = style.fontSize.takeOrElse { MaterialTheme.typography.bodyLarge.fontSize }
+                val color = style.color.takeOrElse { LocalContentColor.current }
+                if (compact || !display) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        LatexBlock(
+                            resolved,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            fontSize = fontSize,
+                            scale = if (compact) 1.08f else 1.1f,
+                            color = color,
+                        )
+                    }
+                } else {
                     LatexBlock(
-                        layout,
-                        modifier = Modifier.padding(vertical = 2.dp),
+                        resolved,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         fontSize = fontSize,
-                        scale = if (compact) 1.08f else 1.1f,
+                        scale = 1.15f,
                         color = color,
                     )
                 }
-            } else {
-                LatexBlock(
-                    layout,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    fontSize = fontSize,
-                    scale = 1.15f,
-                    color = color,
-                )
             }
         }
     }
 }
 
 internal class DocMathLayouts(private val context: Context) {
-    private val inline = LruCache<String, LatexLayout>(512)
-    private val blocks = LruCache<String, LatexLayout>(192)
+    private val inline = LruCache<String, LatexLayout>(1024)
+    private val blocks = LruCache<String, LatexLayout>(384)
     private val inlineSettings = LatexSettings()
     private val blockSettings = LatexSettings(displayMode = true)
+
+    fun getIfPresent(formula: String, display: Boolean): LatexLayout? {
+        val cache = if (display) blocks else inline
+        return cache.get(formula)
+    }
 
     fun get(formula: String, display: Boolean): LatexLayout {
         val cache = if (display) blocks else inline
@@ -275,6 +311,16 @@ internal class DocMathLayouts(private val context: Context) {
                 else -> Unit
             }
         }
+    }
+
+    companion object {
+        @Volatile
+        private var shared: DocMathLayouts? = null
+
+        fun getShared(context: Context): DocMathLayouts =
+            shared ?: synchronized(this) {
+                shared ?: DocMathLayouts(context.applicationContext).also { shared = it }
+            }
     }
 }
 

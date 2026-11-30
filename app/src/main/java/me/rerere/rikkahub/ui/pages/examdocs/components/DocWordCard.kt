@@ -42,7 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,14 +91,15 @@ import me.rerere.rikkahub.ui.theme.GoogleSansFlex
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import kotlin.math.sin
 
-private enum class WordStudyMode(val label: String) {
+internal enum class WordStudyMode(val label: String) {
     Default("默认"),
     Dictation("默写"),
     Translation("翻译"),
 }
 
+@Immutable
 @Serializable
-private data class WordMeaning(
+internal data class WordMeaning(
     val pos: String? = null,
     val text: String = "",
     val key: Boolean = false,
@@ -103,22 +107,25 @@ private data class WordMeaning(
     val phrase: Boolean = false,
 )
 
+@Immutable
 @Serializable
-private data class WordExample(
+internal data class WordExample(
     val text: String = "",
     val translation: String = "",
 )
 
+@Immutable
 @Serializable
-private data class WordSense(
+internal data class WordSense(
     val gloss: String = "",
     val count: Int = 0,
     val examples: List<WordExample> = emptyList(),
     val percentage: Int? = null,
 )
 
+@Immutable
 @Serializable
-private data class WordCard(
+internal data class WordCard(
     val word: String,
     val phonetic: String? = null,
     val label: String? = null,
@@ -126,7 +133,8 @@ private data class WordCard(
     val senses: List<WordSense> = emptyList(),
 )
 
-private data class WordPalette(val surface: Color, val accent: Color, val ink: Color)
+@Immutable
+internal data class WordPalette(val surface: Color, val accent: Color, val ink: Color)
 
 // Study Docs vocabulary tones, used in the same order in the Android deck.
 private val palettes = listOf(
@@ -140,6 +148,109 @@ private val palettes = listOf(
 )
 private val wordCardJson = Json { ignoreUnknownKeys = true }
 private const val PAGE_SIZE = 20
+
+@Stable
+internal class DocWordCardsState(
+    val words: List<WordCard>,
+) {
+    var query by mutableStateOf("")
+    var mode by mutableStateOf(WordStudyMode.Default)
+    var activeWord by mutableIntStateOf(-1)
+
+    val filtered by derivedStateOf {
+        val term = query.trim()
+        if (term.isEmpty()) {
+            words.indices.toList()
+        } else {
+            words.indices.filter { index ->
+                val word = words[index]
+                word.word.contains(term, ignoreCase = true) ||
+                    word.meanings.any { it.text.contains(term, ignoreCase = true) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberDocWordCardsState(block: ExamDocsSegment.CustomBlock): DocWordCardsState {
+    val words = remember(block) { parseWordCards(block) }
+    return remember(words) { DocWordCardsState(words) }
+}
+
+@Composable
+internal fun WordCardsHeader(
+    state: DocWordCardsState,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "${state.filtered.size} 个词条",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            WordStudyModeTabs(
+                selected = state.mode,
+                onSelect = { state.mode = it },
+            )
+        }
+        if (state.words.size > 10) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = { state.query = it },
+                placeholder = { Text("搜索单词或释义") },
+                leadingIcon = { Icon(HugeIcons.Search01, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun WordCardItem(
+    word: WordCard,
+    tone: WordPalette,
+    mode: WordStudyMode,
+    onExpand: () -> Unit,
+) {
+    WordCardFace(
+        word = word,
+        tone = tone,
+        mode = mode,
+        onExpand = onExpand,
+    )
+}
+
+@Composable
+internal fun WordCardsDetailSheet(
+    state: DocWordCardsState,
+    palettes: List<WordPalette>,
+) {
+    val activeWord = state.activeWord
+    if (activeWord < 0) return
+    val filtered = state.filtered
+    val activePosition = filtered.indexOf(activeWord)
+    if (activePosition >= 0) {
+        val previous = filtered.getOrNull(activePosition - 1)
+        val next = filtered.getOrNull(activePosition + 1)
+        WordDetails(
+            word = state.words[activeWord],
+            tone = palettes[activeWord % palettes.size],
+            position = activePosition + 1,
+            totalCount = filtered.size,
+            onPrevious = previous?.let { { state.activeWord = it } },
+            onNext = next?.let { { state.activeWord = it } },
+            onDismiss = { state.activeWord = -1 },
+        )
+    }
+}
 
 @Composable
 internal fun DocWordCards(
@@ -285,18 +396,28 @@ private fun WordStudyModeTabs(
 }
 
 @Composable
-private fun wordPalette(index: Int): WordPalette {
-    val tone = palettes[index % palettes.size]
+internal fun rememberWordPalettes(): List<WordPalette> {
+    val dark = LocalDarkMode.current
     val scheme = MaterialTheme.colorScheme
-    return if (LocalDarkMode.current) {
-        WordPalette(
-            surface = lerp(scheme.surfaceContainerHigh, tone.accent, 0.27f),
-            accent = lerp(tone.accent, tone.surface, 0.78f),
-            ink = lerp(scheme.onSurface, tone.surface, 0.2f),
-        )
-    } else {
-        tone.copy(surface = lerp(tone.surface, scheme.surfaceContainerLowest, 0.2f))
+    return remember(dark, scheme) {
+        palettes.map { tone ->
+            if (dark) {
+                WordPalette(
+                    surface = lerp(scheme.surfaceContainerHigh, tone.accent, 0.27f),
+                    accent = lerp(tone.accent, tone.surface, 0.78f),
+                    ink = lerp(scheme.onSurface, tone.surface, 0.2f),
+                )
+            } else {
+                tone.copy(surface = lerp(tone.surface, scheme.surfaceContainerLowest, 0.2f))
+            }
+        }
     }
+}
+
+@Composable
+private fun wordPalette(index: Int): WordPalette {
+    val resolved = rememberWordPalettes()
+    return resolved[index % resolved.size]
 }
 
 @OptIn(ExperimentalLayoutApi::class)

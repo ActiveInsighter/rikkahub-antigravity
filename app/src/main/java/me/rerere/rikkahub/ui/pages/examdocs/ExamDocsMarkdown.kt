@@ -32,6 +32,7 @@ data class ExamDocsRenderContext(
     val renderMarkdown: RichMarkdownRenderer,
     val onLinkClick: ((String) -> Unit)? = null,
     val renderMathBlock: (@Composable (formula: String, display: Boolean) -> Unit)? = null,
+    val latexEnabled: Boolean = true,
 )
 
 typealias ExamDocsCustomBlockRenderer = @Composable (
@@ -49,8 +50,11 @@ class ExamDocsComponentRegistry(
     fun extend(type: String, renderer: ExamDocsCustomBlockRenderer): ExamDocsComponentRegistry =
         ExamDocsComponentRegistry(onLinkClick, renderers + (type.lowercase() to renderer), renderMathBlock)
 
-    fun createContext(renderMarkdown: RichMarkdownRenderer): ExamDocsRenderContext =
-        ExamDocsRenderContext(this, renderMarkdown, onLinkClick, renderMathBlock)
+    fun createContext(
+        renderMarkdown: RichMarkdownRenderer,
+        latexEnabled: Boolean = true,
+    ): ExamDocsRenderContext =
+        ExamDocsRenderContext(this, renderMarkdown, onLinkClick, renderMathBlock, latexEnabled)
 
     private companion object {
         val callout: ExamDocsCustomBlockRenderer = { block, ctx ->
@@ -116,7 +120,10 @@ internal fun ExamDocsMarkdownBlock(
     registry: ExamDocsComponentRegistry,
     renderMarkdown: RichMarkdownRenderer,
 ) {
-    val context = remember(registry, renderMarkdown) { registry.createContext(renderMarkdown) }
+    val latexEnabled = LocalSettings.current.displaySetting.enableLatexRendering
+    val context = remember(registry, renderMarkdown, latexEnabled) {
+        registry.createContext(renderMarkdown, latexEnabled)
+    }
     ExamDocsMarkdownBlock(block, context)
 }
 
@@ -128,7 +135,7 @@ internal fun ExamDocsMarkdownBlock(
     when (block) {
         is ExamDocsSegment.Markdown -> {
             val renderMathBlock = context.renderMathBlock
-            val latexEnabled = LocalSettings.current.displaySetting.enableLatexRendering
+            val latexEnabled = context.latexEnabled
             val compact = LocalCompactMathBlock.current
             val wideThreshold = if (compact) 28 else 44
             val hasSpecialMath = remember(block, renderMathBlock, latexEnabled, wideThreshold) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -100,8 +101,15 @@ import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import me.rerere.rikkahub.ui.pages.chat.topFadingEdge
+import me.rerere.rikkahub.ui.pages.examdocs.components.DocWordCardsState
+import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardItem
+import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsDetailSheet
+import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsHeader
+import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocWordCardsState
+import me.rerere.rikkahub.ui.pages.examdocs.components.rememberWordPalettes
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
@@ -170,11 +178,52 @@ fun ExamDocsPage(
         settings.copy(displaySetting = docsDisplaySetting)
     }
 
+    val wordCardsStates = key(document) {
+        if (document == null) {
+            emptyMap()
+        } else {
+            buildMap<Int, DocWordCardsState> {
+                document.blocks.forEachIndexed { index, block ->
+                    if (block is ExamDocsSegment.CustomBlock && block.type == "wordcards") {
+                        put(index, rememberDocWordCardsState(block))
+                    }
+                }
+            }
+        }
+    }
+
+    fun blockItemCount(index: Int): Int {
+        val wc = wordCardsStates[index] ?: return 1
+        return if (wc.words.isEmpty()) 0 else 1 + maxOf(1, wc.filtered.size)
+    }
+
+    fun blockToLazyIndex(blockIndex: Int): Int {
+        if (wordCardsStates.isEmpty()) return blockIndex
+        var offset = 0
+        val limit = blockIndex.coerceAtMost(document?.blocks?.size ?: 0)
+        for (i in 0 until limit) {
+            offset += blockItemCount(i)
+        }
+        return offset
+    }
+
+    fun lazyToBlockIndex(lazyIndex: Int): Int {
+        if (wordCardsStates.isEmpty()) return lazyIndex
+        val count = document?.blocks?.size ?: return lazyIndex
+        var remaining = lazyIndex
+        for (i in 0 until count) {
+            val size = blockItemCount(i)
+            if (remaining < size) return i
+            remaining -= size
+        }
+        return (count - 1).coerceAtLeast(0)
+    }
+
     LaunchedEffect(canRenderDocument, document, state.pendingAnchor) {
         val anchor = state.pendingAnchor
         if (canRenderDocument && document != null && anchor != null) {
             document.headings.firstOrNull { it.anchor == anchor }?.let {
-                listState.scrollToItem(it.blockIndex)
+                listState.scrollToItem(blockToLazyIndex(it.blockIndex))
             }
             vm.consumeAnchor(anchor)
         }
@@ -362,6 +411,9 @@ fun ExamDocsPage(
                                         topPadding = innerPadding.calculateTopPadding(),
                                         bottomPadding = innerPadding.calculateBottomPadding(),
                                         fontSizeRatio = state.uiSettings.fontSizeRatio,
+                                        latexEnabled = settings.displaySetting.enableLatexRendering,
+                                        wordCardsStates = wordCardsStates,
+                                        lazyToBlockIndex = ::lazyToBlockIndex,
                                         previous = state.prevPage,
                                         next = state.nextPage,
                                         onPage = vm::openPage,
@@ -378,6 +430,8 @@ fun ExamDocsPage(
                                                 end = 16.dp,
                                                 bottom = innerPadding.calculateBottomPadding() + 16.dp,
                                             ),
+                                        firstVisibleBlockIndex = { lazyToBlockIndex(listState.firstVisibleItemIndex) },
+                                        blockToLazyIndex = ::blockToLazyIndex,
                                     )
                                 }
                             }
@@ -406,16 +460,17 @@ fun ExamDocsPage(
 
     if (showOutlineSheet) {
         ModalBottomSheet(onDismissRequest = { showOutlineSheet = false }) {
-            val activeHeadingIndex = remember(document?.headings, listState.firstVisibleItemIndex) {
+            val activeBlockIndex = lazyToBlockIndex(listState.firstVisibleItemIndex)
+            val activeHeadingIndex = remember(document?.headings, activeBlockIndex) {
                 val headings = document?.headings.orEmpty()
-                headings.indexOfLast { it.blockIndex <= listState.firstVisibleItemIndex }.coerceAtLeast(0)
+                headings.indexOfLast { it.blockIndex <= activeBlockIndex }.coerceAtLeast(0)
             }
             ExamDocsOutlineSheet(
                 headings = document?.headings.orEmpty(),
                 activeIndex = activeHeadingIndex,
             ) { heading ->
                 showOutlineSheet = false
-                scope.launch { listState.scrollToItem(heading.blockIndex) }
+                scope.launch { listState.scrollToItem(blockToLazyIndex(heading.blockIndex)) }
             }
         }
     }
@@ -431,6 +486,9 @@ private fun ExamDocsArticle(
     topPadding: Dp,
     bottomPadding: Dp,
     fontSizeRatio: Float,
+    latexEnabled: Boolean,
+    wordCardsStates: Map<Int, DocWordCardsState>,
+    lazyToBlockIndex: (Int) -> Int,
     previous: ExamDocNode.Page?,
     next: ExamDocNode.Page?,
     onPage: (ExamDocNode.Page) -> Unit,
@@ -465,10 +523,20 @@ private fun ExamDocsArticle(
             lineHeight = baseStyle.lineHeight * fontSizeRatio,
         )
     }
+    val wordPalettes = if (wordCardsStates.isNotEmpty()) rememberWordPalettes() else emptyList()
 
     CompositionLocalProvider(LocalTextStyle provides scaledStyle) {
-        val renderMarkdown = rememberExamDocsRenderer(document, listState, handleLink, imageResolver, mathCache)
-        val renderContext = remember(registry, renderMarkdown) { registry.createContext(renderMarkdown) }
+        val renderMarkdown = rememberExamDocsRenderer(
+            document = document,
+            listState = listState,
+            onLinkClick = handleLink,
+            imageUrlResolver = imageResolver,
+            cache = mathCache,
+            lazyToBlockIndex = lazyToBlockIndex,
+        )
+        val renderContext = remember(registry, renderMarkdown, latexEnabled) {
+            registry.createContext(renderMarkdown, latexEnabled)
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -484,19 +552,59 @@ private fun ExamDocsArticle(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(
-                items = document.blocks,
-                key = { index, _ -> index },
-                contentType = { _, block ->
-                    when (block) {
+            document.blocks.forEachIndexed { blockIndex, block ->
+                val wcState = if (block is ExamDocsSegment.CustomBlock && block.type == "wordcards") {
+                    wordCardsStates[blockIndex]
+                } else {
+                    null
+                }
+                if (wcState != null) {
+                    if (wcState.words.isNotEmpty()) {
+                        item(key = "wc-header:$blockIndex", contentType = "wordcards-header") {
+                            Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                WordCardsHeader(wcState)
+                            }
+                        }
+                        if (wcState.filtered.isEmpty()) {
+                            item(key = "wc-empty:$blockIndex", contentType = "wordcards-empty") {
+                                Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                    Text("没有匹配的词条", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(
+                                items = wcState.filtered,
+                                key = { wordIndex -> "wc:$blockIndex:$wordIndex" },
+                                contentType = { "wordcards-item" },
+                            ) { wordIndex ->
+                                Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                    WordCardItem(
+                                        word = wcState.words[wordIndex],
+                                        tone = wordPalettes[wordIndex % wordPalettes.size],
+                                        mode = wcState.mode,
+                                        onExpand = { wcState.activeWord = wordIndex },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val isThematicBreak = block is ExamDocsSegment.Markdown &&
+                        block.document.blocks.singleOrNull() is MarkdownBlock.ThematicBreak
+                    val contentType: Any? = when (block) {
                         is ExamDocsSegment.Markdown -> block.document.blocks.firstOrNull()?.javaClass
                         is ExamDocsSegment.CustomBlock -> block.type
                     }
-                },
-            ) { _, block ->
-                Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
-                    SelectableContent {
-                        ExamDocsMarkdownBlock(block, renderContext)
+                    item(key = blockIndex, contentType = contentType) {
+                        Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                            if (isThematicBreak) {
+                                ExamDocsMarkdownBlock(block, renderContext)
+                            } else {
+                                SelectableContent {
+                                    ExamDocsMarkdownBlock(block, renderContext)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -515,6 +623,12 @@ private fun ExamDocsArticle(
                     }
                 }
             }
+        }
+    }
+
+    if (wordCardsStates.isNotEmpty()) {
+        wordCardsStates.values.forEach { wcState ->
+            WordCardsDetailSheet(state = wcState, palettes = wordPalettes)
         }
     }
 }

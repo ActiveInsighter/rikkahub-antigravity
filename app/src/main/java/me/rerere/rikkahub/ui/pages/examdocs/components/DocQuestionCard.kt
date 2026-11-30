@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -268,7 +269,11 @@ internal fun DocQuestionCard(
 
     val reading = LocalDocsReadingProgress.current
     val identity = reading?.identities?.get(block)
-    val stored = identity?.let { reading?.snapshot?.answers?.get(it.answerId) }
+    val stored by remember(reading, identity) {
+        derivedStateOf {
+            identity?.let { reading?.snapshotState?.value?.answers?.get(it.answerId) }
+        }
+    }
     var optimistic by remember(id, reading?.page) { mutableStateOf<DocsSavedAnswer?>(null) }
     LaunchedEffect(stored) {
         val pending = optimistic
@@ -284,7 +289,9 @@ internal fun DocQuestionCard(
     val submitted = answer.submitted
     val selfGradeLetter = selection.firstOrNull().takeIf { submitted && kind == QuestionKind.Essay }
     var showSolution by rememberSaveable(id) { mutableStateOf(false) }
-    val ready = reading == null || reading.snapshot != null
+    val ready by remember(reading) {
+        derivedStateOf { reading == null || reading.snapshotState.value != null }
+    }
 
     fun save(next: DocsAnswerState, essayDraft: String = draft, write: DocsWrite = DocsWrite.Draft) {
         if (!ready) return
@@ -442,7 +449,7 @@ internal fun DocQuestionCard(
                 }
             }
 
-            reading?.storageError?.let { message ->
+            reading?.storageErrorState?.value?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
 
