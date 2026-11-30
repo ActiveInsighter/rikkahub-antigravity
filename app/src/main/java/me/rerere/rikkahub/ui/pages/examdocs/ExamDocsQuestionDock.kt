@@ -157,7 +157,7 @@ private data class DockBlankKey(
 
 private val dockBlankWhitespaceRegex = Regex("""\s+""")
 
-internal data class PageQuestionSpec(
+private data class PageQuestionSpec(
     val id: String,
     val label: String,
     val blockIndex: Int,

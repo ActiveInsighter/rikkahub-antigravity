@@ -275,11 +275,12 @@ internal fun DocQuestionCard(
         }
     }
     var optimistic by remember(id, reading?.page) { mutableStateOf<DocsSavedAnswer?>(null) }
-    LaunchedEffect(stored) {
+    val currentStored = stored
+    LaunchedEffect(currentStored) {
         val pending = optimistic
-        if (stored != null && pending != null && stored.timestamp >= pending.timestamp) optimistic = null
+        if (currentStored != null && pending != null && currentStored.timestamp >= pending.timestamp) optimistic = null
     }
-    val saved = optimistic?.takeIf { stored == null || it.timestamp > stored.timestamp } ?: stored
+    val saved = optimistic?.takeIf { currentStored == null || it.timestamp > currentStored.timestamp } ?: currentStored
     val answer = saved?.state ?: DocsAnswerState()
     val selection = answer.selected
     val blanks = remember(blankCount, answer.values) {
