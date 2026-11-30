@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -48,6 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,6 +210,7 @@ internal fun WorkflowSettingsDialog(
                         )
                         SettingsSubPage.RUNTIME -> RuntimeSettingsContent(
                             state = state,
+                            onRetry = onRefresh,
                             onSave = { snapshot ->
                                 onSaveRuntimeDefaults(snapshot) {
                                     activeSubPage = SettingsSubPage.NONE
@@ -267,7 +269,7 @@ private fun SettingsDirectoryContent(
                     leadingContent = { CardGroupIcon(HugeIcons.SlidersHorizontal) },
                     headlineContent = { Text("运行配置") },
                     supportingContent = {
-                        Text("超时 ${state.runtimeDefaults.browser.replyTimeoutMinutes} 分钟 · 版本 v${state.runtimeDefaults.revision}")
+                        Text("默认开始链接与页面配置")
                     },
                     trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
@@ -668,136 +670,43 @@ private fun CatalogPickerSheet(
 @Composable
 private fun RuntimeSettingsContent(
     state: WorkflowSettingsUiState,
+    onRetry: () -> Unit,
     onSave: (RuntimeDefaultsSnapshot) -> Unit,
 ) {
     val initial = state.runtimeDefaults
-    var timeoutText by remember(initial.revision) { mutableStateOf(initial.browser.replyTimeoutMinutes.toString()) }
-    var randomWaitEnabled by remember(initial.revision) { mutableStateOf(initial.browser.randomWaitEnabled) }
-    var randomMinText by remember(initial.revision) { mutableStateOf(initial.browser.randomWaitMinSeconds.toString()) }
-    var randomMaxText by remember(initial.revision) { mutableStateOf(initial.browser.randomWaitMaxSeconds.toString()) }
-    var deferredEnabled by remember(initial.revision) { mutableStateOf(initial.browser.deferredReplyEnabled) }
-    var deferredMinutesText by remember(initial.revision) { mutableStateOf(initial.browser.deferredReplyDelayMinutes.toString()) }
-    var defaultStartUrl by remember(initial.revision) { mutableStateOf(initial.defaultStartUrl) }
-
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CardGroup(title = { Text("浏览器执行超时与等待") }) {
-            formItem(
-                headlineContent = { Text("回复超时（分钟）") },
-                supportingContent = { Text("单次等待 AI 回复的最长时间（1–240）") },
+        if (initial == null) {
+            if (state.isLoading) {
+                LoadingIndicator()
+            } else {
+                Text("暂时无法读取账号默认配置")
+                OutlinedButton(onClick = onRetry) { Text("重试") }
+            }
+        } else {
+            var config by remember(initial) { mutableStateOf(initial.config) }
+            WorkflowRuntimeConfigFields(
+                config = config,
+                startLinks = state.preferences.startLinks,
+                onChange = if (state.isMutating || state.isLoading) null else ({ config = it }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    focus.clearFocus(force = true)
+                    keyboard?.hide()
+                    onSave(initial.copy(config = config))
+                },
+                enabled = !state.isMutating && !state.isLoading && config.isValid() && config != initial.config,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                OutlinedTextField(
-                    value = timeoutText,
-                    onValueChange = { timeoutText = it.filter(Char::isDigit) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Text("保存账号默认配置")
             }
-            item(
-                headlineContent = { Text("任务间随机等待") },
-                supportingContent = { Text("在连续对话之间插入随机间隔") },
-                trailingContent = {
-                    Switch(checked = randomWaitEnabled, onCheckedChange = { randomWaitEnabled = it })
-                },
-            )
-            if (randomWaitEnabled) {
-                formItem(headlineContent = { Text("随机等待范围（秒）") }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = randomMinText,
-                            onValueChange = { randomMinText = it.filter(Char::isDigit) },
-                            label = { Text("最短") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        OutlinedTextField(
-                            value = randomMaxText,
-                            onValueChange = { randomMaxText = it.filter(Char::isDigit) },
-                            label = { Text("最长") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            item(
-                headlineContent = { Text("延迟检测回复") },
-                supportingContent = { Text("发送消息后先等待一段时间再开始检查结果") },
-                trailingContent = {
-                    Switch(checked = deferredEnabled, onCheckedChange = { deferredEnabled = it })
-                },
-            )
-            if (deferredEnabled) {
-                formItem(headlineContent = { Text("延迟时间（分钟）") }) {
-                    OutlinedTextField(
-                        value = deferredMinutesText,
-                        onValueChange = { deferredMinutesText = it.filter(Char::isDigit) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        if (initial.schemaVersion >= 3) {
-            CardGroup(title = { Text("默认开始页面") }) {
-                formItem(
-                    headlineContent = { Text("默认 start_url") },
-                    supportingContent = { Text("Task 未指定 start_url 时使用") },
-                ) {
-                    OutlinedTextField(
-                        value = defaultStartUrl,
-                        onValueChange = { defaultStartUrl = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        Button(
-            onClick = {
-                val next = initial.copy(
-                    browser = initial.browser.copy(
-                        replyTimeoutMinutes = timeoutText.toIntOrNull() ?: initial.browser.replyTimeoutMinutes,
-                        randomWaitEnabled = randomWaitEnabled,
-                        randomWaitMinSeconds = randomMinText.toIntOrNull() ?: 0,
-                        randomWaitMaxSeconds = randomMaxText.toIntOrNull() ?: 0,
-                        deferredReplyEnabled = deferredEnabled,
-                        deferredReplyDelayMinutes = deferredMinutesText.toIntOrNull() ?: initial.browser.deferredReplyDelayMinutes,
-                    ),
-                    defaultStartUrl = defaultStartUrl.trim(),
-                )
-                onSave(next)
-            },
-            enabled = !state.isMutating,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-        ) {
-            if (state.isMutating) {
-                LoadingIndicator(modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-            }
-            Text("保存运行配置")
         }
     }
 }

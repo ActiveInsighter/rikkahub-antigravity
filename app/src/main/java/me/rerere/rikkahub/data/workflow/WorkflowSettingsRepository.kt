@@ -4,12 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -231,7 +230,7 @@ class WorkflowSettingsRepository(
     suspend fun getRuntimeDefaults(): Result<RuntimeDefaultsSnapshot> = withContext(Dispatchers.IO) {
         runCatching {
             val session = workflowRepository.requireSession()
-            val root = workflowRepository.executeJson(
+            val root = workflowRepository.executeJsonCancellable(
                 baseUrl = session.baseUrl,
                 path = "/api/anyworkflow/runtime-defaults",
                 method = "GET",
@@ -246,51 +245,8 @@ class WorkflowSettingsRepository(
     ): Result<RuntimeDefaultsSnapshot> = withContext(Dispatchers.IO) {
         runCatching {
             val session = workflowRepository.requireSession()
-            val b = snapshot.browser
-            if (b.replyTimeoutMinutes !in 1..240) {
-                throw WorkflowApiException("回复超时需在 1–240 分钟之间", 400)
-            }
-            if (b.randomWaitEnabled && (b.randomWaitMinSeconds < 0 || b.randomWaitMaxSeconds < b.randomWaitMinSeconds)) {
-                throw WorkflowApiException("随机等待时间范围无效", 400)
-            }
-            if (b.deferredReplyEnabled && b.deferredReplyDelayMinutes !in 1..240) {
-                throw WorkflowApiException("延迟回复时间需在 1–240 分钟之间", 400)
-            }
-            val cleanStartUrl = snapshot.defaultStartUrl.trim()
-            if (snapshot.schemaVersion >= 3 && !START_URL_REGEX.matches(cleanStartUrl)) {
-                throw WorkflowApiException("默认开始链接必须以 https:// 开头", 400)
-            }
-
-            val configObj = buildJsonObject {
-                put("schemaVersion", snapshot.schemaVersion)
-                put(
-                    "browser",
-                    buildJsonObject {
-                        put("replyTimeoutMinutes", b.replyTimeoutMinutes)
-                        put(
-                            "randomWait",
-                            buildJsonObject {
-                                put("enabled", b.randomWaitEnabled)
-                                put("minSeconds", b.randomWaitMinSeconds)
-                                put("maxSeconds", b.randomWaitMaxSeconds)
-                            },
-                        )
-                        put(
-                            "deferredReply",
-                            buildJsonObject {
-                                put("enabled", b.deferredReplyEnabled)
-                                put("delayMinutes", b.deferredReplyDelayMinutes)
-                            },
-                        )
-                    },
-                )
-                if (snapshot.schemaVersion >= 3) {
-                    put("defaultStartUrl", cleanStartUrl)
-                }
-            }
-
             val body = buildJsonObject {
-                put("config", configObj)
+                put("config", snapshot.config.toJson())
                 put("expectedRevision", snapshot.revision)
             }
             val root = workflowRepository.executeJson(
@@ -305,35 +261,18 @@ class WorkflowSettingsRepository(
     }
 
     private fun parseRuntimeDefaults(obj: JsonObject, expectedOwner: String): RuntimeDefaultsSnapshot {
-        val owner = obj["owner"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        if (owner.isNotEmpty() && owner != expectedOwner) {
+        val owner = obj["owner"]?.jsonPrimitive?.contentOrNull
+        if (owner != expectedOwner) {
             throw WorkflowApiException("运行配置归属无效", 502)
         }
-        val schemaVersion = obj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
-        val revision = obj["revision"]?.jsonPrimitive?.intOrNull ?: 0
-        val cfg = obj["config"] as? JsonObject
-        val browserObj = cfg?.get("browser") as? JsonObject
-        val randomWaitObj = browserObj?.get("randomWait") as? JsonObject
-        val deferredObj = browserObj?.get("deferredReply") as? JsonObject
-
-        val browser = BrowserRuntimeConfig(
-            replyTimeoutMinutes = browserObj?.get("replyTimeoutMinutes")?.jsonPrimitive?.intOrNull ?: 30,
-            randomWaitEnabled = randomWaitObj?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: false,
-            randomWaitMinSeconds = randomWaitObj?.get("minSeconds")?.jsonPrimitive?.intOrNull ?: 0,
-            randomWaitMaxSeconds = randomWaitObj?.get("maxSeconds")?.jsonPrimitive?.intOrNull ?: 0,
-            deferredReplyEnabled = deferredObj?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: false,
-            deferredReplyDelayMinutes = deferredObj?.get("delayMinutes")?.jsonPrimitive?.intOrNull ?: 10,
-        )
-        val defaultStartUrl = cfg?.get("defaultStartUrl")?.jsonPrimitive?.contentOrNull
-            ?.takeIf { it.isNotBlank() } ?: "https://chatgpt.com/"
-
-        return RuntimeDefaultsSnapshot(
-            owner = owner.ifEmpty { expectedOwner },
-            schemaVersion = schemaVersion.coerceIn(1, 4),
-            revision = revision.coerceAtLeast(0),
-            browser = browser,
-            defaultStartUrl = defaultStartUrl,
-        )
+        val revision = obj["revision"]?.jsonPrimitive?.longOrNull
+        val config = (obj["config"] as? JsonObject)?.let(WorkflowRuntimeConfig::fromJson)
+        if (config == null || config.schemaVersion != obj["schemaVersion"]?.jsonPrimitive?.intOrNull ||
+            revision == null || revision !in 0L..9_007_199_254_740_991L
+        ) {
+            throw WorkflowApiException("运行配置响应无效", 502)
+        }
+        return RuntimeDefaultsSnapshot(owner, revision, config)
     }
 
     private fun parseStartLinks(element: kotlinx.serialization.json.JsonElement?): List<StartLink>? {

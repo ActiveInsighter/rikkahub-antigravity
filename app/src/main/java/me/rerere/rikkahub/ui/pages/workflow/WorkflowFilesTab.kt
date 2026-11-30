@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,15 +32,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -52,10 +54,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -220,7 +224,7 @@ fun WorkflowFilesTab(
                         OutlinedTextField(
                             value = state.searchQuery,
                             onValueChange = onSearchChange,
-                            placeholder = { Text("搜索资料库文件或目录") },
+                            placeholder = { Text("搜索文件或目录", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingIcon = {
                                 Icon(HugeIcons.Search01, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
@@ -245,42 +249,28 @@ fun WorkflowFilesTab(
                 }
 
                 item {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            LibraryFileTypeFilter.entries.forEach { filter ->
-                                FilterChip(
-                                    selected = state.typeFilter == filter,
-                                    onClick = { onTypeFilterChange(filter) },
-                                    label = { Text(filter.label) },
-                                    shape = CircleShape,
-                                )
-                            }
-                        }
-
-                        Box {
-                            Surface(
-                                onClick = { sortMenuExpanded = true },
+                        LibraryFileTypeFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = state.typeFilter == filter,
+                                onClick = { onTypeFilterChange(filter) },
+                                label = { Text(filter.label) },
                                 shape = CircleShape,
-                                color = CustomColors.listItemColors.containerColor,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(state.sort.label, style = MaterialTheme.typography.labelMedium)
-                                    Icon(HugeIcons.ArrowDown01, contentDescription = null, modifier = Modifier.size(14.dp))
-                                }
-                            }
+                            )
+                        }
+                        Box {
+                            FilterChip(
+                                selected = false,
+                                onClick = { sortMenuExpanded = true },
+                                label = { Text(state.sort.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = { Icon(HugeIcons.ArrowDown01, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                shape = CircleShape,
+                            )
                             DropdownMenu(
                                 expanded = sortMenuExpanded,
                                 onDismissRequest = { sortMenuExpanded = false },
@@ -346,7 +336,9 @@ fun WorkflowFilesTab(
                                     Text(
                                         text = folder.name,
                                         style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 200.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                                     )
                                 }
                             }
@@ -749,7 +741,7 @@ private fun LibraryFileExpressiveCard(
                     text = file.fileName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -1041,37 +1033,32 @@ private fun PdfFileDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(bottom = 12.dp),
         ) {
             Row(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .background(
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            RoundedCornerShape(14.dp),
-                        ),
+                        .background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = HugeIcons.File02,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.size(22.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = file.fileName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -1081,78 +1068,39 @@ private fun PdfFileDetailSheet(
                     )
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Button(
+                onClick = onUseInRun,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
-                OutlinedButton(
-                    onClick = onOpenInBrowser,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(HugeIcons.Link01, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("浏览器打开")
-                }
-                Button(
-                    onClick = onUseInRun,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(HugeIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("新建 Run")
-                }
+                Icon(HugeIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("用此文件新建 Run")
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = onCopyLink,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(HugeIcons.Copy01, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("复制链接")
-                }
-                FilledTonalButton(
-                    onClick = onMove,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(HugeIcons.Folder01, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("移动")
-                }
-                FilledTonalButton(
-                    onClick = onRename,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(HugeIcons.Edit03, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("重命名")
-                }
-            }
-
-            OutlinedButton(
-                onClick = onDelete,
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(
-                    HugeIcons.Delete01,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("删除文件", color = MaterialTheme.colorScheme.error)
-            }
+            PdfFileAction("在浏览器打开", HugeIcons.Link01, onOpenInBrowser)
+            PdfFileAction("复制链接", HugeIcons.Copy01, onCopyLink)
+            PdfFileAction("移动到目录", HugeIcons.Folder01, onMove)
+            PdfFileAction("重命名", HugeIcons.Edit03, onRename)
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            PdfFileAction("删除文件", HugeIcons.Delete01, onDelete, destructive = true)
         }
+    }
+}
+
+@Composable
+private fun PdfFileAction(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+) {
+    val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color)
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -50,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +66,7 @@ import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Alert01
+import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowTurnBackward
 import me.rerere.hugeicons.stroke.Book02
 import me.rerere.hugeicons.stroke.Calendar03
@@ -71,19 +75,23 @@ import me.rerere.hugeicons.stroke.CheckList
 import me.rerere.hugeicons.stroke.Code
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Link01
-import me.rerere.hugeicons.stroke.Play
+import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.data.workflow.DEFAULT_START_PAGE_PRESETS
 import me.rerere.rikkahub.data.workflow.DailyRecurrence
 import me.rerere.rikkahub.data.workflow.DispatchExecutionMode
 import me.rerere.rikkahub.data.workflow.DispatchStatus
+import me.rerere.rikkahub.data.workflow.DispatchRunOrigin
 import me.rerere.rikkahub.data.workflow.DslHighlightColors
 import me.rerere.rikkahub.data.workflow.DslInsertResult
 import me.rerere.rikkahub.data.workflow.DslLoopTemplate
 import me.rerere.rikkahub.data.workflow.DslOutlineKind
 import me.rerere.rikkahub.data.workflow.DslSyntaxVisualTransformation
 import me.rerere.rikkahub.data.workflow.RunEditorTarget
+import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
+import me.rerere.rikkahub.data.workflow.StartLink
+import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.createStarterPlan
 import me.rerere.rikkahub.data.workflow.defaultDailyRecurrence
 import me.rerere.rikkahub.data.workflow.duplicateCurrentLine
@@ -99,8 +107,6 @@ import me.rerere.rikkahub.data.workflow.insertVariableDeclSnippet
 import me.rerere.rikkahub.data.workflow.insertWaitSnippet
 import me.rerere.rikkahub.data.workflow.inspectWorkflowDsl
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
-import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 @Composable
@@ -110,8 +116,47 @@ fun WorkflowDslEditorDialog(
     errorMessage: String? = null,
     onClearError: () -> Unit = {},
     onDismiss: () -> Unit,
-    onSubmit: (title: String, planText: String, targetStatus: DispatchStatus, recurrence: DailyRecurrence?) -> Unit,
+    loadRuntimeDefaults: suspend () -> Result<RuntimeDefaultsSnapshot>,
+    startLinks: List<StartLink>,
+    onSubmit: (String, String, DispatchStatus, DailyRecurrence?, WorkflowRuntimeConfig?) -> Unit,
 ) {
+    val source = when (target) {
+        RunEditorTarget.Create, is RunEditorTarget.FromTemplate -> null
+        is RunEditorTarget.EditDraft -> target.run
+        is RunEditorTarget.EditedRerun -> target.source
+    }
+    val runtimeLocked = target is RunEditorTarget.EditDraft &&
+        (source?.origin == DispatchRunOrigin.RERUN || source?.origin == DispatchRunOrigin.RESUME)
+    var runtimeConfig by remember(target) { mutableStateOf(source?.runtimeConfig) }
+    var runtimeLoadAttempt by remember(target) { mutableStateOf(0) }
+    var loadingRuntime by remember(target) { mutableStateOf(source == null) }
+    var runtimeLoadFailed by remember(target) { mutableStateOf(false) }
+    var showRuntimeSheet by remember(target) { mutableStateOf(false) }
+    var showModeMenu by remember { mutableStateOf(false) }
+    var showEditorMenu by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun hideKeyboard() {
+        focus.clearFocus(force = true)
+        keyboard?.hide()
+    }
+
+    LaunchedEffect(target, runtimeLoadAttempt) {
+        if (source == null) {
+            runtimeLoadFailed = false
+            loadRuntimeDefaults().onSuccess { runtimeConfig = it.config }
+                .onFailure { runtimeLoadFailed = true }
+            loadingRuntime = false
+        }
+    }
+    val canSubmit = !isMutating && !loadingRuntime && (source != null || runtimeConfig != null)
+    val runtimeToWrite = if (target is RunEditorTarget.EditDraft && (runtimeLocked || runtimeConfig == source?.runtimeConfig)) {
+        null
+    } else {
+        runtimeConfig
+    }
+
     val initialTitle = remember(target) {
         when (target) {
             RunEditorTarget.Create -> ""
@@ -200,8 +245,9 @@ fun WorkflowDslEditorDialog(
     fun syncRunDirective(nextTitle: String) {
         val currentText = editorValue.text
         val regex = Regex("""^@run\s*=.*$""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
-        val updated = if (regex.containsMatchIn(currentText)) {
-            currentText.replaceFirst(regex, "@run=${nextTitle.trim()}")
+        val directive = regex.find(currentText)
+        val updated = if (directive != null) {
+            currentText.replaceRange(directive.range, "@run=${nextTitle.trim()}")
         } else {
             "@run=${nextTitle.trim()}\n$currentText"
         }
@@ -265,71 +311,42 @@ fun WorkflowDslEditorDialog(
                             }
                         },
                         actions = {
-                            Surface(
-                                onClick = { showScheduleSheet = true },
-                                shape = CircleShape,
-                                color = if (recurrenceEnabled) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                            IconButton(
+                                onClick = {
+                                    hideKeyboard()
+                                    showDiagnosticsSheet = true
                                 },
-                                contentColor = if (recurrenceEnabled) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(end = 4.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = HugeIcons.Calendar03,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
+                                Icon(
+                                    if (inspection.hasErrors) HugeIcons.Alert01 else HugeIcons.Tick01,
+                                    contentDescription = if (inspection.hasErrors) "语法问题 ${inspection.errorCount}" else "语法检查",
+                                    tint = if (inspection.hasErrors) colorScheme.error else colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { showEditorMenu = true }) {
+                                    Icon(HugeIcons.MoreVertical, contentDescription = "编辑工具")
+                                }
+                                DropdownMenu(expanded = showEditorMenu, onDismissRequest = { showEditorMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (recurrenceEnabled) "每天 $recurrenceTime" else "定时执行") },
+                                        leadingIcon = { Icon(HugeIcons.Calendar03, contentDescription = null) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            hideKeyboard()
+                                            showScheduleSheet = true
+                                        },
                                     )
-                                    Text(
-                                        text = if (recurrenceEnabled) "每天 $recurrenceTime" else "定时",
-                                        style = MaterialTheme.typography.labelSmall,
+                                    DropdownMenuItem(
+                                        text = { Text("语法帮助") },
+                                        leadingIcon = { Icon(HugeIcons.Book02, contentDescription = null) },
+                                        onClick = {
+                                            showEditorMenu = false
+                                            hideKeyboard()
+                                            showHelpSheet = true
+                                        },
                                     )
                                 }
-                            }
-                            // 诊断状态胶囊
-                            Surface(
-                                onClick = { showDiagnosticsSheet = true },
-                                shape = CircleShape,
-                                color = if (inspection.hasErrors) {
-                                    MaterialTheme.colorScheme.errorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                },
-                                contentColor = if (inspection.hasErrors) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                                modifier = Modifier.padding(end = 4.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (inspection.hasErrors) HugeIcons.Alert01 else HugeIcons.Tick01,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = if (inspection.hasErrors) "${inspection.errorCount} 问题" else "正常",
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { showHelpSheet = true }) {
-                                Icon(HugeIcons.Book02, contentDescription = "DSL 语法帮助")
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -355,28 +372,30 @@ fun WorkflowDslEditorDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             FilledTonalButton(
-                                onClick = { onSubmit(title, editorValue.text, DispatchStatus.DRAFT, activeRecurrence) },
-                                enabled = !isMutating && editorValue.text.isNotBlank(),
+                                onClick = {
+                                    hideKeyboard()
+                                    onSubmit(title, editorValue.text, DispatchStatus.DRAFT, activeRecurrence, runtimeToWrite)
+                                },
+                                enabled = canSubmit && editorValue.text.isNotBlank(),
                                 modifier = Modifier.weight(1f),
                                 shape = CircleShape,
                             ) {
-                                Text(if (target is RunEditorTarget.EditDraft) "保存草稿" else "存为草稿")
+                                Text("存草稿", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Button(
                                 onClick = {
+                                    hideKeyboard()
                                     if (inspection.hasErrors) {
                                         showDiagnosticsSheet = true
                                     } else {
-                                        onSubmit(title, editorValue.text, DispatchStatus.QUEUED, activeRecurrence)
+                                        onSubmit(title, editorValue.text, DispatchStatus.QUEUED, activeRecurrence, runtimeToWrite)
                                     }
                                 },
-                                enabled = !isMutating && editorValue.text.isNotBlank(),
+                                enabled = canSubmit && editorValue.text.isNotBlank(),
                                 modifier = Modifier.weight(1f),
                                 shape = CircleShape,
                             ) {
-                                Icon(HugeIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (target is RunEditorTarget.EditDraft) "保存并运行" else "立即运行")
+                                Text("运行", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -387,36 +406,61 @@ fun WorkflowDslEditorDialog(
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
-                    // 标题与执行模式栏
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { next ->
+                            title = next
+                            syncRunDirective(next)
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        label = { Text("工作流名称") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { next ->
-                                title = next
-                                syncRunDirective(next)
+                        Box {
+                            TextButton(onClick = {
+                                hideKeyboard()
+                                showModeMenu = true
+                            }) {
+                                Text(currentMode.label)
+                                Icon(HugeIcons.ArrowDown01, contentDescription = "执行模式", modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(expanded = showModeMenu, onDismissRequest = { showModeMenu = false }) {
+                                DispatchExecutionMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        onClick = {
+                                            syncModeDirective(mode)
+                                            showModeMenu = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                hideKeyboard()
+                                if (runtimeLoadFailed) {
+                                    loadingRuntime = true
+                                    runtimeLoadAttempt++
+                                } else {
+                                    showRuntimeSheet = true
+                                }
                             },
-                            modifier = Modifier.weight(1.4f),
-                            placeholder = { Text("工作流名称") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                        )
-                        ConnectedChoiceButtons(
-                            options = DispatchExecutionMode.entries,
-                            selected = currentMode,
-                            onSelect = { syncModeDirective(it) },
+                            enabled = !loadingRuntime && !isMutating,
                             modifier = Modifier.weight(1f),
-                            minHeight = 48.dp,
-                        ) { option, selected ->
-                            ConnectedChoiceLabel(
-                                text = option.label,
-                                selected = selected,
-                                icon = HugeIcons.Tick01,
+                        ) {
+                            Text(
+                                when {
+                                    loadingRuntime -> "读取配置…"
+                                    runtimeLoadFailed -> "重试读取配置"
+                                    else -> "运行配置"
+                                },
                             )
                         }
                     }
@@ -559,6 +603,19 @@ fun WorkflowDslEditorDialog(
                 }
             }
         }
+    }
+
+    if (showRuntimeSheet) {
+        WorkflowRuntimeConfigSheet(
+            config = runtimeConfig,
+            startLinks = startLinks,
+            onDismiss = { showRuntimeSheet = false },
+            loadDefaults = if (runtimeLocked) null else loadRuntimeDefaults,
+            onApply = if (runtimeLocked) null else ({ next ->
+                runtimeConfig = next
+                runtimeLoadFailed = false
+            }),
+        )
     }
 
     if (showScheduleSheet) {

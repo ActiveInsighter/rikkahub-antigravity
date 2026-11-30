@@ -45,19 +45,8 @@ data class ModelCatalogSnapshot(
     val updatedAt: String = "",
 )
 
-data class BrowserRuntimeConfig(
-    val replyTimeoutMinutes: Int = 30,
-    val randomWaitEnabled: Boolean = false,
-    val randomWaitMinSeconds: Int = 0,
-    val randomWaitMaxSeconds: Int = 0,
-    val deferredReplyEnabled: Boolean = false,
-    val deferredReplyDelayMinutes: Int = 10,
-)
-
 data class RuntimeDefaultsSnapshot(
-    val owner: String = "",
-    val schemaVersion: Int = 1,
-    val revision: Int = 0,
-    val browser: BrowserRuntimeConfig = BrowserRuntimeConfig(),
-    val defaultStartUrl: String = "https://chatgpt.com/",
+    val owner: String,
+    val revision: Long,
+    val config: WorkflowRuntimeConfig,
 )

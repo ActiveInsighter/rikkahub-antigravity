@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -237,7 +238,11 @@ fun WorkflowLibraryTab(
                             value = state.searchQuery,
                             onValueChange = onSearchChange,
                             placeholder = {
-                                Text(if (scope == LibraryFolderScope.FAVORITE) "搜索收藏的 Run 或目录" else "搜索模板名称、描述或标签")
+                                Text(
+                                    if (scope == LibraryFolderScope.FAVORITE) "搜索收藏" else "搜索模板",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             },
                             leadingIcon = {
                                 Icon(HugeIcons.Search01, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -306,7 +311,9 @@ fun WorkflowLibraryTab(
                                     Text(
                                         text = folder.name,
                                         style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 200.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                                     )
                                 }
                             }
@@ -820,6 +827,8 @@ private fun TemplateExpressiveCard(
                             Text(
                                 text = tag,
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }

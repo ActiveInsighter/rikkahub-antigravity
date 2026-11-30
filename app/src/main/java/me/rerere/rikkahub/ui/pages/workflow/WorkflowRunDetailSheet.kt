@@ -79,6 +79,7 @@ import me.rerere.hugeicons.stroke.Play
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.StopCircle
 import me.rerere.hugeicons.stroke.Tick01
+import me.rerere.hugeicons.stroke.SlidersHorizontal
 import me.rerere.rikkahub.data.workflow.DispatchRequestedAction
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.DslHighlightColors
@@ -124,6 +125,7 @@ fun WorkflowRunDetailDialog(
         mutableStateOf(if (run.status == DispatchStatus.DRAFT) RunDetailTab.PLAN else RunDetailTab.EXECUTION)
     }
     var versionMenuExpanded by remember { mutableStateOf(false) }
+    var showRuntimeConfig by remember(run.id) { mutableStateOf(false) }
     var queueTextPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val expandedTasks = remember(run.id) { mutableStateMapOf<String, Boolean>() }
@@ -302,6 +304,7 @@ fun WorkflowRunDetailDialog(
                         RunDetailTab.PLAN -> {
                             PlanOverviewTab(
                                 run = run,
+                                onViewRuntimeConfig = { showRuntimeConfig = true },
                                 onCopyPlan = {
                                     clipboard.setText(AnnotatedString(run.planText))
                                 },
@@ -329,6 +332,14 @@ fun WorkflowRunDetailDialog(
     }
 
     // Event 执行内容预览弹窗
+    if (showRuntimeConfig) {
+        WorkflowRuntimeConfigSheet(
+            config = run.runtimeConfig,
+            startLinks = emptyList(),
+            onDismiss = { showRuntimeConfig = false },
+        )
+    }
+
     queueTextPreview?.let { (eventTitle, queueText) ->
         ModalBottomSheet(onDismissRequest = { queueTextPreview = null }) {
             Column(
@@ -1297,6 +1308,7 @@ private fun MessageDetailBottomSheet(
 @Composable
 private fun PlanOverviewTab(
     run: WorkflowRun,
+    onViewRuntimeConfig: () -> Unit,
     onCopyPlan: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -1322,8 +1334,14 @@ private fun PlanOverviewTab(
     ) {
         CardGroup(title = { Text("执行概览") }) {
             item(
+                onClick = onViewRuntimeConfig,
+                headlineContent = { Text("运行配置") },
+                supportingContent = { Text(if (run.runtimeConfig == null) "沿用浏览器配置" else "查看此 Run 的配置快照") },
+                trailingContent = { Icon(HugeIcons.SlidersHorizontal, contentDescription = null) },
+            )
+            item(
                 headlineContent = { Text("Run ID") },
-                trailingContent = {
+                supportingContent = {
                     Text(
                         text = run.id,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -1333,7 +1351,7 @@ private fun PlanOverviewTab(
             )
             item(
                 headlineContent = { Text("版本与来源") },
-                trailingContent = {
+                supportingContent = {
                     Text(
                         text = "${run.versionLabel} · ${run.origin.label}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -1343,7 +1361,7 @@ private fun PlanOverviewTab(
             )
             item(
                 headlineContent = { Text("执行模式") },
-                trailingContent = {
+                supportingContent = {
                     Text(
                         text = if (run.executionMode.wireValue == "parallel") {
                             "并行 (${run.maxConcurrency} 并发)"
@@ -1357,7 +1375,7 @@ private fun PlanOverviewTab(
             )
             item(
                 headlineContent = { Text("更新时间") },
-                trailingContent = {
+                supportingContent = {
                     Text(
                         text = formatDateTime(run.updated),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1368,7 +1386,7 @@ private fun PlanOverviewTab(
             if (run.scheduledAt.isNotBlank()) {
                 item(
                     headlineContent = { Text("计划执行时间") },
-                    trailingContent = {
+                    supportingContent = {
                         Text(
                             text = formatDateTime(run.scheduledAt),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1443,8 +1461,6 @@ private fun RunDetailBottomBar(
                     modifier = Modifier.weight(1f),
                     shape = CircleShape,
                 ) {
-                    Icon(HugeIcons.Edit03, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("编辑草稿")
                 }
             }
@@ -1495,8 +1511,6 @@ private fun RunDetailBottomBar(
                     modifier = Modifier.weight(1f),
                     shape = CircleShape,
                 ) {
-                    Icon(HugeIcons.Edit03, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("编辑新版")
                 }
                 Button(
@@ -1505,8 +1519,6 @@ private fun RunDetailBottomBar(
                     modifier = Modifier.weight(1f),
                     shape = CircleShape,
                 ) {
-                    Icon(HugeIcons.Refresh03, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("重跑")
                 }
             }

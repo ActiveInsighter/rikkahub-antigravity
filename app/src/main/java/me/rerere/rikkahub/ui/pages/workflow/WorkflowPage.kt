@@ -404,17 +404,19 @@ fun WorkflowPage(
         )
     }
 
-    editorTarget?.let { target ->
+    editorTarget?.takeIf { state.session != null }?.let { target ->
         WorkflowDslEditorDialog(
             target = target,
             isMutating = state.isMutating,
             errorMessage = state.errorMessage,
             onClearError = vm::clearError,
+            loadRuntimeDefaults = settingsVm::loadRuntimeDefaults,
+            startLinks = settingsState.preferences.startLinks,
             onDismiss = {
                 vm.clearError()
                 editorTarget = null
             },
-            onSubmit = { title, planText, status, recurrence ->
+            onSubmit = { title, planText, status, recurrence, runtimeConfig ->
                 val onDone: (WorkflowRun) -> Unit = {
                     editorTarget = null
                     if (recurrence != null) {
@@ -423,13 +425,14 @@ fun WorkflowPage(
                 }
                 when (target) {
                     RunEditorTarget.Create, is RunEditorTarget.FromTemplate ->
-                        vm.createRun(title, planText, status, recurrence, onDone)
+                        vm.createRun(title, planText, status, recurrence, runtimeConfig, onDone)
                     is RunEditorTarget.EditDraft -> vm.updateDraft(
                         runId = target.run.id,
                         title = title,
                         planText = planText,
                         publish = status == DispatchStatus.QUEUED,
                         recurrence = recurrence,
+                        runtimeConfig = runtimeConfig,
                         onSuccess = onDone,
                     )
                     is RunEditorTarget.EditedRerun -> vm.createEditedRun(
@@ -438,6 +441,7 @@ fun WorkflowPage(
                         planText = planText,
                         status = status,
                         recurrence = recurrence,
+                        runtimeConfig = runtimeConfig,
                         onSuccess = onDone,
                     )
                 }

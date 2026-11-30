@@ -21,6 +21,7 @@ import me.rerere.rikkahub.data.workflow.WorkflowHistoryMessageSummary
 import me.rerere.rikkahub.data.workflow.WorkflowHistoryStatus
 import me.rerere.rikkahub.data.workflow.WorkflowListPage
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
+import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.WorkflowRun
 import me.rerere.rikkahub.data.workflow.WorkflowSession
 import me.rerere.rikkahub.data.workflow.WorkflowTask
@@ -490,12 +491,13 @@ class WorkflowVM(
         planText: String,
         status: DispatchStatus,
         recurrence: DailyRecurrence? = null,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
         onSuccess: (WorkflowRun) -> Unit,
     ) {
         if (_uiState.value.isMutating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
-            repository.createRun(title, planText, status, recurrence = recurrence)
+            repository.createRun(title, planText, status, recurrence = recurrence, runtimeConfig = runtimeConfig)
                 .onSuccess { created ->
                     _uiState.update {
                         it.copy(
@@ -524,12 +526,13 @@ class WorkflowVM(
         planText: String,
         publish: Boolean,
         recurrence: DailyRecurrence? = null,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
         onSuccess: (WorkflowRun) -> Unit,
     ) {
         if (_uiState.value.isMutating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
-            repository.updateRunDraft(runId, title, planText, publish, recurrence = recurrence)
+            repository.updateRunDraft(runId, title, planText, publish, recurrence = recurrence, runtimeConfig = runtimeConfig)
                 .onSuccess { updated ->
                     _uiState.update { state ->
                         state.copy(
@@ -560,12 +563,13 @@ class WorkflowVM(
         planText: String,
         status: DispatchStatus,
         recurrence: DailyRecurrence? = null,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
         onSuccess: (WorkflowRun) -> Unit,
     ) {
         if (_uiState.value.isMutating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
-            repository.createEditedRun(sourceId, title, planText, status, recurrence = recurrence)
+            repository.createEditedRun(sourceId, title, planText, status, recurrence = recurrence, runtimeConfig = runtimeConfig)
                 .onSuccess { created ->
                     _uiState.update {
                         it.copy(

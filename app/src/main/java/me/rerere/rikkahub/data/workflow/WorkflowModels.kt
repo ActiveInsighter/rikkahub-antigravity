@@ -150,6 +150,7 @@ data class WorkflowRun(
     val endedAt: String,
     val created: String,
     val updated: String,
+    val runtimeConfig: WorkflowRuntimeConfig? = null,
 ) {
     val displayTitle: String
         get() = title.trim().ifEmpty { "未命名 Run" }

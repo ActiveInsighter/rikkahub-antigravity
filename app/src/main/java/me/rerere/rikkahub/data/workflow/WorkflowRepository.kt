@@ -235,6 +235,7 @@ class WorkflowRepository(
         parentRun: String = "",
         origin: DispatchRunOrigin? = null,
         recurrence: DailyRecurrence? = null,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
             val activeSession = requireSession()
@@ -252,6 +253,7 @@ class WorkflowRepository(
             val meta = parsePlanMeta(checkedPlan, fallbackTitle = titleInput)
             val runId = newRunId()
             val body = buildJsonObject {
+                runtimeConfig?.let { put("runtimeConfig", it.toJson()) }
                 put("id", runId)
                 put("owner", activeSession.userId)
                 put("title", meta.title)
@@ -297,6 +299,7 @@ class WorkflowRepository(
         publish: Boolean = false,
         recurrence: DailyRecurrence? = null,
         clearRecurrence: Boolean = false,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
             val activeSession = requireSession()
@@ -316,6 +319,7 @@ class WorkflowRepository(
             }
             val meta = parsePlanMeta(checkedPlan, fallbackTitle = titleInput)
             val body = buildJsonObject {
+                runtimeConfig?.let { put("runtimeConfig", it.toJson()) }
                 put("title", meta.title)
                 put("planText", planText)
                 put("planChecksum", "")
@@ -354,6 +358,7 @@ class WorkflowRepository(
         planText: String,
         status: DispatchStatus,
         recurrence: DailyRecurrence? = null,
+        runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
             val source = getRun(sourceId).getOrThrow()
@@ -367,6 +372,7 @@ class WorkflowRepository(
                 parentRun = source.id,
                 origin = DispatchRunOrigin.EDITED_RERUN,
                 recurrence = recurrence,
+                runtimeConfig = runtimeConfig,
             ).getOrThrow()
         }
     }
@@ -949,6 +955,7 @@ class WorkflowRepository(
             endedAt = obj.str("endedAt"),
             created = obj.str("created"),
             updated = obj.str("updated"),
+            runtimeConfig = (obj["runtimeConfig"] as? JsonObject)?.let(WorkflowRuntimeConfig::fromJson),
         )
     }
 

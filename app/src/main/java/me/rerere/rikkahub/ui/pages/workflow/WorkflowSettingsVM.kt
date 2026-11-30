@@ -23,7 +23,7 @@ data class WorkflowSettingsUiState(
     val preferences: UserPreferencesSnapshot = UserPreferencesSnapshot(),
     val catalog: ModelCatalogSnapshot = ModelCatalogSnapshot(),
     val savedModels: List<SavedAiModel> = emptyList(),
-    val runtimeDefaults: RuntimeDefaultsSnapshot = RuntimeDefaultsSnapshot(),
+    val runtimeDefaults: RuntimeDefaultsSnapshot? = null,
     val isLoading: Boolean = false,
     val isMutating: Boolean = false,
     val isRefreshingCatalog: Boolean = false,
@@ -60,6 +60,7 @@ class WorkflowSettingsVM(
     }
 
     fun refreshAll() {
+        val session = workflowRepository.session.value ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             coroutineScope {
@@ -76,12 +77,13 @@ class WorkflowSettingsVM(
                 val firstErr = listOf(prefsRes, catalogRes, savedRes, runtimeRes)
                     .firstNotNullOfOrNull { it.exceptionOrNull()?.message }
 
+                if (workflowRepository.session.value != session) return@coroutineScope
                 _uiState.update { current ->
                     current.copy(
                         preferences = prefsRes.getOrElse { current.preferences },
                         catalog = catalogRes.getOrElse { current.catalog },
                         savedModels = savedRes.getOrElse { current.savedModels },
-                        runtimeDefaults = runtimeRes.getOrElse { current.runtimeDefaults },
+                        runtimeDefaults = runtimeRes.getOrNull() ?: current.runtimeDefaults,
                         isLoading = false,
                         errorMessage = firstErr,
                     )
@@ -236,8 +238,11 @@ class WorkflowSettingsVM(
     // 运行配置
     // -----------------------------------------------------------------------
 
+    suspend fun loadRuntimeDefaults(): Result<RuntimeDefaultsSnapshot> =
+        settingsRepository.getRuntimeDefaults()
+
     fun saveRuntimeDefaults(next: RuntimeDefaultsSnapshot, onSuccess: () -> Unit = {}) {
-        if (_uiState.value.isMutating) return
+        if (_uiState.value.isMutating || next.owner != workflowRepository.session.value?.userId) return
         viewModelScope.launch {
             _uiState.update { it.copy(isMutating = true, errorMessage = null) }
             settingsRepository.saveRuntimeDefaults(next)
