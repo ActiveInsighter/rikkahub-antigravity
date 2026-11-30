@@ -589,15 +589,15 @@ private fun ExamDocsArticle(
                         }
                     }
                 } else {
-                    val isThematicBreak = block is ExamDocsSegment.Markdown &&
-                        block.document.blocks.singleOrNull() is MarkdownBlock.ThematicBreak
+                    val isDivider = block is ExamDocsSegment.Markdown &&
+                        block.document.blocks.singleOrNull() is MarkdownBlock.Divider
                     val contentType: Any? = when (block) {
                         is ExamDocsSegment.Markdown -> block.document.blocks.firstOrNull()?.javaClass
                         is ExamDocsSegment.CustomBlock -> block.type
                     }
                     item(key = blockIndex, contentType = contentType) {
                         Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
-                            if (isThematicBreak) {
+                            if (isDivider) {
                                 ExamDocsMarkdownBlock(block, renderContext)
                             } else {
                                 SelectableContent {
