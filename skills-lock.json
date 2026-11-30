@@ -17,6 +17,72 @@
       "source": "albermonte/android-skills",
       "sourceType": "github",
       "computedHash": "125ef6d71eedeb58ab4481bd75be1c038433e3d7ea2a3a25b2f67644d135d2fc"
+    },
+    "jetpack-compose-performance": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/jetpack-compose-performance/SKILL.md",
+      "computedHash": "65d71d1b946670fb80af4c6b9d302a469eaa344b9543ada39d007164e8cbf0d0"
+    },
+    "adaptive": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/adaptive/SKILL.md",
+      "computedHash": "227fc8711d21c27b4b299458ce93d46b68d38a39b67b65206c18b6f673364e59"
+    },
+    "navigation-3": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "navigation/navigation-3/SKILL.md",
+      "computedHash": "643d7834438dfa1c9980a4d08b1ffd2ee6bf0c31a409820ba43fb2b1abeb229e"
+    },
+    "navigation-event": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "navigation/navigation-event/SKILL.md",
+      "computedHash": "65ef2417aad77a1f4ab898c074862e8987ebc489fc447e85bc9fa38ae6edc1af"
+    },
+    "edge-to-edge": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "system/edge-to-edge/SKILL.md",
+      "computedHash": "4ca04cb6a5330b96e51410bc815f878b4ca642fba46fe5e1ad724c94e04d6eb8"
+    },
+    "anr-audit-and-fix": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "performance/anr-audit-and-fix/SKILL.md",
+      "computedHash": "3644c51ce743dc788e205583a8a4d200ec9fe8dbb3194a9e57dd7f3c96a9673b"
+    },
+    "r8-analyzer": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "performance/r8-analyzer/SKILL.md",
+      "computedHash": "24396451e515e6e10fbb003fbc8af091c89f1cc2b5373c5964c07290568be94e"
+    },
+    "testing-setup": {
+      "source": "android/skills",
+      "sourceType": "github",
+      "skillPath": "testing/testing-setup/SKILL.md",
+      "computedHash": "2579009f10786c5ea069eb90752ac2cca5cbb2d485e570f3e6d30ff49841d363"
+    },
+    "material-3": {
+      "source": "hamen/material-3-skill",
+      "sourceType": "github",
+      "skillPath": "skills/material-3/SKILL.md",
+      "computedHash": "5bbd6a903bb3839561c496b6edac04dcdd414fe0669e4910a7dba44acdf0ee7f"
+    },
+    "mobile-android-design": {
+      "source": "wshobson/agents",
+      "sourceType": "github",
+      "skillPath": "plugins/ui-design/skills/mobile-android-design/SKILL.md",
+      "computedHash": "0a209a1c45585ce0056548cc2f0fd352b7fde5980a3b5dd397a9daf5dff19fe7"
+    },
+    "kotlin-specialist": {
+      "source": "Jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/kotlin-specialist/SKILL.md",
+      "computedHash": "881438ed16c48c304da15e88ea47851eece69fa038973d42f7418f3aa00f255f"
     }
   }
 }
