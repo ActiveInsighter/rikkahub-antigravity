@@ -45,11 +45,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -82,8 +79,6 @@ import me.rerere.rikkahub.ui.context.LocalSharedTransitionScope
 import me.rerere.rikkahub.ui.context.LocalTTSState
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
-import me.rerere.rikkahub.ui.hooks.readBooleanPreference
-import me.rerere.rikkahub.ui.hooks.readStringPreference
 import me.rerere.rikkahub.ui.hooks.rememberCustomAsrState
 import me.rerere.rikkahub.ui.hooks.rememberCustomTtsState
 import me.rerere.rikkahub.ui.pages.assistant.AssistantPage
@@ -147,7 +142,9 @@ import me.rerere.rikkahub.ui.pages.webview.WebViewPage
 import me.rerere.rikkahub.ui.pages.agent.AgentPage
 import me.rerere.rikkahub.ui.pages.agent.AgentSettingPage
 import me.rerere.rikkahub.ui.pages.agent.AgentWorkflowPage
-import me.rerere.rikkahub.ui.pages.home.HomePage
+import me.rerere.rikkahub.ui.pages.home.HomeNavigationLayout
+import me.rerere.rikkahub.ui.pages.home.ToolsPage
+import me.rerere.rikkahub.ui.pages.home.rememberHomeNavigation
 import me.rerere.rikkahub.ui.pages.update.ApkDownloadsPage
 import me.rerere.rikkahub.data.update.usesAntigravityUpdates
 import me.rerere.rikkahub.ui.pages.workflow.WorkflowPage
@@ -176,7 +173,7 @@ class RouteActivity : ComponentActivity() {
     private val okHttpClient by inject<OkHttpClient>()
     private val settingsStore by inject<SettingsStore>()
     private val mediaCreationRepository by inject<MediaCreationRepository>()
-    private var navStack: MutableList<NavKey>? = null
+    private var appNavigator: Navigator? = null
     private val pendingIntents = ArrayDeque<Intent>()
 
     // Volume key listener registry — last registered handler wins
@@ -246,7 +243,7 @@ class RouteActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent) {
-        val backStack = navStack ?: run {
+        val navigator = appNavigator ?: run {
             // Compose 尚未创建导航栈，待就绪后处理。
             pendingIntents.addLast(intent)
             return
@@ -254,7 +251,7 @@ class RouteActivity : ComponentActivity() {
         val destination = when (intent.action) {
             ACTION_TRANSLATE -> Screen.Translator
             ACTION_MEDIA_CREATION -> {
-                openNewMediaCreation(backStack)
+                openNewMediaCreation(navigator)
                 null
             }
             Intent.ACTION_SEND -> Screen.ShareHandler(
@@ -268,16 +265,19 @@ class RouteActivity : ComponentActivity() {
                 ?: intent.getStringExtra(EXTRA_AGENT_CONVERSATION_ID)?.let { Screen.Agent(it) }
                 ?: intent.getStringExtra(EXTRA_CONVERSATION_ID)?.let { Screen.Chat(it) }
         }
-        if (destination != null && backStack.lastOrNull() != destination) {
-            backStack.add(destination)
+        when (destination) {
+            is Screen.Chat -> navigator.openChat(destination)
+            is Screen.Agent -> navigator.openAgent(destination)
+            null -> Unit
+            else -> navigator.navigate(destination) { launchSingleTop = true }
         }
     }
 
     // 快捷方式没有指定会话，打开一个空会话
-    private fun openNewMediaCreation(backStack: MutableList<NavKey>) {
+    private fun openNewMediaCreation(navigator: Navigator) {
         lifecycleScope.launch {
             val destination = Screen.MediaCreation(mediaCreationRepository.newSession().id.toString())
-            if (backStack.lastOrNull() != destination) backStack.add(destination)
+            navigator.navigate(destination) { launchSingleTop = true }
         }
     }
 
@@ -322,21 +322,21 @@ class RouteActivity : ComponentActivity() {
         }
         val migrationState by DatabaseMigrationTracker.state.collectAsStateWithLifecycle()
 
-        val backStack = rememberNavBackStack(Screen.Home)
+        val navigation = rememberHomeNavigation()
+        val navigator = navigation.navigator
         SideEffect {
-            navStack = backStack
+            appNavigator = navigator
             while (pendingIntents.isNotEmpty()) {
                 handleIntent(pendingIntents.removeFirst())
             }
         }
 
-        val navigator = remember(backStack) { Navigator(backStack) }
         val agentRealtime = koinInject<AgentRealtimeSync>()
-        LaunchedEffect(agentRealtime, backStack) {
+        LaunchedEffect(agentRealtime, navigator) {
             agentRealtime.keepSynced(
                 combine(
                     lifecycle.currentStateFlow,
-                    snapshotFlow { (backStack.lastOrNull() as? Screen.Agent)?.id },
+                    snapshotFlow { (navigator.currentScreen as? Screen.Agent)?.id },
                 ) { state, id ->
                     id?.takeIf { state.isAtLeast(Lifecycle.State.STARTED) }?.let { Uuid.parse(it) }
                 }
@@ -359,31 +359,8 @@ class RouteActivity : ComponentActivity() {
                         .semantics { testTagsAsResourceId = true }
                         .background(MaterialTheme.colorScheme.background)
                 ) {
-                    NavDisplay(
-                        backStack = backStack,
-                        entryDecorators = listOf(
-                            rememberSaveableStateHolderNavEntryDecorator(),
-                            rememberViewModelStoreNavEntryDecorator(),
-                        ),
-                        modifier = Modifier.fillMaxSize(),
-                        // 同一帧内连续两次返回时 NavDisplay 的返回状态还没更新，会多回调一次，不加判断会把栈弹空
-                        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-                        transitionSpec = {
-                            if (backStack.size == 1) fadeIn() togetherWith fadeOut()
-                            else {
-                                slideInHorizontally { it } togetherWith
-                                    slideOutHorizontally { -it / 2 } + scaleOut(targetScale = 0.7f) + fadeOut()
-                            }
-                        },
-                        popTransitionSpec = {
-                            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                                slideOutHorizontally { it }
-                        },
-                        predictivePopTransitionSpec = {
-                            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                                slideOutHorizontally { it }
-                        },
-                        entryProvider = entryProvider {
+                    val provideEntry = remember {
+                        entryProvider<NavKey> {
                             entry<Screen.Chat>(
                                 metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
                                     + NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
@@ -634,11 +611,10 @@ class RouteActivity : ComponentActivity() {
                                 StatsPage()
                             }
 
-                            entry<Screen.Home>(
+                            entry<Screen.Tools>(
                                 metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
-                                    + NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
                             ) {
-                                HomePage()
+                                ToolsPage()
                             }
 
                             entry<Screen.ApkDownloads> {
@@ -664,7 +640,9 @@ class RouteActivity : ComponentActivity() {
                                 WorkflowPage()
                             }
 
-                            entry<Screen.ExamDocs> { key ->
+                            entry<Screen.ExamDocs>(
+                                metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
+                            ) { key ->
                                 me.rerere.rikkahub.ui.pages.examdocs.ExamDocsPage(
                                     initialUrl = key.initialUrl,
                                 )
@@ -710,7 +688,26 @@ class RouteActivity : ComponentActivity() {
                                 )
                             }
                         }
-                    )
+                    }
+                    HomeNavigationLayout(navigator) { modifier ->
+                        NavDisplay(
+                            entries = navigation.entries(provideEntry),
+                            modifier = modifier,
+                            onBack = navigator::popBackStack,
+                            transitionSpec = {
+                                slideInHorizontally { it } togetherWith
+                                    slideOutHorizontally { -it / 2 } + scaleOut(targetScale = 0.7f) + fadeOut()
+                            },
+                            popTransitionSpec = {
+                                slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
+                                    slideOutHorizontally { it }
+                            },
+                            predictivePopTransitionSpec = {
+                                slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
+                                    slideOutHorizontally { it }
+                            },
+                        )
+                    }
                     if (BuildConfig.DEBUG) {
                         Text(
                             text = "[开发模式]",
@@ -943,7 +940,7 @@ sealed interface Screen : NavKey {
     data object Stats : Screen
 
     @Serializable
-    data object Home : Screen
+    data object Tools : Screen
 
     @Serializable
     data object ApkDownloads : Screen

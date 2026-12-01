@@ -140,7 +140,6 @@ import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
-import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import me.rerere.rikkahub.ui.pages.chat.ChatList
 import me.rerere.rikkahub.ui.pages.chat.ChatSelectionState
@@ -204,7 +203,7 @@ fun AgentPage(id: Uuid) {
     val selectionState = remember { ChatSelectionState() }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val hazeState = rememberHazeState()
-    val inputState = remember(id) { ChatInputState() }
+    val inputState = vm.inputState
     var draftLoaded by remember(id) { mutableStateOf(false) }
 
     LaunchedEffect(id, initialDraft) {
@@ -283,9 +282,8 @@ fun AgentPage(id: Uuid) {
     var showLiveInsights by remember { mutableStateOf(false) }
 
     fun navigateToAgentConversation(targetId: Uuid) {
-        navController.navigate(Screen.Agent(targetId.toString())) {
-            popUpTo(Screen.Home)
-        }
+        scope.launch { drawerState.close() }
+        navController.openAgent(Screen.Agent(targetId.toString()))
     }
 
     CompositionLocalProvider(LocalSettings provides composedSettings) {

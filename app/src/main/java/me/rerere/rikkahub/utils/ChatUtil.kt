@@ -24,14 +24,7 @@ fun navigateToChatPage(
         files = initFiles.map { it.toString() },
         nodeId = nodeId?.toString(),
     )
-    if (navigator.contains(Screen.Home)) {
-        navigator.navigate(destination) {
-            popUpTo(Screen.Home)
-        }
-    } else {
-        navigator.clearAndNavigate(Screen.Home)
-        navigator.navigate(destination)
-    }
+    navigator.openChat(destination)
 }
 
 fun Context.copyMessageToClipboard(message: UIMessage) {

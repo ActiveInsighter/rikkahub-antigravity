@@ -32,6 +32,7 @@ import me.rerere.ai.ui.ModelSnapshot
 import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.data.agent.AgentAssistantEntity
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_ANTHROPIC
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_GEMINI
@@ -257,6 +258,7 @@ class AgentVM(
             (DEFAULT_AGENT_MODELS + settingsStore.current.customGeminiModels).distinct(),
         )
 
+    val inputState = ChatInputState()
     private val _initialDraft = MutableStateFlow<String?>(null)
     val initialDraft: StateFlow<String?> = _initialDraft.asStateFlow()
 

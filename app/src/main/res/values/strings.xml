@@ -1937,4 +1937,14 @@
   <string name="quick_start_card_desc">RikkaHub needs a model provider to chat. Follow the quick start to set up a provider and default model, or migrate your chat history from DeepSeek.</string>
   <string name="setting_page_quick_start">Quick Start</string>
   <string name="setting_page_quick_start_desc">Set up providers and models step by step, or migrate from DeepSeek</string>
+  <string name="home_tab_docs">Docs</string>
+  <string name="home_tab_agent">Agent</string>
+  <string name="home_tab_chat">Chat</string>
+  <string name="home_tab_tool">Tools</string>
+  <string name="home_tools_workflow">Workflows</string>
+  <string name="home_tools_workflow_description">Cloud runs, schedules and libraries</string>
+  <string name="home_tools_database">Database</string>
+  <string name="home_tools_database_description">PocketBase · collections, records and SQL</string>
+  <string name="home_tools_server">Servers</string>
+  <string name="home_tools_server_description">Beszel · metrics, containers and alerts</string>
 </resources>
