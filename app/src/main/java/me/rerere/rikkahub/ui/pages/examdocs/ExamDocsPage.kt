@@ -2,7 +2,6 @@ package me.rerere.rikkahub.ui.pages.examdocs
 
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -110,7 +110,6 @@ import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsDetailSheet
 import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsHeader
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocWordCardsState
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberWordPalettes
-import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -459,7 +458,15 @@ fun ExamDocsPage(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = { showOutlineSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showOutlineSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+            },
+        ) {
             val activeBlockIndex = lazyToBlockIndex(listState.firstVisibleItemIndex)
             val activeHeadingIndex = remember(document?.headings, activeBlockIndex) {
                 val headings = document?.headings.orEmpty()
@@ -641,83 +648,108 @@ private fun ExamDocsOutlineSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val minLevel = remember(headings) { headings.minOfOrNull { it.level } ?: 1 }
+    val outlineListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (activeIndex - 2).coerceAtLeast(0),
+    )
+
     Column(
-        Modifier.fillMaxWidth().fillMaxHeight(0.62f).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().fillMaxHeight(0.64f).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 "本页大纲",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
             )
             Surface(
                 shape = CircleShape,
-                color = colors.surfaceContainerHigh,
+                color = colors.secondaryContainer.copy(alpha = 0.72f),
             ) {
                 Text(
                     "${headings.size} 节",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
         LazyColumn(
+            state = outlineListState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             itemsIndexed(headings, key = { _, heading -> heading.blockIndex }) { index, heading ->
                 val isActive = index == activeIndex
-                val indent = ((heading.level - minLevel).coerceAtLeast(0).coerceAtMost(4) * 14).dp
+                val isTopLevel = heading.level <= minLevel
+                val indent = ((heading.level - minLevel).coerceAtLeast(0).coerceAtMost(4) * 16).dp
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isActive) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isActive) {
+                                colors.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                Color.Transparent
+                            },
+                        )
                         .clickable { onSelect(heading) }
                         .padding(
-                            start = 10.dp + indent,
-                            end = 12.dp,
+                            start = 12.dp + indent,
+                            end = 14.dp,
                             top = 10.dp,
                             bottom = 10.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .height(if (heading.level <= minLevel) 16.dp else 12.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isActive) {
-                                    colors.primary
-                                } else {
-                                    colors.outlineVariant.copy(alpha = 0.55f)
-                                },
-                            ),
-                    )
+                    if (isActive) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.5.dp)
+                                .height(18.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(if (isTopLevel) 6.dp else 4.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isTopLevel) {
+                                        colors.primary.copy(alpha = 0.45f)
+                                    } else {
+                                        colors.outlineVariant.copy(alpha = 0.55f)
+                                    },
+                                ),
+                        )
+                    }
                     Text(
                         text = heading.title,
-                        style = if (heading.level <= minLevel) {
+                        style = if (isTopLevel) {
                             MaterialTheme.typography.titleSmall
                         } else {
                             MaterialTheme.typography.bodyMedium
                         },
                         fontWeight = when {
                             isActive -> FontWeight.SemiBold
-                            heading.level <= minLevel -> FontWeight.Medium
+                            isTopLevel -> FontWeight.SemiBold
                             else -> FontWeight.Normal
                         },
                         color = when {
-                            isActive -> colors.primary
-                            heading.level <= minLevel -> colors.onSurface
+                            isActive -> colors.onPrimaryContainer
+                            isTopLevel -> colors.onSurface
                             else -> colors.onSurfaceVariant
                         },
                         maxLines = 2,
@@ -750,12 +782,8 @@ private fun PageNavCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = CustomColors.listItemColors.containerColor,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-        ),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
         Column(

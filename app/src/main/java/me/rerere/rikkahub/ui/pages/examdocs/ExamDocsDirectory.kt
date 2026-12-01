@@ -2,7 +2,6 @@ package me.rerere.rikkahub.ui.pages.examdocs
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +106,8 @@ internal fun ExamDocsDirectoryDrawer(
     }
 
     ModalDrawerSheet(
+        drawerContainerColor = colors.surfaceContainerLow,
+        drawerContentColor = colors.onSurface,
         modifier = Modifier
             .fillMaxWidth(0.86f)
             .widthIn(min = 310.dp, max = 368.dp),
@@ -130,15 +131,15 @@ internal fun ExamDocsDirectoryDrawer(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
-                            .background(colors.primary.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                            .size(32.dp)
+                            .background(colors.primaryContainer.copy(alpha = 0.72f), RoundedCornerShape(11.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = HugeIcons.Bookshelf01,
                             contentDescription = null,
                             modifier = Modifier.size(17.dp),
-                            tint = colors.primary,
+                            tint = colors.onPrimaryContainer,
                         )
                     }
                     Text(
@@ -171,12 +172,12 @@ internal fun ExamDocsDirectoryDrawer(
                 )
             } else if (error != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.errorContainer.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.errorContainer.copy(alpha = 0.4f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(error, style = MaterialTheme.typography.bodySmall, color = colors.error)
@@ -224,9 +225,6 @@ internal fun ExamDocsDirectoryDrawer(
                         onSelectModule = onSelectModule,
                     )
                 }
-                HorizontalDivider(
-                    color = colors.outlineVariant.copy(alpha = 0.35f),
-                )
                 key(state.activeSite.baseUrl, state.selectedModuleIndex) {
                     DirectoryTree(
                         module = state.modules.getOrNull(state.selectedModuleIndex),
@@ -274,22 +272,18 @@ private fun DirectorySearchBar(
         }
     }
 
-    val borderColor by animateColorAsState(
-        targetValue = if (focused) colors.primary.copy(alpha = 0.7f) else colors.outlineVariant.copy(alpha = 0.45f),
-        label = "searchBorder",
-    )
     val containerColor by animateColorAsState(
-        targetValue = if (focused) colors.surfaceContainerHigh.copy(alpha = 0.75f) else colors.surfaceContainerLow,
+        targetValue = if (focused) colors.surfaceContainerHighest else colors.surfaceContainer,
         label = "searchContainer",
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(22.dp),
         color = containerColor,
-        border = BorderStroke(if (focused) 1.dp else 0.5.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
             .clickable { editing = true },
     ) {
         Row(
@@ -396,11 +390,16 @@ private fun DocsAccountBanner(onClick: () -> Unit) {
         else -> "本机保存答题记录"
     }
 
+    val bannerColor = when {
+        isError -> colors.errorContainer.copy(alpha = 0.42f)
+        user != null -> lerp(colors.surfaceContainer, colors.primaryContainer, 0.16f)
+        else -> colors.surfaceContainer
+    }
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(20.dp),
+        color = bannerColor,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -412,7 +411,7 @@ private fun DocsAccountBanner(onClick: () -> Unit) {
                 modifier = Modifier
                     .size(40.dp)
                     .background(
-                        color = if (user != null) colors.primaryContainer else colors.surfaceContainerHighest,
+                        color = if (user != null) colors.primaryContainer else colors.surfaceContainerHigh,
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -483,9 +482,8 @@ private fun ModuleDropdownSelector(
         Surface(
             onClick = { if (canSwitch) expanded = true },
             enabled = canSwitch,
-            shape = RoundedCornerShape(16.dp),
-            color = colors.surfaceContainerHigh.copy(alpha = 0.72f),
-            border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -496,14 +494,14 @@ private fun ModuleDropdownSelector(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .background(colors.primary.copy(alpha = 0.12f), RoundedCornerShape(9.dp)),
+                        .background(colors.primaryContainer.copy(alpha = 0.7f), RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = HugeIcons.Book02,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = colors.primary,
+                        tint = colors.onPrimaryContainer,
                     )
                 }
                 Column(
@@ -530,7 +528,7 @@ private fun ModuleDropdownSelector(
                 if (canSwitch) {
                     Surface(
                         shape = CircleShape,
-                        color = colors.surfaceContainerHighest,
+                        color = colors.surfaceContainerHigh,
                     ) {
                         Text(
                             text = "${selectedIndex + 1}/${modules.size}",
@@ -554,7 +552,8 @@ private fun ModuleDropdownSelector(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
+            containerColor = colors.surfaceContainerHigh,
         ) {
             modules.forEachIndexed { index, module ->
                 val isSelected = index == selectedIndex
@@ -606,7 +605,6 @@ private fun DocsSiteSelector(sites: List<ExamDocsSite>, selected: ExamDocsSite, 
             onClick = { expanded = true },
             shape = RoundedCornerShape(999.dp),
             color = colors.surfaceContainerHigh,
-            border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -637,7 +635,8 @@ private fun DocsSiteSelector(sites: List<ExamDocsSite>, selected: ExamDocsSite, 
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
+            containerColor = colors.surfaceContainerHigh,
         ) {
             for (site in sites) {
                 val isSelected = site == selected
@@ -746,17 +745,13 @@ private fun DirectoryRow(
     val colors = MaterialTheme.colorScheme
     val folder = node is ExamDocNode.Folder
     val clampedDepth = depth.coerceAtMost(8)
-    val guideColor = colors.outlineVariant.copy(alpha = 0.35f)
+    val guideColor = colors.outlineVariant.copy(alpha = 0.22f)
     val containerColor = when {
-        active -> colors.primaryContainer.copy(alpha = 0.52f)
-        folder && expanded && depth == 0 -> colors.surfaceContainerLow.copy(alpha = 0.65f)
+        active -> colors.primaryContainer.copy(alpha = 0.68f)
+        folder && expanded && depth == 0 -> colors.surfaceContainer.copy(alpha = 0.72f)
         else -> Color.Transparent
     }
-    val border = when {
-        active -> BorderStroke(0.8.dp, colors.primary.copy(alpha = 0.28f))
-        else -> null
-    }
-    val contentColor = if (active) colors.primary else colors.onSurface
+    val contentColor = if (active) colors.onPrimaryContainer else colors.onSurface
     val iconTint = when {
         active -> colors.primary
         folder && expanded -> colors.primary
@@ -786,10 +781,9 @@ private fun DirectoryRow(
     ) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             color = containerColor,
             contentColor = contentColor,
-            border = border,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -843,23 +837,15 @@ private fun DirectoryRow(
                         color = if (active) {
                             colors.primary.copy(alpha = 0.16f)
                         } else {
-                            colors.surfaceContainerHighest.copy(alpha = 0.65f)
+                            colors.surfaceContainerHigh
                         },
-                        border = BorderStroke(
-                            0.5.dp,
-                            if (active) {
-                                colors.primary.copy(alpha = 0.28f)
-                            } else {
-                                colors.outlineVariant.copy(alpha = 0.35f)
-                            },
-                        ),
                     ) {
                         Text(
                             "${node.questions} 题",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
                             color = if (active) colors.primary else colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
