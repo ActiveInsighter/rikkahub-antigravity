@@ -379,7 +379,6 @@ private fun MessagePartsBlock(
                         maxOf(defaultVisibleSteps, block.steps.size - firstPendingIndex)
                     }
                     ChainOfThought(
-                        modifier = Modifier.animateContentSize(),
                         steps = block.steps,
                         collapsedVisibleCount = collapsedVisibleCount,
                         collapsedAdaptiveWidth = isReasoningOnlyBlock,
@@ -417,7 +416,11 @@ private fun MessagePartsBlock(
                                 }
                             }
 
-                            is ThinkingStep.NoticeStep -> ChatMessageNoticeStep(notice = step.notice)
+                            is ThinkingStep.NoticeStep -> {
+                                key(step.notice.title, step.notice.text) {
+                                    ChatMessageNoticeStep(notice = step.notice)
+                                }
+                            }
                         }
                     }
                 }
@@ -480,7 +483,7 @@ private fun MessagePartsBlock(
                                                 ChatMessageBubble(
                                                     role = role,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = Modifier.animateContentSize(),
+                                                    modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
                                                 ) {
                                                     MarkdownBlock(
                                                         content = paragraph,
@@ -500,8 +503,7 @@ private fun MessagePartsBlock(
                                         ),
                                         streaming = streamingText,
                                         onClickCitation = handleClickCitation,
-                                        modifier = Modifier
-                                            .animateContentSize()
+                                        modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
                                     )
                                 }
                             }

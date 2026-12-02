@@ -197,8 +197,9 @@ private fun formatCommandTool(
     val stderr = outputObj?.firstString("stderr", "error", "error_message")
 
     // 三层渐进式读文件识别：1. commandActions/locations -> 2. Bash 读命令启发式 -> 3. 输出内容启发式 + bash 兜底
+    val unwrappedCommand = command?.let(::unwrapShellCommand)
     val readTargetPath = extractReadTargetFromActions(inputObj, outputObj)
-        ?: extractReadPathFromBashCommand(command)
+        ?: extractReadPathFromBashCommand(unwrappedCommand)
     val isReadFileCommand = !readTargetPath.isNullOrBlank()
 
     val errorState = isFailed ||
@@ -285,7 +286,7 @@ private fun formatCommandTool(
         }
     }
 
-    val firstLine = command?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
+    val firstLine = unwrappedCommand?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
     val readFileName = readTargetPath?.fileNameOfPath()
     val category = if (isReadFileCommand) ServerToolCategory.FILE_READ else ServerToolCategory.COMMAND_EXECUTION
     val title = when {
@@ -941,10 +942,12 @@ private fun formatMcpTool(
     }
 
     val title = if (!serverName.isNullOrBlank()) "MCP: $serverName / $toolName" else "MCP: $toolName"
+    val argsObj = argsElement as? JsonObject ?: inputObj
+    val argSummary = argsObj?.firstString("path", "file_path", "file", "query", "url", "repo", "repository", "name", "id")
     return FormattedServerTool(
         category = ServerToolCategory.MCP_CALL,
         title = title,
-        subtitle = serverName ?: rawToolName,
+        subtitle = argSummary,
         statusText = buildStatusSummary(isLoading = isLoading, isError = errorState, durationMs = durationMs),
         stepDurationText = stepDurationText,
         isError = errorState,
@@ -1127,13 +1130,28 @@ private fun extractReadTargetFromActions(inputObj: JsonObject?, outputObj: JsonO
     return null
 }
 
+private val SHELL_WRAPPER_REGEX = Regex("""^(?:(?:/usr)?/bin/)?(?:ba|z)?sh\s+-(?:l?c|c)\s+(.+)$""", RegexOption.DOT_MATCHES_ALL)
+
+internal fun unwrapShellCommand(command: String): String {
+    val trimmed = command.trim()
+    val match = SHELL_WRAPPER_REGEX.matchEntire(trimmed) ?: return trimmed
+    val inner = match.groupValues[1].trim()
+    if (inner.length >= 2) {
+        val quote = inner.first()
+        if ((quote == '\'' || quote == '"') && inner.last() == quote) {
+            return inner.substring(1, inner.length - 1).trim()
+        }
+    }
+    return inner
+}
+
 /**
  * 轻量级 Bash 读文件命令启发式提取：
  * 支持 `cat src/app.ts`、`head -n 50 src/app.ts`、`sed -n '1,80p' src/app.ts`、`nl -ba src/app.ts`、
  * `cat src/app.ts | head -n 50` 等常见只读命令，避免包含重定向写入的命令。
  */
 internal fun extractReadPathFromBashCommand(command: String?): String? {
-    val raw = command?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val raw = command?.let(::unwrapShellCommand)?.takeIf { it.isNotBlank() } ?: return null
     if (raw.contains('\n') || raw.contains('>') || raw.contains("<<")) return null
 
     // 剥离前置 cd <dir> &&

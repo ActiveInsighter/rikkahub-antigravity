@@ -355,7 +355,11 @@ private fun ChatListNormal(
                     } else {
                         val nodes = conversationUpdated.messageNodes
                         val lastMsg = nodes.lastOrNull()?.currentMessage
-                        Triple(nodes.size, lastMsg?.id, lastMsg?.parts)
+                        Triple(
+                            nodes.size,
+                            lastMsg?.id,
+                            lastMsg?.parts?.let { it.size to it.lastOrNull()?.let(System::identityHashCode) },
+                        )
                     }
                 }
                     .distinctUntilChanged()

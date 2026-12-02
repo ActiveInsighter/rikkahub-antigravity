@@ -96,6 +96,13 @@ class AgentRepository(
     private val localGenerationJobs = ConcurrentHashMap<Uuid, Job>()
     private val _localGenerations = MutableStateFlow<Map<Uuid, LocalGenerationState>>(emptyMap())
     val localGenerations = _localGenerations.asStateFlow()
+    private val decodedNodeCache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Pair<String, List<UIMessage>>>(128, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Pair<String, List<UIMessage>>>?,
+            ): Boolean = size > 256
+        }
+    )
 
     fun observeConversations(sortOrder: ConversationSortOrder): Flow<List<Conversation>> {
         val source = when (sortOrder) {
@@ -161,9 +168,16 @@ class AgentRepository(
             entity to messageNodeDao.getByConversationId(entity.id)
         } ?: return null
         val nodes = storedNodes.map { nodeEntity ->
-            val messages = runCatching {
-                JsonInstant.decodeFromString<List<UIMessage>>(nodeEntity.messages)
-            }.getOrDefault(emptyList())
+            val cached = decodedNodeCache[nodeEntity.id]
+            val messages = if (cached != null && cached.first == nodeEntity.messages) {
+                cached.second
+            } else {
+                runCatching {
+                    JsonInstant.decodeFromString<List<UIMessage>>(nodeEntity.messages)
+                }.getOrDefault(emptyList()).also { decoded ->
+                    decodedNodeCache[nodeEntity.id] = nodeEntity.messages to decoded
+                }
+            }
             MessageNode(
                 id = Uuid.parse(nodeEntity.id),
                 messages = messages,

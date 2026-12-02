@@ -53,6 +53,8 @@ private const val RECORD_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 private const val FOLDERS_COLLECTION = "aw_agent_folders"
 private const val USAGE_COLLECTION = "aw_agent_usage_records"
+private val ACTIVE_PART_STATUSES = setOf("running", "in_progress", "inprogress", "pending", "started", "queued")
+private val FAILED_PART_STATUSES = setOf("failed", "canceled", "cancelled", "declined", "error")
 
 data class RemoteAgentThread(
     val jobId: String,
@@ -685,6 +687,9 @@ class PocketBaseAgentCloudClient(
         for ((index, part) in blocks.withIndex()) {
             val providerType = part.str("providerType")
             val status = part.str("status")
+            val normalizedStatus = status.lowercase()
+            val isPartActive = normalizedStatus in ACTIVE_PART_STATUSES
+            val isPartFailed = normalizedStatus in FAILED_PART_STATUSES
             val truncated = (part["truncated"] as? JsonPrimitive)?.booleanOrNull == true
             val metadata = buildJsonObject {
                 if (providerType.isNotBlank()) put("providerType", providerType)
@@ -699,7 +704,7 @@ class PocketBaseAgentCloudClient(
                         reasoning = part.str("reasoning") + suffix,
                         reasoningType = ReasoningType.SUMMARY_TEXT,
                         createdAt = createdAt,
-                        finishedAt = if (status == "running" && isRunning) null else
+                        finishedAt = if (isPartActive && isRunning) null else
                             messageFinishedInstant ?: messageUpdatedInstant ?: createdAt,
                         metadata = metadata,
                     )
@@ -715,8 +720,8 @@ class PocketBaseAgentCloudClient(
                 "tool", "server_tool" -> {
                     // Remote steps are read-only, including tools run by the remote client.
                     val toolStatus = when {
-                        status in setOf("failed", "canceled") -> ServerToolStatus.FAILED
-                        status == "running" -> if (isRunning) ServerToolStatus.IN_PROGRESS else ServerToolStatus.FAILED
+                        isPartFailed -> ServerToolStatus.FAILED
+                        isPartActive -> if (isRunning) ServerToolStatus.IN_PROGRESS else ServerToolStatus.FAILED
                         else -> ServerToolStatus.COMPLETED
                     }
                     uiParts += UIMessagePart.ServerTool(

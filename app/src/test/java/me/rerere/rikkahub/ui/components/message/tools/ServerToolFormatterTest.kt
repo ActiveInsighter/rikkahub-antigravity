@@ -289,4 +289,25 @@ class ServerToolFormatterTest {
         val textOut = formatted.outputSections.filterIsInstance<ToolDetailSection.Text>().single()
         assertTrue(textOut.text.contains("Kotlin Coroutines Guide"))
     }
+
+    @Test
+    fun `unwraps bash -lc wrapper for codex commandExecution summary and read detection`() {
+        val wrappedRead = UIMessagePart.ServerTool(
+            toolCallId = "call-wrapped-read",
+            toolName = "commandExecution",
+            input = buildJsonObject {
+                put("command", "/bin/bash -lc 'cat src/counter.py'")
+            },
+            output = buildJsonObject {
+                put("exitCode", 0)
+                put("aggregatedOutput", "def count():\n    return 1\n")
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+
+        val formatted = formatServerTool(wrappedRead)
+        assertEquals(ServerToolCategory.FILE_READ, formatted.category)
+        assertEquals("读取 counter.py", formatted.title)
+        assertEquals("cat src/counter.py", formatted.subtitle)
+    }
 }

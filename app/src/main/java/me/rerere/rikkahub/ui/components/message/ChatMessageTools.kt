@@ -123,14 +123,28 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
             }
         },
         label = {
-            Text(
-                text = formatted.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.shimmer(isLoading = loading),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val inlineSubtitle = formatted.subtitle?.takeIf { it.isNotBlank() && it != formatted.title }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = formatted.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.shimmer(isLoading = loading),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (inlineSubtitle != null) {
+                    Text(
+                        text = inlineSubtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = if (formatted.summaryCode != null) FontFamily.Monospace else FontFamily.Default,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         },
         extra = formatted.stepDurationText?.let { duration ->
             {
