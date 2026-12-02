@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.examdocs
 
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.bettertext.markdown.MarkdownInline
+import me.rerere.bettertext.markdown.plainText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -83,6 +84,34 @@ class ExamDocsTest {
         )
         val paragraph = (doc.blocks[1] as ExamDocsSegment.Markdown).document.blocks.single() as MarkdownBlock.Paragraph
         assertTrue(paragraph.content.any { it is me.rerere.bettertext.markdown.MarkdownInline.Link })
+    }
+
+    @Test
+    fun oldExportsRemoveTocFlagsFromHeadingsAndKeepLiteralExamples() {
+        val raw = """
+            ## 例题 [!toc] ##
+
+            :::steps
+            :::step
+            ### 第一步 [!toc]
+
+            正文里的 [!toc]
+
+            ~~~md
+            ### 代码示例 [!toc]
+            ~~~
+            :::
+            :::
+        """.trimIndent()
+        val doc = prepareExamDocsDocument(raw, "https://reader.example/android/docs/intro.md", legacy = false)
+        assertEquals(listOf("例题"), doc.headings.map { it.title })
+        assertEquals(listOf("例题"), doc.headings.map { it.anchor })
+        val group = doc.blocks[1] as ExamDocsSegment.CustomBlock
+        val step = group.blocks.single() as ExamDocsSegment.CustomBlock
+        val (heading, paragraph, code) = step.blocks.map { (it as ExamDocsSegment.Markdown).document.blocks.single() }
+        assertEquals("第一步", (heading as MarkdownBlock.Heading).content.plainText())
+        assertEquals("正文里的 [!toc]", (paragraph as MarkdownBlock.Paragraph).content.plainText())
+        assertEquals("### 代码示例 [!toc]", (code as MarkdownBlock.CodeBlock).code.trimEnd())
     }
 
     @Test

@@ -33,6 +33,7 @@ private val legacyHeader = Regex("""^#\s+.+?\s+\(/docs[^)]*\)\s*$""")
 private val containerOpen = Regex("""^ {0,3}:::[ \t]*([A-Za-z0-9_-]+)(?:[ \t]+(.*))?$""")
 private val containerClose = Regex("""^ {0,3}:::[ \t]*$""")
 private val codeFence = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
+private val headingNoTocSuffix = Regex("""^( {0,3}#{1,6}[ \t]+.*?)[ \t]+\[!toc\](?=(?:[ \t]+#+)?[ \t]*$)""")
 private val anchorPunctuation = Regex("""[^\p{L}\p{M}\p{N}_\s-]""")
 private val anchorWhitespace = Regex("""\s+""")
 private val attrPairPattern = """([A-Za-z0-9_-]+)="((?:[^"\\]|\\.)*)""""
@@ -122,7 +123,11 @@ internal fun parseExamDocsSegments(markdown: String): List<ExamDocsSegment> {
             marker != null -> fence = marker
             containerOpen.matches(line) -> open.addLast(index)
             containerClose.matches(line) && open.isNotEmpty() -> matchingEnds[open.removeLast()] = index
-            else -> lines[index] = normalizeMarkdownLine(line)
+            else -> {
+                // Previously exported and cached Study Docs can still contain the website's flag.
+                val headingCleaned = if ("[!toc]" in line) headingNoTocSuffix.replace(line, "$1") else line
+                lines[index] = normalizeMarkdownLine(headingCleaned)
+            }
         }
     }
 

@@ -49,6 +49,35 @@ class ExamDocsReaderTest {
     val compose = createComposeRule()
 
     @Test
+    fun rendersThreeSequentialBadgesAndCleanHeadingsFromOlderStepExports() {
+        render(
+            """
+            :::steps
+            :::step
+            ### 第一步：确定内层函数所在分段 [!toc]
+            :::
+
+            补充说明。
+
+            :::step
+            ### 第二步：确定外层函数所在分段 [!toc]
+            :::
+            :::step
+            ### 第三步：链式法则 [!toc]
+            :::
+            :::
+            """.trimIndent()
+        )
+        val badgePositions = (1..3).map { number ->
+            compose.onNodeWithText(number.toString()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        }
+        assertTrue(badgePositions.zipWithNext().all { (previous, next) -> previous < next })
+        compose.onNodeWithText("第一步：确定内层函数所在分段").assertIsDisplayed()
+        compose.onNodeWithText("第二步：确定外层函数所在分段").assertIsDisplayed()
+        compose.onNodeWithText("第三步：链式法则").assertIsDisplayed()
+    }
+
+    @Test
     fun answersAndOpensSolutionContainingStepsCalloutAndWideMath() {
         render(
             """

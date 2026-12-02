@@ -47,10 +47,11 @@ internal fun DocSteps(
         },
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        var stepNumber = 0
+        var stepCount = 0
         for (segment in block.blocks) {
             if (segment is ExamDocsSegment.CustomBlock && segment.isStep()) {
-                stepNumber++
+                // A step can recompose independently after this loop has finished.
+                val stepNumber = ++stepCount
                 Row(horizontalArrangement = Arrangement.spacedBy(StepContentInset - StepNodeSize)) {
                     Surface(
                         modifier = Modifier.size(StepNodeSize),
