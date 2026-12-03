@@ -1182,8 +1182,8 @@ internal fun extractReadPathFromBashCommand(command: String?): String? {
                 if (cmd == "sed" && (tok == "-n" || tok.contains('n'))) {
                     sawSedQuietFlag = true
                 }
-                // 跳过带参数的选项如 -n 50, -c 100, -e '1,5p'
-                if (tok in setOf("-n", "-c", "-e", "-f", "-b", "-w", "-s") && i + 1 < tokens.size) {
+                // cat 的短选项不带参数，例如 cat -n file 中的 file 是目标文件。
+                if (cmd != "cat" && tok in setOf("-n", "-c", "-e", "-f", "-b", "-w", "-s") && i + 1 < tokens.size) {
                     if (tok == "-e") skippedSedScript = true
                     i += 2
                     continue
