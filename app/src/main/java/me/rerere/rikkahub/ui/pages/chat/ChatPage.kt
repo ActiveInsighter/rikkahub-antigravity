@@ -106,8 +106,16 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
 @Composable
-fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+fun ChatPage(
+    id: Uuid,
+    text: String? = null,
+    files: List<Uri> = emptyList(),
+    nodeId: Uuid? = null,
+    isTabActive: Boolean = true,
+    onOpenConversation: ((Uuid) -> Unit)? = null,
+) {
     val vm: ChatVM = koinViewModel(
+        key = "chat-$id",
         parameters = {
             parametersOf(id.toString())
         }
@@ -136,7 +144,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     val focusManager = LocalFocusManager.current
 
     // Handle back press when drawer is open
-    BackHandler(enabled = drawerState.isOpen) {
+    BackHandler(enabled = isTabActive && drawerState.isOpen) {
         scope.launch {
             drawerState.close()
         }
@@ -217,7 +225,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                         navController = navController,
                         current = conversation,
                         vm = vm,
-                        settings = setting
+                        settings = setting,
+                        onOpenConversation = onOpenConversation,
                     )
                 }
             ) {
@@ -235,6 +244,8 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = true,
+                    isTabActive = isTabActive,
+                    onOpenConversation = onOpenConversation,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
@@ -245,12 +256,14 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
         else -> {
             ModalNavigationDrawer(
                 drawerState = drawerState,
+                gesturesEnabled = isTabActive,
                 drawerContent = {
                     ChatDrawerContent(
                         navController = navController,
                         current = conversation,
                         vm = vm,
-                        settings = setting
+                        settings = setting,
+                        onOpenConversation = onOpenConversation,
                     )
                 }
             ) {
@@ -268,12 +281,14 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = false,
+                    isTabActive = isTabActive,
+                    onOpenConversation = onOpenConversation,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
                 )
             }
-            BackHandler(drawerState.isOpen) {
+            BackHandler(isTabActive && drawerState.isOpen) {
                 scope.launch { drawerState.close() }
             }
         }
@@ -288,6 +303,8 @@ private fun ChatPageContent(
     processingStatusState: State<String?>,
     setting: Settings,
     bigScreen: Boolean,
+    isTabActive: Boolean,
+    onOpenConversation: ((Uuid) -> Unit)?,
     conversation: Conversation,
     drawerState: DrawerState,
     navController: Navigator,
@@ -340,8 +357,16 @@ private fun ChatPageContent(
 
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
 
-    BackHandler(previewMode) {
+    BackHandler(isTabActive && previewMode) {
         previewMode = false
+    }
+
+    fun openChat(targetId: Uuid = Uuid.random()) {
+        if (onOpenConversation != null) {
+            onOpenConversation(targetId)
+        } else {
+            navigateToChatPage(navController, chatId = targetId)
+        }
     }
 
     Surface(
@@ -361,7 +386,7 @@ private fun ChatPageContent(
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
                     onNewChat = {
-                        navigateToChatPage(navController)
+                        openChat()
                     },
                     onShowOverview = {
                         selectionState.selecting = false
@@ -481,7 +506,7 @@ private fun ChatPageContent(
                 onForkMessage = {
                     scope.launch {
                         val fork = vm.forkMessage(message = it)
-                        navigateToChatPage(navController, chatId = fork.id)
+                        openChat(fork.id)
                     }
                 },
                 onDelete = {
@@ -534,7 +559,7 @@ private fun ChatPageContent(
                 showDeleteConfirm = false
                 scope.launch {
                     vm.deleteConversation(conversation).join()
-                    navigateToChatPage(navController)
+                    openChat()
                 }
             },
             onDismiss = { showDeleteConfirm = false },

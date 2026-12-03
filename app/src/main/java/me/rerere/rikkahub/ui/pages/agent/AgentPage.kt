@@ -151,7 +151,11 @@ import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 
 @Composable
-fun AgentPage(id: Uuid) {
+fun AgentPage(
+    id: Uuid,
+    isTabActive: Boolean = true,
+    onOpenConversation: ((Uuid) -> Unit)? = null,
+) {
     val navController = LocalNavController.current
     val vm: AgentVM = koinViewModel(
         key = "agent-$id",
@@ -185,7 +189,7 @@ fun AgentPage(id: Uuid) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = drawerState.isOpen) {
+    BackHandler(enabled = isTabActive && drawerState.isOpen) {
         scope.launch { drawerState.close() }
     }
 
@@ -262,7 +266,7 @@ fun AgentPage(id: Uuid) {
         onAttachmentAdded = { showAttachSheet = false },
     )
 
-    BackHandler(enabled = previewMode && !drawerState.isOpen) {
+    BackHandler(enabled = isTabActive && previewMode && !drawerState.isOpen) {
         previewMode = false
     }
 
@@ -283,14 +287,19 @@ fun AgentPage(id: Uuid) {
     var showLiveInsights by remember { mutableStateOf(false) }
 
     fun navigateToAgentConversation(targetId: Uuid) {
-        navController.navigate(Screen.Agent(targetId.toString())) {
-            popUpTo(Screen.Home)
+        if (onOpenConversation != null) {
+            onOpenConversation(targetId)
+        } else {
+            navController.navigate(Screen.Agent(targetId.toString())) {
+                popUpTo(Screen.Home)
+            }
         }
     }
 
     CompositionLocalProvider(LocalSettings provides composedSettings) {
         ModalNavigationDrawer(
             drawerState = drawerState,
+            gesturesEnabled = isTabActive,
             drawerContent = {
                 AgentDrawerContent(
                     currentConversation = conversation,

@@ -119,6 +119,7 @@ private val externalLinkSchemes = setOf("https", "http", "mailto", "tel")
 @Composable
 fun ExamDocsPage(
     initialUrl: String? = null,
+    isTabActive: Boolean = true,
     vm: ExamDocsVM = koinViewModel(parameters = { parametersOf(initialUrl) }),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -138,7 +139,7 @@ fun ExamDocsPage(
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = drawerState.isOpen) {
+    BackHandler(enabled = isTabActive && drawerState.isOpen) {
         scope.launch { drawerState.close() }
     }
 
@@ -452,6 +453,7 @@ fun ExamDocsPage(
     } else {
         ModalNavigationDrawer(
             drawerState = drawerState,
+            gesturesEnabled = isTabActive,
             drawerContent = drawerContent,
             content = pageContent,
         )

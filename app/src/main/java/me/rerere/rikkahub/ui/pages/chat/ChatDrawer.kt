@@ -110,6 +110,7 @@ fun ChatDrawerContent(
     vm: ChatVM,
     settings: Settings,
     current: Conversation,
+    onOpenConversation: ((Uuid) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -320,7 +321,11 @@ fun ChatDrawerContent(
                     .fillMaxWidth()
                     .weight(1f),
                 onClick = {
-                    navigateToChatPage(navController, it.id)
+                    if (onOpenConversation != null) {
+                        onOpenConversation(it.id)
+                    } else {
+                        navigateToChatPage(navController, it.id)
+                    }
                 },
                 onRegenerateTitle = {
                     vm.generateTitle(it, true)
@@ -330,7 +335,11 @@ fun ChatDrawerContent(
                         vm.deleteConversation(it).join()
                         conversations.refresh()
                         if (it.id == current.id) {
-                            navigateToChatPage(navController)
+                            if (onOpenConversation != null) {
+                                onOpenConversation(Uuid.random())
+                            } else {
+                                navigateToChatPage(navController)
+                            }
                         }
                     }
                 },
@@ -368,7 +377,11 @@ fun ChatDrawerContent(
                                 .firstOrNull()
                                 ?.id ?: Uuid.random()
                         }
-                        navigateToChatPage(navigator = navController, chatId = id)
+                        if (onOpenConversation != null) {
+                            onOpenConversation(id)
+                        } else {
+                            navigateToChatPage(navigator = navController, chatId = id)
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

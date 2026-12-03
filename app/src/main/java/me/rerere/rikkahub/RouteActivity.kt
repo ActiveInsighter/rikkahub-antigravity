@@ -32,7 +32,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -331,14 +333,21 @@ class RouteActivity : ComponentActivity() {
         }
 
         val navigator = remember(backStack) { Navigator(backStack) }
+        var homeAgentConversationId by remember { mutableStateOf<Uuid?>(null) }
         val agentRealtime = koinInject<AgentRealtimeSync>()
         LaunchedEffect(agentRealtime, backStack) {
             agentRealtime.keepSynced(
                 combine(
                     lifecycle.currentStateFlow,
-                    snapshotFlow { (backStack.lastOrNull() as? Screen.Agent)?.id },
+                    snapshotFlow {
+                        when (val top = backStack.lastOrNull()) {
+                            is Screen.Agent -> Uuid.parse(top.id)
+                            Screen.Home -> homeAgentConversationId
+                            else -> null
+                        }
+                    },
                 ) { state, id ->
-                    id?.takeIf { state.isAtLeast(Lifecycle.State.STARTED) }?.let { Uuid.parse(it) }
+                    id?.takeIf { state.isAtLeast(Lifecycle.State.STARTED) }
                 }
             )
         }
@@ -638,7 +647,9 @@ class RouteActivity : ComponentActivity() {
                                 metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
                                     + NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
                             ) {
-                                HomePage()
+                                HomePage(
+                                    onActiveAgentConversationChanged = { homeAgentConversationId = it },
+                                )
                             }
 
                             entry<Screen.ApkDownloads> {
