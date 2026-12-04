@@ -1,10 +1,13 @@
 package me.rerere.rikkahub.ui.components.richtext
 
+import android.annotation.SuppressLint
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.LruCache
+import android.view.MotionEvent
+import android.view.View
 import android.webkit.JavascriptInterface
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -22,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +54,7 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
@@ -64,8 +70,10 @@ import me.rerere.ui.webview.WEB_VIEW_ASSET_URL
 import me.rerere.ui.webview.WEB_VIEW_BASE_URL
 import me.rerere.ui.webview.WebView
 import me.rerere.ui.webview.rememberWebViewState
+import kotlin.math.abs
+import kotlin.math.ceil
 
-private const val INLINE_MAX_HEIGHT = 520
+private const val INLINE_MAX_HEIGHT = 680
 private val mermaidRenderCache = object : LruCache<Pair<String, String>, MermaidDiagram>(4 * 1024 * 1024) {
     override fun sizeOf(key: Pair<String, String>, value: MermaidDiagram): Int =
         2 * (key.first.length + key.second.length + value.svg.length)
@@ -145,17 +153,26 @@ internal fun MermaidPreview(
             },
         ) {
             val diagram = state.diagram
+            val unclampedHeight = if (diagram == null) {
+                88f
+            } else {
+                minOf(diagram.height, maxWidth.value / diagram.width * diagram.height)
+            }
+            val needsVerticalScroll = diagram != null && unclampedHeight > INLINE_MAX_HEIGHT
             val targetHeight = if (diagram == null) {
                 88.dp
             } else {
-                minOf(diagram.height, maxWidth.value / diagram.width * diagram.height, INLINE_MAX_HEIGHT.toFloat())
-                    .coerceAtLeast(1f).dp
+                minOf(unclampedHeight, INLINE_MAX_HEIGHT.toFloat())
+                    .coerceAtLeast(1f)
+                    .let { if (!needsVerticalScroll) ceil(it.toDouble()).toFloat() + 1f else it }
+                    .dp
             }
             val height by animateDpAsState(targetHeight, tween(180), label = "Mermaid height")
             MermaidCanvas(
                 state = state,
                 fullscreen = false,
                 visible = visible,
+                needsVerticalScroll = needsVerticalScroll,
                 modifier = Modifier.fillMaxWidth().height(height).clipToBounds(),
                 onExportReady = onExportReady,
             )
@@ -167,32 +184,45 @@ internal fun MermaidPreview(
 internal fun MermaidPreviewDialog(state: MermaidPreviewState, onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.update_card_close))
-                    }
-                }
+            Box(Modifier.fillMaxSize()) {
                 MermaidCanvas(
                     state = state,
                     fullscreen = true,
                     visible = true,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(12.dp)
+                        .zIndex(1f),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.update_card_close))
+                    }
+                }
             }
         }
     }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun MermaidCanvas(
     state: MermaidPreviewState,
     fullscreen: Boolean,
     visible: Boolean,
     modifier: Modifier,
+    needsVerticalScroll: Boolean = false,
     onExportReady: ((() -> Unit)?) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -283,15 +313,59 @@ private fun MermaidCanvas(
                 }
             }
             key(viewState) {
+                val showScrollbar = !fullscreen && needsVerticalScroll
                 WebView(
                     state = viewState,
                     modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
                     showLoadingIndicator = false,
                     reuseView = false,
-                    onCreated = {
-                        it.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        it.isVerticalScrollBarEnabled = !fullscreen
-                        it.isHorizontalScrollBarEnabled = false
+                    onCreated = { webView ->
+                        webView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        webView.isVerticalScrollBarEnabled = showScrollbar
+                        webView.isHorizontalScrollBarEnabled = false
+                        webView.overScrollMode = if (showScrollbar) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
+                        webView.scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+                        if (!fullscreen) {
+                            var startX = 0f
+                            var startY = 0f
+                            webView.setOnTouchListener { v, event ->
+                                val canScrollUp = v.canScrollVertically(-1)
+                                val canScrollDown = v.canScrollVertically(1)
+                                val canScrollHoriz = v.canScrollHorizontally(-1) || v.canScrollHorizontally(1)
+                                if (!canScrollUp && !canScrollDown && !canScrollHoriz) {
+                                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                                    return@setOnTouchListener false
+                                }
+                                when (event.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> {
+                                        startX = event.x
+                                        startY = event.y
+                                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                                    }
+                                    MotionEvent.ACTION_MOVE -> {
+                                        val dx = event.x - startX
+                                        val dy = event.y - startY
+                                        if (abs(dy) >= abs(dx)) {
+                                            if (abs(dy) > 4f) {
+                                                val shouldDisallow = (dy > 0 && canScrollUp) || (dy < 0 && canScrollDown)
+                                                v.parent?.requestDisallowInterceptTouchEvent(shouldDisallow)
+                                            }
+                                        } else if (abs(dx) > 4f) {
+                                            val shouldDisallow = (dx > 0 && v.canScrollHorizontally(-1)) || (dx < 0 && v.canScrollHorizontally(1))
+                                            v.parent?.requestDisallowInterceptTouchEvent(shouldDisallow)
+                                        }
+                                    }
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                                    }
+                                }
+                                false
+                            }
+                        }
+                    },
+                    onUpdated = { webView ->
+                        webView.isVerticalScrollBarEnabled = showScrollbar
+                        webView.overScrollMode = if (showScrollbar) View.OVER_SCROLL_IF_CONTENT_SCROLLS else View.OVER_SCROLL_NEVER
                     },
                 )
             }
@@ -335,9 +409,9 @@ private fun buildMermaidHtml(
     val surface = if (fullscreen) colors.surface.toCssHex() else "transparent"
     val script = if (diagram == null) """<script src="${WEB_VIEW_ASSET_URL}/html/mermaid.min.js"></script>""" else ""
     val content = if (diagram == null) """<pre id="source" hidden>${state.code.escapeHtml()}</pre>""" else diagram.svg
-    val layout = if (fullscreen) "min-height: 100vh; padding: 16px;" else ""
+    val layout = if (fullscreen) "width: 100vw; min-height: 100vh; padding: 12px;" else ""
     val svgWidth = if (fullscreen) {
-        "'min(' + (width * 2) + 'px, 100%, calc(' + (100 * aspect) + 'vh - ' + (32 * aspect) + 'px))'"
+        "'min(calc(100vw - 24px), calc((100vh - 24px) * ' + aspect + '))'"
     } else {
         "'min(' + width + 'px, 100%)'"
     }

@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.examdocs.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,13 +122,11 @@ internal fun DocCard(
     }
 
     val shape = RoundedCornerShape(18.dp)
-    val border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     if (href != null && onLinkClick != null) {
         Surface(
             onClick = { onLinkClick(href) },
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = border,
             modifier = modifier.fillMaxWidth(),
             content = cardContent,
         )
@@ -137,7 +134,6 @@ internal fun DocCard(
         Surface(
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = border,
             modifier = modifier.fillMaxWidth(),
             content = cardContent,
         )

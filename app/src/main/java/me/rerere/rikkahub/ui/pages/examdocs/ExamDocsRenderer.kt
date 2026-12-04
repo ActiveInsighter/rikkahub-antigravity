@@ -2,7 +2,6 @@ package me.rerere.rikkahub.ui.pages.examdocs
 
 import android.content.Context
 import android.util.LruCache
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -179,7 +178,6 @@ internal fun rememberExamDocsRenderer(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = colors.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colors.outlineVariant),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ZoomableAsyncImage(

@@ -519,7 +519,6 @@ private fun QuestionDockSheetContent(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = colors.surfaceContainerLow,
-            border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -682,7 +681,6 @@ private fun QuestionDockSheetContent(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = colors.surfaceContainerLow,
-            border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -783,11 +781,10 @@ private fun QuestionDockSheetContent(
                                         DocQuestionStatus.Idle -> colors.surfaceContainer
                                         else -> accent.copy(alpha = 0.14f)
                                     }
-                                    val tileBorder = when {
-                                        isCurrent -> BorderStroke(2.dp, colors.primary)
-                                        item.status == DocQuestionStatus.Idle ->
-                                            BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.45f))
-                                        else -> BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                                    val tileBorder = if (isCurrent) {
+                                        BorderStroke(2.dp, colors.primary)
+                                    } else {
+                                        null
                                     }
                                     val textColor = when (item.status) {
                                         DocQuestionStatus.Idle -> colors.onSurfaceVariant
