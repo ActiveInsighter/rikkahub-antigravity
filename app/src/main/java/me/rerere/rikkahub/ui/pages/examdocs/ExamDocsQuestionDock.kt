@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -73,7 +74,7 @@ import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
-import me.rerere.rikkahub.ui.components.nav.topBarMenuHaze
+import me.rerere.rikkahub.ui.components.ai.chatInputHaze
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import kotlin.math.roundToInt
 
@@ -358,7 +359,15 @@ internal fun ExamDocsQuestionDock(
         color = if (displaySetting.enableBlurEffect) Color.Transparent else containerColor,
         modifier = modifier
             .size(64.dp)
-            .topBarMenuHaze(
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.24f),
+                spotColor = Color.Black.copy(alpha = 0.24f),
+            )
+            .clip(CircleShape)
+            .chatInputHaze(
                 hazeState = hazeState,
                 displaySetting = displaySetting,
                 containerColor = containerColor,

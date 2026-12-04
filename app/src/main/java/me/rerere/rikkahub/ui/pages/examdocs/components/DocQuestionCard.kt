@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -131,7 +133,7 @@ private enum class ChoiceFeedback(val icon: ImageVector? = null, val label: Stri
     Correct(HugeIcons.Tick01, "选对"),
     Incorrect(HugeIcons.Cancel01, "选错"),
     Missed(HugeIcons.Alert02, "漏选"),
-    Answer(HugeIcons.Tick01, "正确答案"),
+    Answer(HugeIcons.Tick01),
 }
 
 private data class QuestionResult(val grade: GradeResult, val label: String)
@@ -349,12 +351,13 @@ internal fun DocQuestionCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             QuestionHeader(number, kind, points, sourceName)
+            Spacer(Modifier.height(14.dp))
             renderChildren(stem)
 
             if (options.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
                 Column(
                     modifier = if (multiple) Modifier else Modifier.selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -384,6 +387,7 @@ internal fun DocQuestionCard(
             }
 
             if (blankCount > 0) {
+                Spacer(Modifier.height(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     blanks.forEachIndexed { index, value ->
                         val match = blankMatches.getOrNull(index)
@@ -409,6 +413,7 @@ internal fun DocQuestionCard(
             }
 
             if (kind == QuestionKind.Essay) {
+                Spacer(Modifier.height(14.dp))
                 QuestionAnswerField(
                     value = draft,
                     onValueChange = { save(answer, essayDraft = it.take(8000)) },
@@ -418,6 +423,7 @@ internal fun DocQuestionCard(
                     readOnly = !ready,
                 )
                 if (pickedGrade == null) {
+                    Spacer(Modifier.height(14.dp))
                     SelfGradeChoices(selfGradeLetter, enabled = ready) {
                         focusManager.clearFocus()
                         selfGrade(it)
@@ -428,8 +434,10 @@ internal fun DocQuestionCard(
             val motion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = result != null,
-                enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                enter = expandVertically(motion.fastEffectsSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                ) + fadeOut(motion.fastEffectsSpec()),
             ) {
                 // Keep the previous content in place while the result animates out on retry.
                 var displayedResult by remember { mutableStateOf(result) }
@@ -438,23 +446,27 @@ internal fun DocQuestionCard(
                 }
                 val visibleResult = result ?: displayedResult
                 if (visibleResult != null) {
-                    QuestionResultPanel(
-                        result = visibleResult,
-                        supportingText = referenceAnswer?.takeIf {
-                            when (visibleResult.grade) {
-                                GradeResult.Partial, GradeResult.Missed, GradeResult.Incorrect -> true
-                                else -> false
-                            }
-                        }?.let { "参考答案  $it" },
-                    )
+                    Box(Modifier.padding(top = 14.dp)) {
+                        QuestionResultPanel(
+                            result = visibleResult,
+                            supportingText = referenceAnswer?.takeIf {
+                                when (visibleResult.grade) {
+                                    GradeResult.Partial, GradeResult.Missed, GradeResult.Incorrect -> true
+                                    else -> false
+                                }
+                            }?.let { "参考答案  $it" },
+                        )
+                    }
                 }
             }
 
             reading?.storageErrorState?.value?.let { message ->
+                Spacer(Modifier.height(14.dp))
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
 
             if (hasActions) {
+                Spacer(Modifier.height(14.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
@@ -714,9 +726,11 @@ private fun QuestionChoice(
                     }
                 }
                 AnimatedVisibility(
-                    visible = feedback == ChoiceFeedback.Missed || feedback == ChoiceFeedback.Answer,
-                    enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
-                    exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                    visible = feedback == ChoiceFeedback.Missed,
+                    enter = expandVertically(motion.fastEffectsSpec()) + fadeIn(motion.fastEffectsSpec()),
+                    exit = shrinkVertically(
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                    ) + fadeOut(motion.fastEffectsSpec()),
                 ) {
                     Text(
                         text = feedback.label.orEmpty(),

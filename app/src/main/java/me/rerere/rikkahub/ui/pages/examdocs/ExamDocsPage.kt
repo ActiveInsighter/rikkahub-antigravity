@@ -361,8 +361,6 @@ fun ExamDocsPage(
                                             state.sitesReady,
                                         ),
                                     ),
-                                    hazeState = hazeState,
-                                    displaySetting = docsDisplaySetting,
                                 )
                             }
                         },

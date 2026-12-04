@@ -865,7 +865,6 @@ private fun WordExampleItem(example: WordExample, tone: WordPalette) {
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -898,7 +897,10 @@ private fun WordExampleItem(example: WordExample, tone: WordPalette) {
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
                     Text(
                         text = example.translation,
