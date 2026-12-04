@@ -347,80 +347,79 @@ internal fun DocQuestionCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            QuestionHeader(number, kind, points, sourceName)
-            renderChildren(stem)
+        Column(Modifier.padding(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                QuestionHeader(number, kind, points, sourceName)
+                renderChildren(stem)
 
-            if (options.isNotEmpty()) {
-                Column(
-                    modifier = if (multiple) Modifier else Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    options.forEachIndexed { index, option ->
-                        val selected = option.label in selection
-                        QuestionChoice(
-                            option = option,
-                            shape = cardGroupItemShape(index, options.size),
-                            feedback = resolveOptionFeedback(
-                                selected, option.correct, submitted, correct.isNotEmpty(), multiple,
-                            ),
-                            selected = selected,
-                            multiple = multiple,
-                            enabled = ready && !submitted,
-                            onSelect = {
-                                when {
-                                    autoSubmitChoice -> submit(answer.copy(selected = listOf(option.label)))
-                                    selected -> save(answer.copy(selected = selection - option.label))
-                                    else -> save(answer.copy(selected = selection + option.label))
-                                }
-                            },
-                            renderChildren = renderChildren,
-                        )
+                if (options.isNotEmpty()) {
+                    Column(
+                        modifier = if (multiple) Modifier else Modifier.selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        options.forEachIndexed { index, option ->
+                            val selected = option.label in selection
+                            QuestionChoice(
+                                option = option,
+                                shape = cardGroupItemShape(index, options.size),
+                                feedback = resolveOptionFeedback(
+                                    selected, option.correct, submitted, correct.isNotEmpty(), multiple,
+                                ),
+                                selected = selected,
+                                multiple = multiple,
+                                enabled = ready && !submitted,
+                                onSelect = {
+                                    when {
+                                        autoSubmitChoice -> submit(answer.copy(selected = listOf(option.label)))
+                                        selected -> save(answer.copy(selected = selection - option.label))
+                                        else -> save(answer.copy(selected = selection + option.label))
+                                    }
+                                },
+                                renderChildren = renderChildren,
+                            )
+                        }
                     }
                 }
-            }
 
-            if (blankCount > 0) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    blanks.forEachIndexed { index, value ->
-                        val match = blankMatches.getOrNull(index)
-                        QuestionAnswerField(
-                            value = value,
-                            onValueChange = { updated ->
-                                val values = blanks.mapIndexed { position, previous ->
-                                    if (position == index) updated.take(2000) else previous
-                                }
-                                save(answer.copy(values = values))
-                            },
-                            label = if (blankCount > 1) "第 ${index + 1} 空" else "填写答案",
-                            icon = HugeIcons.Edit01,
-                            readOnly = submitted || !ready,
-                            feedback = when (match) {
-                                true -> "与参考答案一致"
-                                false -> "请核对参考答案，等价写法可能需要自行判断"
-                                null -> null
-                            },
-                        )
+                if (blankCount > 0) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        blanks.forEachIndexed { index, value ->
+                            val match = blankMatches.getOrNull(index)
+                            QuestionAnswerField(
+                                value = value,
+                                onValueChange = { updated ->
+                                    val values = blanks.mapIndexed { position, previous ->
+                                        if (position == index) updated.take(2000) else previous
+                                    }
+                                    save(answer.copy(values = values))
+                                },
+                                label = if (blankCount > 1) "第 ${index + 1} 空" else "填写答案",
+                                icon = HugeIcons.Edit01,
+                                readOnly = submitted || !ready,
+                                feedback = when (match) {
+                                    true -> "与参考答案一致"
+                                    false -> "请核对参考答案，等价写法可能需要自行判断"
+                                    null -> null
+                                },
+                            )
+                        }
                     }
                 }
-            }
 
-            if (kind == QuestionKind.Essay) {
-                QuestionAnswerField(
-                    value = draft,
-                    onValueChange = { save(answer, essayDraft = it.take(8000)) },
-                    label = "作答草稿（可选）",
-                    icon = HugeIcons.QuillWrite01,
-                    singleLine = false,
-                    readOnly = !ready,
-                )
-                if (pickedGrade == null) {
-                    SelfGradeChoices(selfGradeLetter, enabled = ready) {
-                        focusManager.clearFocus()
-                        selfGrade(it)
+                if (kind == QuestionKind.Essay) {
+                    QuestionAnswerField(
+                        value = draft,
+                        onValueChange = { save(answer, essayDraft = it.take(8000)) },
+                        label = "作答草稿（可选）",
+                        icon = HugeIcons.QuillWrite01,
+                        singleLine = false,
+                        readOnly = !ready,
+                    )
+                    if (pickedGrade == null) {
+                        SelfGradeChoices(selfGradeLetter, enabled = ready) {
+                            focusManager.clearFocus()
+                            selfGrade(it)
+                        }
                     }
                 }
             }
@@ -446,17 +445,27 @@ internal fun DocQuestionCard(
                                 else -> false
                             }
                         }?.let { "参考答案  $it" },
+                        modifier = Modifier.padding(top = 14.dp),
                     )
                 }
             }
 
             reading?.storageErrorState?.value?.let { message ->
-                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(
+                    text = message,
+                    modifier = Modifier.padding(top = 14.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
 
-            if (hasActions) {
+            AnimatedVisibility(
+                visible = hasActions,
+                enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+            ) {
                 FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -474,8 +483,10 @@ internal fun DocQuestionCard(
                             Text("提交答案", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    if (result != null) {
+                    // Keep the retry button measured while a retry-only row exits.
+                    if (result != null || !hasActions) {
                         TextButton(
+                            enabled = result != null,
                             onClick = {
                                 save(DocsAnswerState(attempt = answer.attempt), write = DocsWrite.Reset)
                             },
@@ -677,8 +688,8 @@ private fun QuestionChoice(
         if (prev != feedback && feedback != ChoiceFeedback.Idle && feedback != ChoiceFeedback.Selected) {
             val peak = if (feedback == ChoiceFeedback.Incorrect) 0.985f else 1.016f
             rowScale.animateTo(peak, motion.fastSpatialSpec())
-            rowScale.animateTo(1f, motion.defaultSpatialSpec())
         }
+        rowScale.animateTo(1f, motion.defaultSpatialSpec())
     }
     val interaction = if (multiple) {
         Modifier.toggleable(value = selected, enabled = enabled, role = Role.Checkbox) { onSelect() }
@@ -714,12 +725,12 @@ private fun QuestionChoice(
                     }
                 }
                 AnimatedVisibility(
-                    visible = feedback == ChoiceFeedback.Missed || feedback == ChoiceFeedback.Answer,
+                    visible = feedback == ChoiceFeedback.Missed,
                     enter = expandVertically(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
                     exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
                 ) {
                     Text(
-                        text = feedback.label.orEmpty(),
+                        text = requireNotNull(ChoiceFeedback.Missed.label),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -795,9 +806,7 @@ private fun QuestionChoiceMarker(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = verdict.icon,
-                            contentDescription = verdict.label.takeIf {
-                                verdict == ChoiceFeedback.Correct || verdict == ChoiceFeedback.Incorrect
-                            },
+                            contentDescription = verdict.label.takeUnless { verdict == ChoiceFeedback.Missed },
                             modifier = Modifier.size(9.dp),
                         )
                     }
@@ -834,7 +843,11 @@ private fun gradeAnswer(
 }
 
 @Composable
-private fun QuestionResultPanel(result: QuestionResult, supportingText: String?) {
+private fun QuestionResultPanel(
+    result: QuestionResult,
+    supportingText: String?,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when (result.grade) {
         GradeResult.Correct -> scheme.primaryContainer to scheme.onPrimaryContainer
@@ -844,7 +857,7 @@ private fun QuestionResultPanel(result: QuestionResult, supportingText: String?)
         GradeResult.Recorded -> scheme.surfaceContainerHighest to scheme.onSurface
     }
     Surface(
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         color = container,
         contentColor = content,
         shape = MaterialTheme.shapes.large,

@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.nav
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,6 @@ import dev.chrisbanes.haze.HazeState
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.rikkahub.R
-import me.rerere.rikkahub.data.datastore.BackgroundEffectType
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.ui.components.ai.chatInputHaze
 
@@ -71,29 +71,40 @@ internal fun Modifier.topBarMenuHaze(
 }
 
 @Composable
-internal fun topBarMenuGroupContainerColor(
+internal fun TopBarMenuGroup(
+    shapes: MenuGroupShapes,
+    hazeState: HazeState?,
     displaySetting: DisplaySetting?,
-    baseContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-): Color {
-    if (displaySetting == null) return MenuDefaults.groupStandardContainerColor
-    if (!displaySetting.enableBlurEffect) return baseContainerColor
-    val scrimAlpha = when (displaySetting.backgroundEffectType) {
-        BackgroundEffectType.GLASS -> 0.68f
-        BackgroundEffectType.BLUR -> 0.74f
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (hazeState == null || displaySetting == null) {
+        DropdownMenuGroup(shapes = shapes, content = content)
+        return
     }
-    return baseContainerColor.copy(alpha = scrimAlpha)
+
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val shape = (shapes.shape as? RoundedCornerShape) ?: RoundedCornerShape(16.dp)
+    Box {
+        // DropdownMenuGroup's modifier styles its inner content column. Draw the effect
+        // underneath the group surface so the entire group has one background.
+        Box(
+            Modifier.matchParentSize().topBarMenuHaze(
+                hazeState = hazeState,
+                displaySetting = displaySetting,
+                containerColor = containerColor,
+                shape = shape,
+            ),
+        )
+        DropdownMenuGroup(
+            shapes = shapes,
+            containerColor = if (displaySetting.enableBlurEffect) Color.Transparent else containerColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            content = content,
+        )
+    }
 }
-
-@Composable
-internal fun topBarMenuGroupBorder(displaySetting: DisplaySetting?): BorderStroke? =
-    if (displaySetting != null) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    } else {
-        null
-    }
-
-internal fun MenuGroupShapes.toRoundedCornerShape(): RoundedCornerShape =
-    (shape as? RoundedCornerShape) ?: RoundedCornerShape(16.dp)
 
 @Composable
 internal fun TopBarMoreMenu(
@@ -102,8 +113,6 @@ internal fun TopBarMoreMenu(
     displaySetting: DisplaySetting? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val baseContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val styled = hazeState != null && displaySetting != null
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(HugeIcons.MoreVertical, stringResource(R.string.more_options))
@@ -112,7 +121,7 @@ internal fun TopBarMoreMenu(
             groups.forEachIndexed { groupIndex, items ->
                 if (groupIndex > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                 val groupShapes = MenuDefaults.groupShape(index = groupIndex, count = groups.size)
-                val groupContent: @Composable () -> Unit = {
+                TopBarMenuGroup(groupShapes, hazeState, displaySetting) {
                     items.forEachIndexed { index, item ->
                         DropdownMenuItem(
                             text = { Text(item.label) },
@@ -130,28 +139,6 @@ internal fun TopBarMoreMenu(
                                 MenuDefaults.itemColors()
                             },
                         )
-                    }
-                }
-                if (styled) {
-                    val menuShape = groupShapes.toRoundedCornerShape()
-                    DropdownMenuGroup(
-                        shapes = groupShapes,
-                        modifier = Modifier.topBarMenuHaze(
-                            hazeState = hazeState,
-                            displaySetting = displaySetting,
-                            containerColor = baseContainerColor,
-                            shape = menuShape,
-                        ),
-                        containerColor = topBarMenuGroupContainerColor(displaySetting, baseContainerColor),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        border = topBarMenuGroupBorder(displaySetting),
-                    ) {
-                        groupContent()
-                    }
-                } else {
-                    DropdownMenuGroup(shapes = groupShapes) {
-                        groupContent()
                     }
                 }
             }

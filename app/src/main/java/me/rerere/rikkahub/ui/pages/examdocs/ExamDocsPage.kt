@@ -256,7 +256,13 @@ fun ExamDocsPage(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxSize(),
         ) {
-            AssistantBackground(setting = settings, modifier = Modifier.hazeSource(hazeState))
+            Box(
+                Modifier.fillMaxSize()
+                    .hazeSource(hazeState)
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                AssistantBackground(setting = settings, modifier = Modifier.fillMaxSize())
+            }
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
@@ -549,7 +555,7 @@ private fun ExamDocsArticle(
             modifier = Modifier
                 .fillMaxSize()
                 .topFadingEdge(topPadding + 24.dp)
-                .hazeSource(hazeState),
+                .hazeSource(hazeState, zIndex = 1f),
             horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(
                 start = 16.dp,

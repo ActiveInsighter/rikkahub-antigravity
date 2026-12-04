@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +36,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.FilledTonalButton
@@ -128,10 +128,7 @@ import me.rerere.rikkahub.ui.components.ai.AgentFilesPicker
 import me.rerere.rikkahub.ui.components.ai.ChatInput
 import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
 import me.rerere.rikkahub.ui.components.ai.rememberChatAttachmentPickerActions
-import me.rerere.rikkahub.ui.components.nav.toRoundedCornerShape
-import me.rerere.rikkahub.ui.components.nav.topBarMenuGroupBorder
-import me.rerere.rikkahub.ui.components.nav.topBarMenuGroupContainerColor
-import me.rerere.rikkahub.ui.components.nav.topBarMenuHaze
+import me.rerere.rikkahub.ui.components.nav.TopBarMenuGroup
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
@@ -315,10 +312,13 @@ fun AgentPage(id: Uuid) {
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                AssistantBackground(
-                    setting = composedSettings,
-                    modifier = Modifier.hazeSource(hazeState),
-                )
+                Box(
+                    Modifier.fillMaxSize()
+                        .hazeSource(hazeState)
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    AssistantBackground(setting = composedSettings, modifier = Modifier.fillMaxSize())
+                }
                 Scaffold(
                     containerColor = Color.Transparent,
                     topBar = {
@@ -793,9 +793,6 @@ private fun AgentPageMenu(
     onClear: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val baseContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val groupContainerColor = topBarMenuGroupContainerColor(displaySetting, baseContainerColor)
-    val groupBorder = topBarMenuGroupBorder(displaySetting)
 
     @Composable
     fun MenuItem(
@@ -834,19 +831,7 @@ private fun AgentPageMenu(
             onDismissRequest = { expanded = false },
         ) {
             val topGroupShapes = MenuDefaults.groupShape(index = 0, count = 2)
-            DropdownMenuGroup(
-                shapes = topGroupShapes,
-                modifier = Modifier.topBarMenuHaze(
-                    hazeState = hazeState,
-                    displaySetting = displaySetting,
-                    containerColor = baseContainerColor,
-                    shape = topGroupShapes.toRoundedCornerShape(),
-                ),
-                containerColor = groupContainerColor,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = groupBorder,
-            ) {
+            TopBarMenuGroup(topGroupShapes, hazeState, displaySetting) {
                 MenuItem(
                     text = if (previewMode) "返回对话" else "对话概览",
                     icon = HugeIcons.LeftToRightListBullet,
@@ -879,19 +864,7 @@ private fun AgentPageMenu(
             }
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
             val bottomGroupShapes = MenuDefaults.groupShape(index = 1, count = 2)
-            DropdownMenuGroup(
-                shapes = bottomGroupShapes,
-                modifier = Modifier.topBarMenuHaze(
-                    hazeState = hazeState,
-                    displaySetting = displaySetting,
-                    containerColor = baseContainerColor,
-                    shape = bottomGroupShapes.toRoundedCornerShape(),
-                ),
-                containerColor = groupContainerColor,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = groupBorder,
-            ) {
+            TopBarMenuGroup(bottomGroupShapes, hazeState, displaySetting) {
                 MenuItem(
                     text = "清空当前消息",
                     icon = HugeIcons.Delete01,

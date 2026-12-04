@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -135,6 +136,40 @@ class ExamDocsReaderTest {
     }
 
     @Test
+    fun singleChoiceRetryCollapsesWithoutAnExtraLayoutStep() {
+        render(
+            """
+            :::question {id="retry" type="single"}
+            选择质数。
+
+            :::option {label="A" correct="true"}
+            质数 2
+            :::
+
+            :::option {label="B"}
+            合数 4
+            :::
+            :::
+
+            继续阅读
+            """.trimIndent()
+        )
+        val followingText = compose.onNodeWithText("继续阅读")
+        val initialTop = followingText.fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithText("B").performClick()
+        compose.onNodeWithText("回答错误").assertIsDisplayed()
+        compose.onNodeWithText("正确答案", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("正确答案", useUnmergedTree = true).assertIsDisplayed()
+
+        assertSmoothCollapse(
+            position = { followingText.fetchSemanticsNode().boundsInRoot.top },
+            collapse = { compose.onNodeWithText("重做").performClick() },
+        )
+        assertTrue(abs(initialTop - followingText.fetchSemanticsNode().boundsInRoot.top) <= 1f)
+        compose.onNodeWithText("回答错误").assertDoesNotExist()
+    }
+
+    @Test
     fun multipleChoiceShowsMissedAnswersAndResetsInDarkTheme() {
         render(
             """
@@ -214,9 +249,15 @@ class ExamDocsReaderTest {
             """.trimIndent()
         )
         compose.onNodeWithContentDescription("查看 measure 的详细释义和例句").performClick()
-        compose.onNodeWithText("Measure the distance.").assertIsDisplayed()
-        compose.onNodeWithText("Measure the distance.").performClick()
+        val example = compose.onNodeWithText("Measure the distance.")
+        example.assertIsDisplayed()
+        example.performClick()
         compose.onNodeWithText("测量距离。").assertIsDisplayed()
+        assertSmoothCollapse(
+            position = { example.fetchSemanticsNode().boundsInRoot.height },
+            collapse = { example.performClick() },
+        )
+        compose.onNodeWithText("测量距离。").assertDoesNotExist()
         compose.onNodeWithContentDescription("下一个单词").performClick()
         compose.onNodeWithText("Measure the distance.").assertDoesNotExist()
         compose.onNodeWithContentDescription("上一个单词").performClick()
@@ -272,6 +313,29 @@ class ExamDocsReaderTest {
             compose.onNodeWithText("卷三_Q07_邻接表").assertDoesNotExist()
         } finally {
             file.delete()
+        }
+    }
+
+    private fun assertSmoothCollapse(position: () -> Float, collapse: () -> Unit) {
+        val initial = position()
+        compose.mainClock.autoAdvance = false
+        try {
+            collapse()
+            val positions = buildList {
+                add(initial)
+                repeat(60) {
+                    compose.mainClock.advanceTimeByFrame()
+                    add(position())
+                }
+            }
+            val end = positions.last()
+            val lastChange = positions.indexOfLast { abs(it - end) > 0.5f }
+            assertTrue("The layout should shrink and settle", initial > end && lastChange in 1 until positions.lastIndex)
+            val finalStep = abs(positions[lastChange] - end)
+            val tolerance = with(compose.density) { 4.dp.toPx() }
+            assertTrue("Unexpected final layout step of ${finalStep}px", finalStep <= tolerance)
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 
