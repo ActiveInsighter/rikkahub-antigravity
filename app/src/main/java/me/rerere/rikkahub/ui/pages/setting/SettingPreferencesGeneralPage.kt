@@ -25,9 +25,11 @@ import kotlin.math.roundToInt
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.AUTO_COMPRESS_THRESHOLD_RANGE
 import me.rerere.rikkahub.data.datastore.BackgroundEffectType
+import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.components.ui.CardGroupValue
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
@@ -144,12 +146,9 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                             headlineContent = { Text(stringResource(R.string.setting_display_page_message_jumper_position_title)) },
                         )
                     }
-                    switchItem(
-                        checked = displaySetting.enableAutoScroll,
-                        onCheckedChange = { updateDisplaySetting(displaySetting.copy(enableAutoScroll = it)) },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_enable_auto_scroll_desc)) },
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_enable_auto_scroll_title)) },
-                    )
+                    chatScrollModeItem(displaySetting.chatScrollMode) {
+                        updateDisplaySetting(displaySetting.copy(chatScrollMode = it))
+                    }
                 }
             }
 
@@ -300,6 +299,30 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                     )
                 }
             }
+        }
+    }
+}
+
+internal fun CardGroupScope.chatScrollModeItem(
+    mode: ChatScrollMode,
+    onSelect: (ChatScrollMode) -> Unit,
+) {
+    formItem(
+        headlineContent = { Text(stringResource(R.string.setting_display_page_chat_scroll_mode_title)) },
+        supportingContent = { Text(stringResource(R.string.setting_display_page_chat_scroll_mode_desc)) },
+    ) {
+        ConnectedChoiceButtons(
+            options = ChatScrollMode.entries,
+            selected = mode,
+            onSelect = onSelect,
+        ) { mode, selected ->
+            ConnectedChoiceLabel(
+                text = when (mode) {
+                    ChatScrollMode.PIN_MESSAGE -> stringResource(R.string.setting_display_page_chat_scroll_mode_pin)
+                    ChatScrollMode.FOLLOW_REPLY -> stringResource(R.string.setting_display_page_chat_scroll_mode_follow)
+                },
+                selected = selected,
+            )
         }
     }
 }

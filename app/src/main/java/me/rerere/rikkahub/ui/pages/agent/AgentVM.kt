@@ -66,6 +66,7 @@ import me.rerere.rikkahub.data.datastore.TOP_AGENT_PROVIDER_IDS
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.isClaudeCodeProvider
+import me.rerere.rikkahub.data.model.ChatDraft
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
@@ -257,13 +258,13 @@ class AgentVM(
             (DEFAULT_AGENT_MODELS + settingsStore.current.customGeminiModels).distinct(),
         )
 
-    private val _initialDraft = MutableStateFlow<String?>(null)
-    val initialDraft: StateFlow<String?> = _initialDraft.asStateFlow()
+    private val _initialDraft = MutableStateFlow<ChatDraft?>(null)
+    val initialDraft: StateFlow<ChatDraft?> = _initialDraft.asStateFlow()
 
-    fun saveDraft(text: String) {
-        if (_initialDraft.value == text) return
-        _initialDraft.value = text
-        repository.saveDraft(conversationId, text)
+    fun saveDraft(draft: ChatDraft) {
+        if (_initialDraft.value == draft) return
+        _initialDraft.value = draft
+        repository.saveDraft(conversationId, draft)
     }
 
     private var submission: Deferred<Result<Unit>>? = null
@@ -298,7 +299,8 @@ class AgentVM(
             }
         }
         viewModelScope.launch {
-            _initialDraft.value = repository.getDraft(conversationId).orEmpty()
+            val draft = repository.getDraft(conversationId)
+            _initialDraft.compareAndSet(null, draft ?: ChatDraft())
             _agentAssistant.value = repository.ensureDefaultAssistant().toDomainAssistant()
             repository.ensureDefaultModels()
         }
@@ -570,7 +572,7 @@ class AgentVM(
             }
         }
 
-        saveDraft("")
+        saveDraft(ChatDraft())
         return true
     }
 
@@ -587,19 +589,19 @@ class AgentVM(
         }
     }
 
-    fun regenerate(message: UIMessage) {
-        if (isBusy) return
+    fun regenerate(message: UIMessage): Boolean {
+        if (isBusy) return false
         val current = _conversation.value
         val nodeIndex = current.messageNodes.indexOfFirst { node ->
             node.messages.any { it.id == message.id }
         }
-        if (nodeIndex < 0) return
+        if (nodeIndex < 0) return false
 
         val node = current.messageNodes[nodeIndex]
         val historyBefore = current.messageNodes.take(nodeIndex).map { it.currentMessage }
-        val userMsg = historyBefore.lastOrNull { it.role == MessageRole.USER } ?: return
+        val userMsg = historyBefore.lastOrNull { it.role == MessageRole.USER } ?: return false
         val modelEntity = currentOrFallbackModelEntity()
-        if (!validateInput(userMsg.parts, modelEntity.modelCategory)) return
+        if (!validateInput(userMsg.parts, modelEntity.modelCategory)) return false
         val prompt = buildPromptFromParts(userMsg.parts)
         val sources = extractSourcesFromParts(userMsg.parts)
         val images = extractImagesFromParts(userMsg.parts)
@@ -661,6 +663,7 @@ class AgentVM(
                 }
             }
         }
+        return true
     }
 
     fun editMessage(message: UIMessage, newParts: List<UIMessagePart>) {

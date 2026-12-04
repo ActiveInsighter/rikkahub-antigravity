@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -89,9 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -121,6 +118,7 @@ import me.rerere.rikkahub.data.agent.DEFAULT_CODEX_SUB_MODELS
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
 import me.rerere.rikkahub.data.agent.isAntigravityAgentModel
 import me.rerere.rikkahub.data.agent.isCodexAgentModel
+import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.CLAUDE_CODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
@@ -140,6 +138,7 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import me.rerere.rikkahub.ui.pages.chat.ChatList
+import me.rerere.rikkahub.ui.pages.chat.ChatScrollAnchorState
 import me.rerere.rikkahub.ui.pages.chat.ChatSelectionState
 import me.rerere.ui.components.RikkaConfirmDialog
 import me.rerere.ui.toast.ToastType
@@ -197,6 +196,10 @@ fun AgentPage(id: Uuid) {
     }
 
     val listState = rememberLazyListState()
+    val scrollMode = composedSettings.displaySetting.chatScrollMode
+    val scrollAnchor = remember(id, scrollMode) {
+        ChatScrollAnchorState(followReply = scrollMode == ChatScrollMode.FOLLOW_REPLY)
+    }
     val previewListState = rememberLazyListState()
     val selectionState = remember { ChatSelectionState() }
     var previewMode by rememberSaveable { mutableStateOf(false) }
@@ -207,8 +210,8 @@ fun AgentPage(id: Uuid) {
     LaunchedEffect(id, initialDraft) {
         val draft = initialDraft
         if (draft != null && !draftLoaded) {
-            if (draft.isNotEmpty() && inputState.textContent.text.isEmpty()) {
-                inputState.setMessageText(draft)
+            if (inputState.isEmpty()) {
+                inputState.restoreDraft(draft)
             }
             draftLoaded = true
         }
@@ -217,30 +220,37 @@ fun AgentPage(id: Uuid) {
     @OptIn(FlowPreview::class)
     LaunchedEffect(id, draftLoaded) {
         if (!draftLoaded) return@LaunchedEffect
-        snapshotFlow { inputState.textContent.text.toString() }
+        snapshotFlow { inputState.toDraft() }
             .debounce(250)
-            .collectLatest { text ->
-                vm.saveDraft(text)
+            .collectLatest { draft ->
+                if (draft == inputState.toDraft()) vm.saveDraft(draft)
             }
     }
 
     DisposableEffect(id) {
         onDispose {
             if (draftLoaded) {
-                vm.saveDraft(inputState.textContent.text.toString())
+                vm.saveDraft(inputState.toDraft())
             }
         }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         if (draftLoaded) {
-            vm.saveDraft(inputState.textContent.text.toString())
+            vm.saveDraft(inputState.toDraft())
         }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (draftLoaded) {
-            vm.saveDraft(inputState.textContent.text.toString())
+            vm.saveDraft(inputState.toDraft())
+        }
+    }
+
+    val sendMessage: () -> Unit = {
+        if (vm.sendMessage(inputState.getContents())) {
+            scrollAnchor.anchorNextUserMessage(conversation.messageNodes)
+            inputState.clearInput()
         }
     }
 
@@ -448,22 +458,8 @@ fun AgentPage(id: Uuid) {
                                 onUpdateAssistant = vm::updateAgentAssistant,
                                 onMoreClick = { showAttachSheet = true },
                                 onCancelClick = { vm.stopGeneration() },
-                                onSendClick = {
-                                    val parts = inputState.getContents()
-                                    if (vm.sendMessage(parts)) {
-                                        inputState.clearInput()
-                                        scope.launch {
-                                            delay(100.milliseconds)
-                                            listState.requestScrollToItem(conversation.messageNodes.size + 5)
-                                        }
-                                    }
-                                },
-                                onLongSendClick = {
-                                    val parts = inputState.getContents()
-                                    if (vm.sendMessage(parts)) {
-                                        inputState.clearInput()
-                                    }
-                                },
+                                onSendClick = sendMessage,
+                                onLongSendClick = sendMessage,
                             )
                         }
                     },
@@ -492,13 +488,18 @@ fun AgentPage(id: Uuid) {
                                 state = listState,
                                 previewListState = previewListState,
                                 selectionState = selectionState,
+                                scrollAnchor = scrollAnchor,
                                 loading = isGenerating,
                                 processingStatusState = activeStatusTextState,
                                 previewMode = previewMode,
                                 onPreviewModeChange = { previewMode = it },
                                 settings = composedSettings,
                                 hazeState = hazeState,
-                                onRegenerate = { msg -> vm.regenerate(msg) },
+                                onRegenerate = { msg ->
+                                    if (vm.regenerate(msg)) {
+                                        scrollAnchor.anchorTurnOf(conversation.messageNodes, msg.id)
+                                    }
+                                },
                                 onEdit = { msg ->
                                     editingMessage = msg
                                     editingText = msg.toText()

@@ -170,6 +170,8 @@ data class AgentDraftEntity(
     val conversationId: String,
     @ColumnInfo("text")
     val text: String,
+    @ColumnInfo("parts")
+    val parts: String? = null,
     @ColumnInfo("updated_at")
     val updatedAt: Long,
 )

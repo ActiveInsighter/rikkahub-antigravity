@@ -31,6 +31,7 @@ import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.event.AppEvent
 import me.rerere.rikkahub.data.event.AppEventBus
+import me.rerere.rikkahub.data.model.ChatDraft
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.latestUserMessageEpochMilli
@@ -442,20 +443,25 @@ class AgentRepository(
         if (id != null) conversationDao.updateUnread(id.toString(), false)
     }
 
-    suspend fun getDraft(conversationId: Uuid): String? = draftMutex.withLock {
-        draftDao.getByConversationId(conversationId.toString())?.text
+    suspend fun getDraft(conversationId: Uuid): ChatDraft? = draftMutex.withLock {
+        val entity = draftDao.getByConversationId(conversationId.toString()) ?: return@withLock null
+        val parts = entity.parts?.let {
+            runCatching { JsonInstant.decodeFromString<List<UIMessagePart>>(it) }.getOrNull()
+        }.orEmpty()
+        ChatDraft(text = entity.text, parts = parts)
     }
 
-    fun saveDraft(conversationId: Uuid, text: String) = appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+    fun saveDraft(conversationId: Uuid, draft: ChatDraft) = appScope.launch(start = CoroutineStart.UNDISPATCHED) {
         draftMutex.withLock {
             val id = conversationId.toString()
-            if (text.isEmpty()) {
+            if (draft.isEmpty()) {
                 draftDao.deleteByConversationId(id)
             } else {
                 draftDao.upsert(
                     AgentDraftEntity(
                         conversationId = id,
-                        text = text,
+                        text = draft.text,
+                        parts = draft.parts.takeIf { it.isNotEmpty() }?.let { JsonInstant.encodeToString(it) },
                         updatedAt = System.currentTimeMillis(),
                     )
                 )

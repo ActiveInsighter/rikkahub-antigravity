@@ -50,6 +50,7 @@ import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.rikkahub.ui.pages.setting.chatScrollModeItem
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.RikkaConfirmDialog
@@ -151,12 +152,9 @@ fun AgentSettingPage() {
                             headlineContent = { Text(stringResource(R.string.setting_display_page_message_jumper_position_title)) },
                         )
                     }
-                    switchItem(
-                        checked = uiSettings.enableAutoScroll,
-                        onCheckedChange = { checked -> update { it.copy(enableAutoScroll = checked) } },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_enable_auto_scroll_desc)) },
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_enable_auto_scroll_title)) },
-                    )
+                    chatScrollModeItem(uiSettings.resolvedChatScrollMode()) { mode ->
+                        update { it.copy(chatScrollMode = mode) }
+                    }
                     switchItem(
                         checked = uiSettings.enableVolumeKeyScroll,
                         onCheckedChange = { checked -> update { it.copy(enableVolumeKeyScroll = checked) } },

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.data.datastore.BackgroundEffectType
 import me.rerere.rikkahub.data.datastore.ChatFontFamily
+import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.datastore.Settings
@@ -80,7 +81,9 @@ data class AgentUiSettings(
     val showLineNumbers: Boolean = false,
     val enableLatexRendering: Boolean = true,
     val sendOnEnter: Boolean = false,
+    // Older settings stored a boolean. Use it until an explicit scroll mode is saved.
     val enableAutoScroll: Boolean = true,
+    val chatScrollMode: ChatScrollMode? = null,
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 0.5f,
     val enableBlurEffect: Boolean = true,
@@ -100,6 +103,9 @@ data class AgentUiSettings(
     val customGeminiModels: List<String> = emptyList(),
     val localAgentSchedules: List<AgentSchedule> = emptyList(),
 ) {
+    fun resolvedChatScrollMode(): ChatScrollMode = chatScrollMode
+        ?: if (enableAutoScroll) ChatScrollMode.FOLLOW_REPLY else ChatScrollMode.PIN_MESSAGE
+
     fun toDisplaySetting(): DisplaySetting = DisplaySetting(
         showUserAvatar = showUserAvatar,
         showAssistantBubble = showAssistantBubble,
@@ -120,7 +126,7 @@ data class AgentUiSettings(
         showLineNumbers = showLineNumbers,
         enableLatexRendering = enableLatexRendering,
         sendOnEnter = sendOnEnter,
-        enableAutoScroll = enableAutoScroll,
+        chatScrollMode = resolvedChatScrollMode(),
         enableVolumeKeyScroll = enableVolumeKeyScroll,
         volumeKeyScrollRatio = volumeKeyScrollRatio,
         enableBlurEffect = enableBlurEffect,
