@@ -68,13 +68,11 @@ import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
-import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
-import me.rerere.rikkahub.ui.pages.quickstart.QuickStartCard
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
 import me.rerere.rikkahub.utils.plus
 import me.rerere.ui.components.ListSelectableItem
@@ -90,6 +88,7 @@ fun ChatList(
     state: LazyListState,
     previewListState: LazyListState,
     selectionState: ChatSelectionState,
+    scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
     compressing: Boolean = false,
     processingStatus: String? = null,
@@ -155,6 +154,7 @@ fun ChatList(
                 innerPadding = innerPadding,
                 conversation = conversation,
                 state = state,
+                scrollAnchor = scrollAnchor,
                 loading = loading,
                 compressing = compressing,
                 processingStatus = processingStatus,
@@ -230,6 +230,7 @@ private fun ChatListNormal(
     innerPadding: PaddingValues,
     conversation: Conversation,
     state: LazyListState,
+    scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
     compressing: Boolean,
     processingStatus: String? = null,
@@ -286,7 +287,14 @@ private fun ChatListNormal(
     var showExportSheet by remember { mutableStateOf(false) }
 
     // 自动跟随键盘滚动
-    ImeLazyListAutoScroller(lazyListState = state)
+    ImeLazyListAutoScroller(lazyListState = state, canScroll = scrollAnchor::allowsImeScroll)
+
+    // 发送后用户消息置顶，最后一条消息把下面不够一屏的部分用空白补上
+    val lastNodeMinHeight = scrollAnchor.rememberLastNodeMinHeight(
+        listState = state,
+        nodes = conversation.messageNodes,
+        bottomKey = ScrollBottomKey,
+    )
 
     val assistant = remember(
         settings.assistants,
@@ -304,10 +312,6 @@ private fun ChatListNormal(
             .associateBy { it.id }
     }
     val lastMessageIndex = conversation.messageNodes.lastIndex
-    // 流式输出时会频繁重组，只在相关配置变了才重新查找模型
-    val needsSetup = remember(settings.init, settings.providers, settings.chatModelId, settings.assistants, conversation.assistantId, conversation.config) {
-        !settings.init && settings.getChatModelOf(conversation) == null
-    }
 
     Box(
         modifier = Modifier
@@ -347,30 +351,28 @@ private fun ChatListNormal(
                 }
         }
 
-        if (settings.displaySetting.enableAutoScroll) {
-            LaunchedEffect(state) {
-                snapshotFlow {
-                    if (!loadingState) {
-                        null
-                    } else {
-                        val nodes = conversationUpdated.messageNodes
-                        val lastMsg = nodes.lastOrNull()?.currentMessage
-                        Triple(nodes.size, lastMsg?.id, lastMsg?.parts)
-                    }
+        LaunchedEffect(state, scrollAnchor) {
+            snapshotFlow {
+                if (!loadingState || scrollAnchor.nodeId != null || scrollAnchor.scrollPending) {
+                    null
+                } else {
+                    val nodes = conversationUpdated.messageNodes
+                    val lastMsg = nodes.lastOrNull()?.currentMessage
+                    Triple(nodes.size, lastMsg?.id, lastMsg?.parts)
                 }
-                    .distinctUntilChanged()
-                    .collect { contentKey ->
-                        if (contentKey != null && followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward) {
-                            val targetIndex = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                            isAutoScrolling = true
-                            try {
-                                state.scrollToItem(targetIndex)
-                            } finally {
-                                isAutoScrolling = false
-                            }
+            }
+                .distinctUntilChanged()
+                .collect { contentKey ->
+                    if (contentKey != null && followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward) {
+                        val targetIndex = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                        isAutoScrolling = true
+                        try {
+                            state.scrollToItem(targetIndex)
+                        } finally {
+                            isAutoScrolling = false
                         }
                     }
-            }
+                }
         }
 
         // 判断最近是否滚动
@@ -400,129 +402,106 @@ private fun ChatListNormal(
                     .topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
                     .hazeSource(state = hazeState),
             ) {
-            itemsIndexed(
-                items = conversation.messageNodes,
-                key = { index, item -> item.id },
-                contentType = { _, _ -> "message" },
-            ) { index, node ->
-                Column {
-                    ListSelectableItem(
-                        key = node.id,
-                        onSelectChange = {
-                            if (!selectedItems.contains(node.id)) {
-                                selectedItems.add(node.id)
-                            } else {
-                                selectedItems.remove(node.id)
-                            }
-                        },
-                        selectedKeys = selectedItems,
-                        enabled = selectionState.selecting,
+                itemsIndexed(
+                    items = conversation.messageNodes,
+                    key = { index, item -> item.id },
+                    contentType = { _, _ -> "message" },
+                ) { index, node ->
+                    Column(
+                        modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        ChatMessage(
-                            node = node,
-                            model = node.currentMessage.modelId?.let(modelById::get)
-                                ?: node.currentMessage.snapshotModel(),
-                            assistant = assistant,
-                            loading = loading && !compressing && index == lastMessageIndex,
-                            onRegenerate = {
-                                onRegenerate(node.currentMessage)
+                        ListSelectableItem(
+                            key = node.id,
+                            modifier = if (node.id == scrollAnchor.nodeId) Modifier.chatAnchorMessage(scrollAnchor) else Modifier,
+                            onSelectChange = {
+                                if (!selectedItems.contains(node.id)) {
+                                    selectedItems.add(node.id)
+                                } else {
+                                    selectedItems.remove(node.id)
+                                }
                             },
-                            onEdit = {
-                                onEdit(node.currentMessage)
-                            },
-                            onFork = {
-                                onForkMessage(node.currentMessage)
-                            },
-                            onDelete = {
-                                onDelete(node.currentMessage)
-                            },
-                            onShare = {
-                                // 默认选中从第一条到这一条
-                                selectionState.start(
-                                    conversation.messageNodes.map { it.id }
-                                        .subList(0, conversation.messageNodes.indexOf(node) + 1)
-                                )
-                            },
-                            onUpdate = {
-                                onUpdateMessage(it)
-                            },
-                            isFavorite = node.isFavorite,
-                            onToggleFavorite = {
-                                onToggleFavorite?.invoke(node)
-                            },
-                            onTranslate = onTranslate,
-                            onClearTranslation = onClearTranslation,
-                            onToolApproval = onToolApproval,
-                            onToolAnswer = onToolAnswer,
-                            onOpenAgentInsights = onOpenAgentInsights,
-                            lastMessage = index == lastMessageIndex,
+                            selectedKeys = selectedItems,
+                            enabled = selectionState.selecting,
+                        ) {
+                            ChatMessage(
+                                node = node,
+                                model = node.currentMessage.modelId?.let(modelById::get)
+                                    ?: node.currentMessage.snapshotModel(),
+                                assistant = assistant,
+                                loading = loading && !compressing && index == lastMessageIndex,
+                                onRegenerate = {
+                                    onRegenerate(node.currentMessage)
+                                },
+                                onEdit = {
+                                    onEdit(node.currentMessage)
+                                },
+                                onFork = {
+                                    onForkMessage(node.currentMessage)
+                                },
+                                onDelete = {
+                                    onDelete(node.currentMessage)
+                                },
+                                onShare = {
+                                    // 默认选中从第一条到这一条
+                                    selectionState.start(
+                                        conversation.messageNodes.map { it.id }
+                                            .subList(0, conversation.messageNodes.indexOf(node) + 1)
+                                    )
+                                },
+                                onUpdate = {
+                                    onUpdateMessage(it)
+                                },
+                                isFavorite = node.isFavorite,
+                                onToggleFavorite = {
+                                    onToggleFavorite?.invoke(node)
+                                },
+                                onTranslate = onTranslate,
+                                onClearTranslation = onClearTranslation,
+                                onToolApproval = onToolApproval,
+                                onToolAnswer = onToolAnswer,
+                                onOpenAgentInsights = onOpenAgentInsights,
+                                lastMessage = index == lastMessageIndex,
+                            )
+                        }
+                        // 加载行放在最后一条消息的 item 里，置顶补的空白才会在它下面，而不是把它挤到输入框上面
+                        if (loading && index == lastMessageIndex) {
+                            ChatLoadingIndicator(
+                                processingStatus = { processingStatusState?.value ?: processingStatus },
+                                onClick = onProcessingStatusClick,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                    }
+                }
+
+                if (!loading && assistant?.allowConversationSystemPrompt == true && onConversationSystemPromptChange != null) {
+                    item(key = "ConversationSystemPrompt") {
+                        ConversationSystemPromptButton(
+                            customSystemPrompt = conversation.customSystemPrompt,
+                            onSystemPromptChange = onConversationSystemPromptChange,
                         )
                     }
                 }
-            }
 
-            if (!loading && assistant?.allowConversationSystemPrompt == true && onConversationSystemPromptChange != null) {
-                item(key = "ConversationSystemPrompt") {
-                    ConversationSystemPromptButton(
-                        customSystemPrompt = conversation.customSystemPrompt,
-                        onSystemPromptChange = onConversationSystemPromptChange,
-                    )
-                }
-            }
-
-            // 压缩时也用这一行，processingStatus 显示的是压缩中
-            if (loading) {
-                item(key = LoadingIndicatorKey, contentType = "loading") {
-                    val currentProcessingStatus = processingStatusState?.value ?: processingStatus
-                    Row(
-                        modifier = Modifier.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(modifier = Modifier.graphicsLayer()) {
-                            ContainedLoadingIndicator(
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        AnimatedVisibility(
-                            visible = currentProcessingStatus != null || onProcessingStatusClick != null,
-                        ) {
-                            val timeModifier = if (onProcessingStatusClick != null) {
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onProcessingStatusClick)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            } else {
-                                Modifier
-                            }
-                            Text(
-                                text = currentProcessingStatus ?: "0秒",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = timeModifier,
-                            )
-                        }
+                // 还没有消息时没有地方放加载行，单独占一项
+                if (loading && conversation.messageNodes.isEmpty()) {
+                    item(LoadingIndicatorKey) {
+                        ChatLoadingIndicator(
+                            processingStatus = { processingStatusState?.value ?: processingStatus },
+                            onClick = onProcessingStatusClick,
+                        )
                     }
                 }
-            }
 
-            // 没有可用模型就发不了消息，放在消息后面，空会话时在顶部、有消息时贴着输入框
-            if (needsSetup) {
-                item(key = "QuickStartCard", contentType = "quickstart") {
-                    QuickStartCard(modifier = Modifier.animateItem())
+                // 为了能正确滚动到这
+                item(key = ScrollBottomKey, contentType = "spacer") {
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                    )
                 }
-            }
-
-            // 为了能正确滚动到这
-            item(key = ScrollBottomKey, contentType = "spacer") {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                )
-            }
             }
         }
 
@@ -586,6 +565,41 @@ private fun ChatListNormal(
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+        }
+    }
+}
+
+// 压缩时也用这一行，processingStatus 显示的是压缩中
+@Composable
+private fun ChatLoadingIndicator(
+    processingStatus: () -> String?,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val status = processingStatus()
+    Row(
+        modifier = modifier.padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(modifier = Modifier.graphicsLayer()) {
+            ContainedLoadingIndicator(modifier = Modifier.size(28.dp))
+        }
+        AnimatedVisibility(visible = status != null || onClick != null) {
+            val timeModifier = if (onClick != null) {
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            } else {
+                Modifier
+            }
+            Text(
+                text = status ?: "0秒",
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = timeModifier,
+            )
         }
     }
 }
