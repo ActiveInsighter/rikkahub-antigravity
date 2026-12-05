@@ -238,7 +238,7 @@ private fun QuickSwitchEntryItem(
                 modifier = Modifier.size(18.dp),
             )
         },
-        trailingIcon = trailingContent,
+        trailingContent = trailingContent,
         colors = if (isCurrent) {
             MenuDefaults.itemColors(
                 textColor = colors.primary,
