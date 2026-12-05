@@ -115,14 +115,7 @@ data class ExamDocQuickEntry(
     val url: String,
     val title: String,
     val breadcrumb: String,
-    val timestamp: Long,
 )
-
-enum class BookmarkToggleResult {
-    Added,
-    AddedAndEvictedOldest,
-    Removed,
-}
 
 class ExamDocsRepository internal constructor(
     context: Context,
@@ -252,59 +245,18 @@ class ExamDocsRepository internal constructor(
 
     private fun lastPageKey(baseUrl: String) = "last_page:$baseUrl"
 
-    fun observeBookmarks(site: ExamDocsSite): Flow<List<ExamDocQuickEntry>> =
-        cacheDao.observeBookmarks(site.baseUrl).map { list ->
-            list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb, it.createdAt) }
-        }
+    fun observeBookmarks(): Flow<List<ExamDocQuickEntry>> =
+        cacheDao.observeBookmarks().map { list -> list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb) } }
 
-    fun observeRecentReads(site: ExamDocsSite): Flow<List<ExamDocQuickEntry>> =
-        cacheDao.observeRecentReads(site.baseUrl).map { list ->
-            list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb, it.readAt) }
-        }
+    fun observeRecentReads(): Flow<List<ExamDocQuickEntry>> =
+        cacheDao.observeRecentReads().map { list -> list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb) } }
 
-    suspend fun toggleBookmark(
-        site: ExamDocsSite,
-        url: String,
-        title: String,
-        breadcrumb: String,
-    ): BookmarkToggleResult = withContext(Dispatchers.IO) {
-        val normalizedUrl = normalizeDocPath(url)
-        if (cacheDao.isBookmarked(site.baseUrl, normalizedUrl)) {
-            cacheDao.deleteBookmark(site.baseUrl, normalizedUrl)
-            BookmarkToggleResult.Removed
-        } else {
-            val evicted = cacheDao.addBookmarkAndPrune(
-                DocsBookmark(
-                    site = site.baseUrl,
-                    url = normalizedUrl,
-                    title = title,
-                    breadcrumb = breadcrumb,
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
-            if (evicted) BookmarkToggleResult.AddedAndEvictedOldest else BookmarkToggleResult.Added
-        }
+    suspend fun toggleBookmark(url: String, title: String, breadcrumb: String) {
+        cacheDao.toggleBookmark(DocsBookmark(url, title, breadcrumb, System.currentTimeMillis()))
     }
 
-    suspend fun removeBookmark(site: ExamDocsSite, url: String) = withContext(Dispatchers.IO) {
-        cacheDao.deleteBookmark(site.baseUrl, normalizeDocPath(url))
-    }
-
-    suspend fun recordRecentRead(
-        site: ExamDocsSite,
-        url: String,
-        title: String,
-        breadcrumb: String,
-    ) = withContext(Dispatchers.IO) {
-        cacheDao.recordRecentRead(
-            DocsRecentRead(
-                site = site.baseUrl,
-                url = normalizeDocPath(url),
-                title = title,
-                breadcrumb = breadcrumb,
-                readAt = System.currentTimeMillis(),
-            ),
-        )
+    suspend fun recordRecentRead(url: String, title: String, breadcrumb: String) {
+        cacheDao.recordRecentRead(DocsRecentRead(url, title, breadcrumb, System.currentTimeMillis()))
     }
 
     suspend fun fetchSourceTree(site: ExamDocsSite, refresh: Boolean): ExamDocsDirectory {

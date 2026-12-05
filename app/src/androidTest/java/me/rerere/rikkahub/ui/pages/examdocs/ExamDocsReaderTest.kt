@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,10 +34,14 @@ import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
+import me.rerere.rikkahub.data.examdocs.builtInDocsSites
+import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
 import me.rerere.rikkahub.data.examdocs.prepareExamDocsDocument
 import me.rerere.rikkahub.ui.components.richtext.SvgPreview
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.io.File
 import org.junit.Rule
@@ -47,6 +52,36 @@ import org.junit.runner.RunWith
 class ExamDocsReaderTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun quickSwitchMarksOnlyTheMatchingUrlAndOpensTheSelectedEntry() {
+        val (exam, study) = builtInDocsSites
+        val examEntry = ExamDocQuickEntry(examDocsPageUrl(exam, "/docs/same"), "真题解析", "目录 / 数据结构")
+        val studyEntry = ExamDocQuickEntry(examDocsPageUrl(study, "/docs/same"), "线性表复习", "目录 / 数据结构")
+        var selected: ExamDocQuickEntry? = null
+        compose.setContent {
+            MaterialExpressiveTheme {
+                Column {
+                    ExamDocsQuickSwitchMenu(
+                        expanded = true,
+                        onDismissRequest = {},
+                        currentPageUrl = studyEntry.url,
+                        sites = builtInDocsSites,
+                        bookmarks = listOf(examEntry, studyEntry),
+                        recentReads = emptyList(),
+                        onSelectEntry = { selected = it },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("收藏的页面").assertIsDisplayed()
+        compose.onNodeWithText("最近阅读").assertIsDisplayed()
+        compose.onNodeWithText("线性表复习").assertIsSelected()
+        compose.onNodeWithText("Exam Docs · 数据结构").assertIsDisplayed()
+        compose.onNodeWithText("真题解析").performClick()
+        compose.runOnIdle { assertEquals(examEntry, selected) }
+    }
 
     @Test
     fun rendersThreeSequentialBadgesAndCleanHeadingsFromOlderStepExports() {

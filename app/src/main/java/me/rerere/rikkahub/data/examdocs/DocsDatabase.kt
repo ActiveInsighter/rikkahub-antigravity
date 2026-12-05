@@ -7,6 +7,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -57,25 +58,17 @@ internal data class DocsSyncPosition(
     val syncedAt: Long,
 )
 
-@Entity(
-    primaryKeys = ["site", "url"],
-    indices = [Index("site", "createdAt")],
-)
+@Entity
 internal data class DocsBookmark(
-    val site: String,
-    val url: String,
+    @PrimaryKey val url: String,
     val title: String,
     val breadcrumb: String = "",
     val createdAt: Long,
 )
 
-@Entity(
-    primaryKeys = ["site", "url"],
-    indices = [Index("site", "readAt")],
-)
+@Entity
 internal data class DocsRecentRead(
-    val site: String,
-    val url: String,
+    @PrimaryKey val url: String,
     val title: String,
     val breadcrumb: String = "",
     val readAt: Long,
@@ -141,60 +134,47 @@ internal interface DocsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putPosition(position: DocsSyncPosition)
 
-    @Query("SELECT * FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5")
-    fun observeBookmarks(site: String): Flow<List<DocsBookmark>>
+    @Query("SELECT * FROM DocsBookmark ORDER BY createdAt DESC, rowid DESC LIMIT 5")
+    fun observeBookmarks(): Flow<List<DocsBookmark>>
 
-    @Query("SELECT * FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5")
-    suspend fun getBookmarks(site: String): List<DocsBookmark>
+    @Query("DELETE FROM DocsBookmark WHERE url = :url")
+    suspend fun deleteBookmark(url: String): Int
 
-    @Query("SELECT EXISTS(SELECT 1 FROM DocsBookmark WHERE site = :site AND url = :url)")
-    suspend fun isBookmarked(site: String, url: String): Boolean
-
-    @Query("SELECT COUNT(*) FROM DocsBookmark WHERE site = :site")
-    suspend fun countBookmarks(site: String): Int
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun putBookmark(bookmark: DocsBookmark)
 
-    @Query("DELETE FROM DocsBookmark WHERE site = :site AND url = :url")
-    suspend fun deleteBookmark(site: String, url: String)
-
     @Query("""
-        DELETE FROM DocsBookmark WHERE site = :site AND url NOT IN (
-            SELECT url FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5
+        DELETE FROM DocsBookmark WHERE rowid NOT IN (
+            SELECT rowid FROM DocsBookmark ORDER BY createdAt DESC, rowid DESC LIMIT 5
         )
     """)
-    suspend fun pruneBookmarks(site: String)
+    suspend fun pruneBookmarks()
 
     @Transaction
-    suspend fun addBookmarkAndPrune(bookmark: DocsBookmark): Boolean {
-        val existed = isBookmarked(bookmark.site, bookmark.url)
-        val countBefore = if (existed) 0 else countBookmarks(bookmark.site)
-        putBookmark(bookmark)
-        pruneBookmarks(bookmark.site)
-        return !existed && countBefore >= 5
+    suspend fun toggleBookmark(bookmark: DocsBookmark) {
+        if (deleteBookmark(bookmark.url) == 0) {
+            putBookmark(bookmark)
+            pruneBookmarks()
+        }
     }
 
-    @Query("SELECT * FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 5")
-    fun observeRecentReads(site: String): Flow<List<DocsRecentRead>>
-
-    @Query("SELECT * FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 5")
-    suspend fun getRecentReads(site: String): List<DocsRecentRead>
+    @Query("SELECT * FROM DocsRecentRead ORDER BY readAt DESC, rowid DESC LIMIT 5")
+    fun observeRecentReads(): Flow<List<DocsRecentRead>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putRecentRead(recent: DocsRecentRead)
 
     @Query("""
-        DELETE FROM DocsRecentRead WHERE site = :site AND url NOT IN (
-            SELECT url FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 20
+        DELETE FROM DocsRecentRead WHERE rowid NOT IN (
+            SELECT rowid FROM DocsRecentRead ORDER BY readAt DESC, rowid DESC LIMIT 5
         )
     """)
-    suspend fun pruneRecentReads(site: String)
+    suspend fun pruneRecentReads()
 
     @Transaction
     suspend fun recordRecentRead(recent: DocsRecentRead) {
         putRecentRead(recent)
-        pruneRecentReads(recent.site)
+        pruneRecentReads()
     }
 }
 
@@ -207,7 +187,7 @@ internal interface DocsDao {
         DocsBookmark::class,
         DocsRecentRead::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class DocsDatabase : RoomDatabase() {
@@ -249,9 +229,44 @@ internal abstract class DocsDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateQuickEntries(db, "DocsBookmark", "createdAt")
+                migrateQuickEntries(db, "DocsRecentRead", "readAt")
+            }
+
+            private fun migrateQuickEntries(db: SupportSQLiteDatabase, table: String, timestamp: String) {
+                db.execSQL("ALTER TABLE `$table` RENAME TO `${table}_v2`")
+                db.execSQL(
+                    """
+                    CREATE TABLE `$table` (
+                        `url` TEXT NOT NULL PRIMARY KEY, `title` TEXT NOT NULL,
+                        `breadcrumb` TEXT NOT NULL, `$timestamp` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                // Version 2 stored a normalized base URL and a normalized site-relative page path.
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `$table` (url, title, breadcrumb, `$timestamp`)
+                    SELECT site || url, title, breadcrumb, `$timestamp` FROM `${table}_v2`
+                    ORDER BY `$timestamp`, rowid
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    DELETE FROM `$table` WHERE rowid NOT IN (
+                        SELECT rowid FROM `$table` ORDER BY `$timestamp` DESC, rowid DESC LIMIT 5
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `${table}_v2`")
+            }
+        }
+
         fun create(context: Context): DocsDatabase =
             Room.databaseBuilder(context, DocsDatabase::class.java, "docs-reader.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

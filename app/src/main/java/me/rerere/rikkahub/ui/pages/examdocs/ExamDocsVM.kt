@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.examdocs
 
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,11 +10,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import me.rerere.rikkahub.data.examdocs.BookmarkToggleResult
 import me.rerere.rikkahub.data.examdocs.ExamDocFlatEntry
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
@@ -24,7 +23,9 @@ import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
 import me.rerere.rikkahub.data.examdocs.ExamDocsSite
 import me.rerere.rikkahub.data.examdocs.ExamDocsUiSettings
 import me.rerere.rikkahub.data.examdocs.builtInDocsSites
-import me.rerere.rikkahub.data.examdocs.getExamDocsLink
+import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
+import me.rerere.rikkahub.data.examdocs.resolveExamDocsDestination
+import me.rerere.rikkahub.data.examdocs.resolveExamDocsUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 @Immutable
@@ -50,11 +51,11 @@ data class ExamDocsUiState(
     val bookmarks: List<ExamDocQuickEntry> = emptyList(),
     val recentReads: List<ExamDocQuickEntry> = emptyList(),
 ) {
+    val currentPageUrl: String?
+        get() = currentPage?.let { examDocsPageUrl(activeSite, it.url) }
+
     val isCurrentPageBookmarked: Boolean
-        get() {
-            val url = currentPage?.url?.let(ExamDocsRepository::normalizeDocPath) ?: return false
-            return bookmarks.any { it.url == url }
-        }
+        get() = bookmarks.any { it.url == currentPageUrl }
 }
 
 class ExamDocsVM(
@@ -68,46 +69,42 @@ class ExamDocsVM(
     private var directoryJob: Job? = null
     private var documentJob: Job? = null
     private var searchJob: Job? = null
-    private var quickEntriesJob: Job? = null
 
     init {
         viewModelScope.launch {
             val (settings, uiSettings) = withContext(Dispatchers.IO) {
                 repository.siteSettingsFlow.value to repository.uiSettingsFlow.value
             }
-            val target = initialUrl?.let { getExamDocsLink(settings.active.baseUrl, "/docs", it) }
+            val target = initialUrl?.let {
+                resolveExamDocsDestination(settings.sites, resolveExamDocsUrl(settings.active.baseUrl, "/docs", it))
+            }
+            val active = target?.first ?: settings.active
+            repository.switchSite(active)
             _uiState.value = ExamDocsUiState(
                 sites = settings.sites,
-                activeSite = settings.active,
+                activeSite = active,
                 sitesReady = true,
                 uiSettings = uiSettings,
             )
-            observeQuickEntries(settings.active)
-            loadTree(target = target)
+            loadTree(target = target?.second)
 
             launch {
-                repository.uiSettingsFlow.drop(1).collectLatest { updatedUi ->
+                repository.uiSettingsFlow.collectLatest { updatedUi ->
                     _uiState.update { it.copy(uiSettings = updatedUi) }
                 }
             }
             launch {
-                repository.siteSettingsFlow.drop(1).collectLatest { updatedSites ->
+                repository.siteSettingsFlow.collectLatest { updatedSites ->
                     applySiteSettings(updatedSites.sites, updatedSites.active)
                 }
             }
-        }
-    }
-
-    private fun observeQuickEntries(site: ExamDocsSite) {
-        quickEntriesJob?.cancel()
-        quickEntriesJob = viewModelScope.launch {
             launch {
-                repository.observeBookmarks(site).collectLatest { bookmarks ->
+                repository.observeBookmarks().collectLatest { bookmarks ->
                     _uiState.update { it.copy(bookmarks = bookmarks) }
                 }
             }
             launch {
-                repository.observeRecentReads(site).collectLatest { recentReads ->
+                repository.observeRecentReads().collectLatest { recentReads ->
                     _uiState.update { it.copy(recentReads = recentReads) }
                 }
             }
@@ -117,10 +114,10 @@ class ExamDocsVM(
     fun reload() {
         val current = _uiState.value.currentPage
         val target = current?.let { ExamDocsLink(it.url, _uiState.value.pendingAnchor) }
-        loadTree(refresh = true, target = target)
+        loadTree(refresh = true, target = target, title = current?.name)
     }
 
-    private fun loadTree(refresh: Boolean = false, target: ExamDocsLink? = null) {
+    private fun loadTree(refresh: Boolean = false, target: ExamDocsLink? = null, title: String? = null) {
         val site = _uiState.value.activeSite
         directoryJob?.cancel()
         documentJob?.cancel()
@@ -130,12 +127,9 @@ class ExamDocsVM(
                 val index = repository.fetchSourceTree(site, refresh)
                 val preferred = target?.path ?: withContext(Dispatchers.IO) { repository.getLastPageUrl(site) }
                 directory = index
-                val entry = preferred?.let(index.pageIndexes::get)?.let(index.entries::get) ?: index.entries.firstOrNull()
-                val page = if (target != null && target.path !in index.pageIndexes) {
-                    ExamDocNode.Page(documentTitle(target.path), target.path)
-                } else {
-                    entry?.page
-                }
+                val entry = preferred?.let(index.pageIndexes::get)?.let(index.entries::get)
+                val page = entry?.page ?: target?.let { ExamDocNode.Page(title ?: documentTitle(it.path), it.path) }
+                    ?: index.entries.firstOrNull()?.page
                 _uiState.update {
                     it.copy(isLoadingTree = false, modules = index.modules)
                 }
@@ -145,11 +139,15 @@ class ExamDocsVM(
                 throw cancelled
             } catch (error: Exception) {
                 _uiState.update { it.copy(isLoadingTree = false, treeError = error.message ?: "无法加载文档目录") }
+                if (target != null) {
+                    openPage(ExamDocNode.Page(title ?: documentTitle(target.path), target.path), refresh, target.fragment)
+                }
             }
         }
     }
 
     fun switchSite(site: ExamDocsSite) {
+        applySiteSettings(repository.siteSettingsFlow.value.sites, site)
         repository.switchSite(site)
     }
 
@@ -164,10 +162,26 @@ class ExamDocsVM(
         repository.restoreDefaultSites()
     }
 
-    private fun applySiteSettings(sites: List<ExamDocsSite>, active: ExamDocsSite) {
+    private fun applySiteSettings(
+        sites: List<ExamDocsSite>,
+        active: ExamDocsSite,
+        target: ExamDocsLink? = null,
+        title: String? = null,
+    ) {
         val state = _uiState.value
         if (state.activeSite.baseUrl == active.baseUrl) {
             _uiState.update { it.copy(sites = sites, activeSite = active) }
+            if (target != null) {
+                if (state.isLoadingTree) {
+                    loadTree(target = target, title = title)
+                } else {
+                    val entry = directory?.let { index -> index.pageIndexes[target.path]?.let(index.entries::get) }
+                    openPage(
+                        entry?.page ?: ExamDocNode.Page(title ?: documentTitle(target.path), target.path),
+                        anchor = target.fragment,
+                    )
+                }
+            }
             return
         }
         searchJob?.cancel()
@@ -178,9 +192,10 @@ class ExamDocsVM(
             sitesReady = true,
             uiSettings = state.uiSettings,
             searchQuery = state.searchQuery,
+            bookmarks = state.bookmarks,
+            recentReads = state.recentReads,
         )
-        observeQuickEntries(active)
-        loadTree()
+        loadTree(target = target, title = title)
     }
 
     fun selectModule(index: Int) {
@@ -206,9 +221,16 @@ class ExamDocsVM(
         }
     }
 
-    fun openLink(link: ExamDocsLink) {
-        val entry = directory?.let { index -> index.pageIndexes[link.path]?.let(index.entries::get) }
-        openPage(entry?.page ?: ExamDocNode.Page(documentTitle(link.path), link.path), anchor = link.fragment)
+    fun openLink(url: String): Boolean = openDestination(url)
+
+    fun openQuickEntry(entry: ExamDocQuickEntry): Boolean = openDestination(entry.url, entry.title)
+
+    private fun openDestination(url: String, title: String? = null): Boolean {
+        val sites = repository.siteSettingsFlow.value.sites
+        val (site, target) = resolveExamDocsDestination(sites, url) ?: return false
+        applySiteSettings(sites, site, target, title)
+        repository.switchSite(site)
+        return true
     }
 
     fun openPage(page: ExamDocNode.Page) = openPage(page, refresh = false)
@@ -244,46 +266,41 @@ class ExamDocsVM(
                     state.activeSite, page.url, index?.usesAndroidMarkdown == true, refresh,
                 )
                 repository.saveLastPageUrl(state.activeSite, page.url)
-                repository.recordRecentRead(
-                    site = state.activeSite,
-                    url = page.url,
-                    title = page.name,
-                    breadcrumb = entry?.breadcrumb?.joinToString(" / ").orEmpty(),
-                )
                 _uiState.update { it.copy(isLoadingContent = false, document = document) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 _uiState.update { it.copy(isLoadingContent = false, contentError = error.message ?: "无法加载文档") }
+                return@launch
+            }
+            saveQuickEntry {
+                repository.recordRecentRead(
+                    url = examDocsPageUrl(state.activeSite, page.url),
+                    title = page.name,
+                    breadcrumb = entry?.breadcrumb?.joinToString(" / ").orEmpty(),
+                )
             }
         }
     }
 
-    fun toggleCurrentPageBookmark(onResult: (BookmarkToggleResult) -> Unit = {}) {
+    fun toggleCurrentPageBookmark() {
         val state = _uiState.value
+        val url = state.currentPageUrl ?: return
         val page = state.currentPage ?: return
-        val breadcrumbText = state.currentBreadcrumb.joinToString(" / ")
+        if (state.document == null) return
         viewModelScope.launch {
-            val result = repository.toggleBookmark(
-                site = state.activeSite,
-                url = page.url,
-                title = page.name,
-                breadcrumb = breadcrumbText,
-            )
-            onResult(result)
+            saveQuickEntry { repository.toggleBookmark(url, page.name, state.currentBreadcrumb.joinToString(" / ")) }
         }
     }
 
-    fun removeBookmark(url: String) {
-        val site = _uiState.value.activeSite
-        viewModelScope.launch {
-            repository.removeBookmark(site, url)
+    private suspend fun saveQuickEntry(save: suspend () -> Unit) {
+        try {
+            save()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("ExamDocsVM", "Could not save document quick entry", error)
         }
-    }
-
-    fun openQuickEntry(entry: ExamDocQuickEntry) {
-        val matched = directory?.let { index -> index.pageIndexes[entry.url]?.let(index.entries::get) }
-        openPage(matched?.page ?: ExamDocNode.Page(entry.title, entry.url))
     }
 
     fun consumeAnchor(anchor: String) {
