@@ -8,9 +8,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -107,6 +109,19 @@ data class ExamDocsDirectory(
     val usesAndroidMarkdown: Boolean,
 ) {
     val pageIndexes = entries.mapIndexed { index, entry -> entry.page.url to index }.toMap()
+}
+
+data class ExamDocQuickEntry(
+    val url: String,
+    val title: String,
+    val breadcrumb: String,
+    val timestamp: Long,
+)
+
+enum class BookmarkToggleResult {
+    Added,
+    AddedAndEvictedOldest,
+    Removed,
 }
 
 class ExamDocsRepository internal constructor(
@@ -236,6 +251,61 @@ class ExamDocsRepository internal constructor(
     }
 
     private fun lastPageKey(baseUrl: String) = "last_page:$baseUrl"
+
+    fun observeBookmarks(site: ExamDocsSite): Flow<List<ExamDocQuickEntry>> =
+        cacheDao.observeBookmarks(site.baseUrl).map { list ->
+            list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb, it.createdAt) }
+        }
+
+    fun observeRecentReads(site: ExamDocsSite): Flow<List<ExamDocQuickEntry>> =
+        cacheDao.observeRecentReads(site.baseUrl).map { list ->
+            list.map { ExamDocQuickEntry(it.url, it.title, it.breadcrumb, it.readAt) }
+        }
+
+    suspend fun toggleBookmark(
+        site: ExamDocsSite,
+        url: String,
+        title: String,
+        breadcrumb: String,
+    ): BookmarkToggleResult = withContext(Dispatchers.IO) {
+        val normalizedUrl = normalizeDocPath(url)
+        if (cacheDao.isBookmarked(site.baseUrl, normalizedUrl)) {
+            cacheDao.deleteBookmark(site.baseUrl, normalizedUrl)
+            BookmarkToggleResult.Removed
+        } else {
+            val evicted = cacheDao.addBookmarkAndPrune(
+                DocsBookmark(
+                    site = site.baseUrl,
+                    url = normalizedUrl,
+                    title = title,
+                    breadcrumb = breadcrumb,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            if (evicted) BookmarkToggleResult.AddedAndEvictedOldest else BookmarkToggleResult.Added
+        }
+    }
+
+    suspend fun removeBookmark(site: ExamDocsSite, url: String) = withContext(Dispatchers.IO) {
+        cacheDao.deleteBookmark(site.baseUrl, normalizeDocPath(url))
+    }
+
+    suspend fun recordRecentRead(
+        site: ExamDocsSite,
+        url: String,
+        title: String,
+        breadcrumb: String,
+    ) = withContext(Dispatchers.IO) {
+        cacheDao.recordRecentRead(
+            DocsRecentRead(
+                site = site.baseUrl,
+                url = normalizeDocPath(url),
+                title = title,
+                breadcrumb = breadcrumb,
+                readAt = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     suspend fun fetchSourceTree(site: ExamDocsSite, refresh: Boolean): ExamDocsDirectory {
         if (!refresh) directories.get(site.baseUrl)?.takeIf { it.fresh }?.let { return it.value }

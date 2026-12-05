@@ -13,8 +13,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.data.examdocs.BookmarkToggleResult
 import me.rerere.rikkahub.data.examdocs.ExamDocFlatEntry
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
+import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
 import me.rerere.rikkahub.data.examdocs.ExamDocsDirectory
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsLink
@@ -45,7 +47,15 @@ data class ExamDocsUiState(
     val nextPage: ExamDocNode.Page? = null,
     val searchQuery: String = "",
     val searchResults: List<ExamDocFlatEntry> = emptyList(),
-)
+    val bookmarks: List<ExamDocQuickEntry> = emptyList(),
+    val recentReads: List<ExamDocQuickEntry> = emptyList(),
+) {
+    val isCurrentPageBookmarked: Boolean
+        get() {
+            val url = currentPage?.url?.let(ExamDocsRepository::normalizeDocPath) ?: return false
+            return bookmarks.any { it.url == url }
+        }
+}
 
 class ExamDocsVM(
     private val initialUrl: String?,
@@ -58,6 +68,7 @@ class ExamDocsVM(
     private var directoryJob: Job? = null
     private var documentJob: Job? = null
     private var searchJob: Job? = null
+    private var quickEntriesJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -71,6 +82,7 @@ class ExamDocsVM(
                 sitesReady = true,
                 uiSettings = uiSettings,
             )
+            observeQuickEntries(settings.active)
             loadTree(target = target)
 
             launch {
@@ -81,6 +93,22 @@ class ExamDocsVM(
             launch {
                 repository.siteSettingsFlow.drop(1).collectLatest { updatedSites ->
                     applySiteSettings(updatedSites.sites, updatedSites.active)
+                }
+            }
+        }
+    }
+
+    private fun observeQuickEntries(site: ExamDocsSite) {
+        quickEntriesJob?.cancel()
+        quickEntriesJob = viewModelScope.launch {
+            launch {
+                repository.observeBookmarks(site).collectLatest { bookmarks ->
+                    _uiState.update { it.copy(bookmarks = bookmarks) }
+                }
+            }
+            launch {
+                repository.observeRecentReads(site).collectLatest { recentReads ->
+                    _uiState.update { it.copy(recentReads = recentReads) }
                 }
             }
         }
@@ -151,6 +179,7 @@ class ExamDocsVM(
             uiSettings = state.uiSettings,
             searchQuery = state.searchQuery,
         )
+        observeQuickEntries(active)
         loadTree()
     }
 
@@ -215,6 +244,12 @@ class ExamDocsVM(
                     state.activeSite, page.url, index?.usesAndroidMarkdown == true, refresh,
                 )
                 repository.saveLastPageUrl(state.activeSite, page.url)
+                repository.recordRecentRead(
+                    site = state.activeSite,
+                    url = page.url,
+                    title = page.name,
+                    breadcrumb = entry?.breadcrumb?.joinToString(" / ").orEmpty(),
+                )
                 _uiState.update { it.copy(isLoadingContent = false, document = document) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -222,6 +257,33 @@ class ExamDocsVM(
                 _uiState.update { it.copy(isLoadingContent = false, contentError = error.message ?: "无法加载文档") }
             }
         }
+    }
+
+    fun toggleCurrentPageBookmark(onResult: (BookmarkToggleResult) -> Unit = {}) {
+        val state = _uiState.value
+        val page = state.currentPage ?: return
+        val breadcrumbText = state.currentBreadcrumb.joinToString(" / ")
+        viewModelScope.launch {
+            val result = repository.toggleBookmark(
+                site = state.activeSite,
+                url = page.url,
+                title = page.name,
+                breadcrumb = breadcrumbText,
+            )
+            onResult(result)
+        }
+    }
+
+    fun removeBookmark(url: String) {
+        val site = _uiState.value.activeSite
+        viewModelScope.launch {
+            repository.removeBookmark(site, url)
+        }
+    }
+
+    fun openQuickEntry(entry: ExamDocQuickEntry) {
+        val matched = directory?.let { index -> index.pageIndexes[entry.url]?.let(index.entries::get) }
+        openPage(matched?.page ?: ExamDocNode.Page(entry.title, entry.url))
     }
 
     fun consumeAnchor(anchor: String) {

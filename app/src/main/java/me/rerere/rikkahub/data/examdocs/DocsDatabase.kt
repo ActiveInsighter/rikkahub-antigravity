@@ -10,6 +10,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(primaryKeys = ["site", "resource"], indices = [Index("fetchedAt")])
@@ -52,6 +55,30 @@ internal data class DocsSyncPosition(
     val account: String,
     val cursor: String,
     val syncedAt: Long,
+)
+
+@Entity(
+    primaryKeys = ["site", "url"],
+    indices = [Index("site", "createdAt")],
+)
+internal data class DocsBookmark(
+    val site: String,
+    val url: String,
+    val title: String,
+    val breadcrumb: String = "",
+    val createdAt: Long,
+)
+
+@Entity(
+    primaryKeys = ["site", "url"],
+    indices = [Index("site", "readAt")],
+)
+internal data class DocsRecentRead(
+    val site: String,
+    val url: String,
+    val title: String,
+    val breadcrumb: String = "",
+    val readAt: Long,
 )
 
 @Dao
@@ -113,18 +140,118 @@ internal interface DocsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putPosition(position: DocsSyncPosition)
+
+    @Query("SELECT * FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5")
+    fun observeBookmarks(site: String): Flow<List<DocsBookmark>>
+
+    @Query("SELECT * FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5")
+    suspend fun getBookmarks(site: String): List<DocsBookmark>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM DocsBookmark WHERE site = :site AND url = :url)")
+    suspend fun isBookmarked(site: String, url: String): Boolean
+
+    @Query("SELECT COUNT(*) FROM DocsBookmark WHERE site = :site")
+    suspend fun countBookmarks(site: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putBookmark(bookmark: DocsBookmark)
+
+    @Query("DELETE FROM DocsBookmark WHERE site = :site AND url = :url")
+    suspend fun deleteBookmark(site: String, url: String)
+
+    @Query("""
+        DELETE FROM DocsBookmark WHERE site = :site AND url NOT IN (
+            SELECT url FROM DocsBookmark WHERE site = :site ORDER BY createdAt DESC, rowid DESC LIMIT 5
+        )
+    """)
+    suspend fun pruneBookmarks(site: String)
+
+    @Transaction
+    suspend fun addBookmarkAndPrune(bookmark: DocsBookmark): Boolean {
+        val existed = isBookmarked(bookmark.site, bookmark.url)
+        val countBefore = if (existed) 0 else countBookmarks(bookmark.site)
+        putBookmark(bookmark)
+        pruneBookmarks(bookmark.site)
+        return !existed && countBefore >= 5
+    }
+
+    @Query("SELECT * FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 5")
+    fun observeRecentReads(site: String): Flow<List<DocsRecentRead>>
+
+    @Query("SELECT * FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 5")
+    suspend fun getRecentReads(site: String): List<DocsRecentRead>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRecentRead(recent: DocsRecentRead)
+
+    @Query("""
+        DELETE FROM DocsRecentRead WHERE site = :site AND url NOT IN (
+            SELECT url FROM DocsRecentRead WHERE site = :site ORDER BY readAt DESC, rowid DESC LIMIT 20
+        )
+    """)
+    suspend fun pruneRecentReads(site: String)
+
+    @Transaction
+    suspend fun recordRecentRead(recent: DocsRecentRead) {
+        putRecentRead(recent)
+        pruneRecentReads(recent.site)
+    }
 }
 
 @Database(
-    entities = [DocsCachedResource::class, DocsRecord::class, DocsPendingRecord::class, DocsSyncPosition::class],
-    version = 1,
+    entities = [
+        DocsCachedResource::class,
+        DocsRecord::class,
+        DocsPendingRecord::class,
+        DocsSyncPosition::class,
+        DocsBookmark::class,
+        DocsRecentRead::class,
+    ],
+    version = 2,
     exportSchema = false,
 )
 internal abstract class DocsDatabase : RoomDatabase() {
     abstract fun dao(): DocsDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `DocsBookmark` (
+                        `site` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `breadcrumb` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`site`, `url`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_DocsBookmark_site_createdAt` ON `DocsBookmark` (`site`, `createdAt`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `DocsRecentRead` (
+                        `site` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `breadcrumb` TEXT NOT NULL,
+                        `readAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`site`, `url`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_DocsRecentRead_site_readAt` ON `DocsRecentRead` (`site`, `readAt`)",
+                )
+            }
+        }
+
         fun create(context: Context): DocsDatabase =
-            Room.databaseBuilder(context, DocsDatabase::class.java, "docs-reader.db").build()
+            Room.databaseBuilder(context, DocsDatabase::class.java, "docs-reader.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

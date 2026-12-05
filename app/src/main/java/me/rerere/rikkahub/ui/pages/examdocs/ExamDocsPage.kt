@@ -78,19 +78,23 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Book02
 import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Copy01
+import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.examdocs.BookmarkToggleResult
 import me.rerere.rikkahub.data.examdocs.DocHeading
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsLink
+import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.data.examdocs.getExamDocsLink
 import me.rerere.rikkahub.data.examdocs.resolveExamDocsUrl
@@ -134,6 +138,7 @@ fun ExamDocsPage(
         value = true
     }
     var showOutlineSheet by rememberSaveable { mutableStateOf(false) }
+    var showQuickSwitchMenu by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -280,36 +285,67 @@ fun ExamDocsPage(
                             }
                         },
                         title = {
-                            Surface(
-                                onClick = {
-                                    if (!isBigScreen && state.sitesReady) {
-                                        scope.launch { drawerState.open() }
-                                    }
-                                },
-                                color = Color.Transparent,
-                                shape = RoundedCornerShape(16.dp),
-                            ) {
-                                Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                                    Text(
-                                        page?.name ?: state.activeSite.name,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    if (page != null) {
-                                        val subtitle = remember(state.activeSite.name, state.currentBreadcrumb) {
-                                            (listOf(state.activeSite.name) + state.currentBreadcrumb).joinToString(" / ")
+                            Box {
+                                Surface(
+                                    onClick = {
+                                        if (state.sitesReady) {
+                                            showQuickSwitchMenu = true
                                         }
-                                        Text(
-                                            subtitle,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                        )
+                                    },
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(16.dp),
+                                ) {
+                                    Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            if (state.isCurrentPageBookmarked) {
+                                                Icon(
+                                                    imageVector = HugeIcons.Favourite,
+                                                    contentDescription = "已收藏",
+                                                    modifier = Modifier.size(13.dp),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            Text(
+                                                page?.name ?: state.activeSite.name,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            Icon(
+                                                imageVector = HugeIcons.ArrowDown01,
+                                                contentDescription = "收藏与最近阅读",
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            )
+                                        }
+                                        if (page != null) {
+                                            val subtitle = remember(state.activeSite.name, state.currentBreadcrumb) {
+                                                (listOf(state.activeSite.name) + state.currentBreadcrumb).joinToString(" / ")
+                                            }
+                                            Text(
+                                                subtitle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                            )
+                                        }
                                     }
                                 }
+                                ExamDocsQuickSwitchMenu(
+                                    expanded = showQuickSwitchMenu,
+                                    onDismissRequest = { showQuickSwitchMenu = false },
+                                    currentPageUrl = page?.url?.let(ExamDocsRepository::normalizeDocPath),
+                                    bookmarks = state.bookmarks,
+                                    recentReads = state.recentReads,
+                                    onSelectEntry = vm::openQuickEntry,
+                                    onRemoveBookmark = vm::removeBookmark,
+                                )
                             }
                         },
                         actions = {
@@ -327,6 +363,23 @@ fun ExamDocsPage(
                                 }
                                 TopBarMoreMenu(
                                     listOf(
+                                        TopBarMenuItem(
+                                            if (state.isCurrentPageBookmarked) "取消收藏" else "收藏本页",
+                                            HugeIcons.Favourite,
+                                            onClick = {
+                                                vm.toggleCurrentPageBookmark { result ->
+                                                    when (result) {
+                                                        BookmarkToggleResult.Added ->
+                                                            toaster.show("已收藏本页", type = ToastType.Success)
+                                                        BookmarkToggleResult.AddedAndEvictedOldest ->
+                                                            toaster.show("已收藏本页（已自动取消最早收藏）", type = ToastType.Success)
+                                                        BookmarkToggleResult.Removed ->
+                                                            toaster.show("已取消收藏", type = ToastType.Normal)
+                                                    }
+                                                }
+                                            },
+                                            enabled = page != null,
+                                        ),
                                         TopBarMenuItem(
                                             "重新加载",
                                             HugeIcons.Refresh03,

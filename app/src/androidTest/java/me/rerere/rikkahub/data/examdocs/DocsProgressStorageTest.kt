@@ -94,4 +94,40 @@ class DocsProgressStorageTest {
             .first().answers[question.answerId]?.state)
         assertEquals(record, dao.record(exam.baseUrl, user, "answers", question.answerId))
     }
+
+    @Test
+    fun bookmarksKeepAtMostFiveAndEvictOldest() = runBlocking {
+        val repo = ExamDocsRepository(context, OkHttpClient(), docsJson, database)
+        for (i in 1..5) {
+            val result = repo.toggleBookmark(exam, "/docs/p$i", "Page $i", "Module")
+            assertEquals(BookmarkToggleResult.Added, result)
+        }
+        val sixthResult = repo.toggleBookmark(exam, "/docs/p6", "Page 6", "Module")
+        assertEquals(BookmarkToggleResult.AddedAndEvictedOldest, sixthResult)
+
+        val bookmarks = repo.observeBookmarks(exam).first()
+        assertEquals(listOf("/docs/p6", "/docs/p5", "/docs/p4", "/docs/p3", "/docs/p2"), bookmarks.map { it.url })
+
+        val removeResult = repo.toggleBookmark(exam, "/docs/p4", "Page 4", "Module")
+        assertEquals(BookmarkToggleResult.Removed, removeResult)
+        assertEquals(listOf("/docs/p6", "/docs/p5", "/docs/p3", "/docs/p2"), repo.observeBookmarks(exam).first().map { it.url })
+    }
+
+    @Test
+    fun recentReadsKeepFiveMostRecentInDescendingOrder() = runBlocking {
+        val repo = ExamDocsRepository(context, OkHttpClient(), docsJson, database)
+        for (i in 1..6) {
+            repo.recordRecentRead(exam, "/docs/r$i", "Recent $i", "Module")
+        }
+        assertEquals(
+            listOf("/docs/r6", "/docs/r5", "/docs/r4", "/docs/r3", "/docs/r2"),
+            repo.observeRecentReads(exam).first().map { it.url },
+        )
+
+        repo.recordRecentRead(exam, "/docs/r3", "Recent 3", "Module")
+        assertEquals(
+            listOf("/docs/r3", "/docs/r6", "/docs/r5", "/docs/r4", "/docs/r2"),
+            repo.observeRecentReads(exam).first().map { it.url },
+        )
+    }
 }
