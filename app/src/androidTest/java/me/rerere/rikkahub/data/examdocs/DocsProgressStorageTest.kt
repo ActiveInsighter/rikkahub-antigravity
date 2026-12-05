@@ -143,7 +143,12 @@ class DocsProgressStorageTest {
 
         val draft = DocsRecord(exam.baseUrl, DOCS_GUEST, "answers", "answer", "/docs/same", 1, "{}")
         try {
-            open().use { it.dao().putRecord(draft) }
+            val initial = open()
+            try {
+                initial.dao().putRecord(draft)
+            } finally {
+                initial.close()
+            }
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
                 for ((table, timestamp) in listOf("DocsBookmark" to "createdAt", "DocsRecentRead" to "readAt")) {
                     old.execSQL("DROP TABLE $table")
@@ -164,13 +169,16 @@ class DocsProgressStorageTest {
                 old.version = 2
             }
 
-            open().use { upgraded ->
+            val upgraded = open()
+            try {
                 val expected = (6 downTo 2).map { i ->
                     examDocsPageUrl(if (i % 2 == 0) study else exam, "/docs/p$i")
                 }
                 assertEquals(expected, upgraded.dao().observeBookmarks().first().map { it.url })
                 assertEquals(expected, upgraded.dao().observeRecentReads().first().map { it.url })
                 assertEquals(draft, upgraded.dao().record(draft.site, draft.account, draft.kind, draft.recordId))
+            } finally {
+                upgraded.close()
             }
         } finally {
             context.deleteDatabase(name)
