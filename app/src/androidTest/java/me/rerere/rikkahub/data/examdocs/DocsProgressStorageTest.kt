@@ -162,7 +162,7 @@ class DocsProgressStorageTest {
                         val site = if (i % 2 == 0) study else exam
                         old.execSQL(
                             "INSERT INTO $table VALUES (?, ?, ?, ?, ?)",
-                            arrayOf(site.baseUrl, "/docs/p$i", "Page $i", "Folder", i),
+                            arrayOf<Any>(site.baseUrl, "/docs/p$i", "Page $i", "Folder", i),
                         )
                     }
                 }
