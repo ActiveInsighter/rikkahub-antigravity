@@ -89,14 +89,10 @@ import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.examdocs.BookmarkToggleResult
 import me.rerere.rikkahub.data.examdocs.DocHeading
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
-import me.rerere.rikkahub.data.examdocs.ExamDocsLink
-import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
-import me.rerere.rikkahub.data.examdocs.getExamDocsLink
 import me.rerere.rikkahub.data.examdocs.resolveExamDocsUrl
 import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
 import me.rerere.rikkahub.ui.components.nav.TopBarMenuItem
@@ -130,6 +126,7 @@ fun ExamDocsPage(
     val navController = LocalNavController.current
     val toaster = LocalToaster.current
     val clipboard = LocalClipboard.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val canRenderDocument by produceState(false, lifecycle) {
@@ -340,11 +337,15 @@ fun ExamDocsPage(
                                 ExamDocsQuickSwitchMenu(
                                     expanded = showQuickSwitchMenu,
                                     onDismissRequest = { showQuickSwitchMenu = false },
-                                    currentPageUrl = page?.url?.let(ExamDocsRepository::normalizeDocPath),
+                                    currentPageUrl = state.currentPageUrl,
+                                    sites = state.sites,
                                     bookmarks = state.bookmarks,
                                     recentReads = state.recentReads,
-                                    onSelectEntry = vm::openQuickEntry,
-                                    onRemoveBookmark = vm::removeBookmark,
+                                    onSelectEntry = { entry ->
+                                        if (!vm.openQuickEntry(entry)) {
+                                            runCatching { uriHandler.openUri(entry.url) }
+                                        }
+                                    },
                                 )
                             }
                         },
@@ -366,19 +367,8 @@ fun ExamDocsPage(
                                         TopBarMenuItem(
                                             if (state.isCurrentPageBookmarked) "取消收藏" else "收藏本页",
                                             HugeIcons.Favourite,
-                                            onClick = {
-                                                vm.toggleCurrentPageBookmark { result ->
-                                                    when (result) {
-                                                        BookmarkToggleResult.Added ->
-                                                            toaster.show("已收藏本页", type = ToastType.Success)
-                                                        BookmarkToggleResult.AddedAndEvictedOldest ->
-                                                            toaster.show("已收藏本页（已自动取消最早收藏）", type = ToastType.Success)
-                                                        BookmarkToggleResult.Removed ->
-                                                            toaster.show("已取消收藏", type = ToastType.Normal)
-                                                    }
-                                                }
-                                            },
-                                            enabled = page != null,
+                                            onClick = vm::toggleCurrentPageBookmark,
+                                            enabled = document != null,
                                         ),
                                         TopBarMenuItem(
                                             "重新加载",
@@ -429,7 +419,7 @@ fun ExamDocsPage(
                     when {
                         state.isLoadingTree && (page == null || document == null) ->
                             Box(Modifier.padding(innerPadding)) { ReaderLoading("正在获取文档目录…") }
-                        treeError != null -> Box(Modifier.padding(innerPadding)) {
+                        treeError != null && page == null -> Box(Modifier.padding(innerPadding)) {
                             ErrorStateView(
                                 title = "无法获取文档目录",
                                 message = treeError,
@@ -550,7 +540,7 @@ private fun ExamDocsArticle(
     previous: ExamDocNode.Page?,
     next: ExamDocNode.Page?,
     onPage: (ExamDocNode.Page) -> Unit,
-    onLink: (ExamDocsLink) -> Unit,
+    onLink: (String) -> Boolean,
 ) {
     val uriHandler = LocalUriHandler.current
     val imageResolver: (String) -> String = remember(baseUrl, pageUrl) {
@@ -558,14 +548,9 @@ private fun ExamDocsArticle(
     }
     val handleLink: (String) -> Unit = remember(baseUrl, pageUrl, onLink, uriHandler) {
         { raw ->
-            val link = getExamDocsLink(baseUrl, pageUrl, raw)
-            if (link != null) {
-                onLink(link)
-            } else {
-                val target = resolveExamDocsUrl(baseUrl, pageUrl, raw)
-                if (target.substringBefore(':').lowercase() in externalLinkSchemes) {
-                    runCatching { uriHandler.openUri(target) }
-                }
+            val target = resolveExamDocsUrl(baseUrl, pageUrl, raw)
+            if (!onLink(target) && target.substringBefore(':').lowercase() in externalLinkSchemes) {
+                runCatching { uriHandler.openUri(target) }
             }
         }
     }

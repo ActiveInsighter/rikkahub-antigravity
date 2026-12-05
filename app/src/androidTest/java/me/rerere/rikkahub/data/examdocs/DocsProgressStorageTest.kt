@@ -1,11 +1,18 @@
 package me.rerere.rikkahub.data.examdocs
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.database.sqlite.SQLiteDatabase
+import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import me.rerere.rikkahub.ui.pages.examdocs.ExamDocsVM
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -17,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
+import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class DocsProgressStorageTest {
@@ -96,38 +104,132 @@ class DocsProgressStorageTest {
     }
 
     @Test
-    fun bookmarksKeepAtMostFiveAndEvictOldest() = runBlocking {
+    fun bookmarksShareOneLimitAndKeepSamePathOnDifferentHosts() = runBlocking {
         val repo = ExamDocsRepository(context, OkHttpClient(), docsJson, database)
-        for (i in 1..5) {
-            val result = repo.toggleBookmark(exam, "/docs/p$i", "Page $i", "Module")
-            assertEquals(BookmarkToggleResult.Added, result)
-        }
-        val sixthResult = repo.toggleBookmark(exam, "/docs/p6", "Page 6", "Module")
-        assertEquals(BookmarkToggleResult.AddedAndEvictedOldest, sixthResult)
+        val examUrl = examDocsPageUrl(exam, "/docs/same")
+        val studyUrl = examDocsPageUrl(study, "/docs/same")
+        val urls = listOf(examUrl, studyUrl) + (1..4).map { examDocsPageUrl(exam, "/docs/p$it") }
 
-        val bookmarks = repo.observeBookmarks(exam).first()
-        assertEquals(listOf("/docs/p6", "/docs/p5", "/docs/p4", "/docs/p3", "/docs/p2"), bookmarks.map { it.url })
+        urls.dropLast(1).forEach { repo.toggleBookmark(it, "Page", "") }
+        assertEquals(urls.dropLast(1).reversed(), repo.observeBookmarks().first().map { it.url })
 
-        val removeResult = repo.toggleBookmark(exam, "/docs/p4", "Page 4", "Module")
-        assertEquals(BookmarkToggleResult.Removed, removeResult)
-        assertEquals(listOf("/docs/p6", "/docs/p5", "/docs/p3", "/docs/p2"), repo.observeBookmarks(exam).first().map { it.url })
+        repo.toggleBookmark(urls.last(), "Page", "")
+        assertEquals(urls.drop(1).reversed(), repo.observeBookmarks().first().map { it.url })
+
+        repo.toggleBookmark(studyUrl, "Page", "")
+        assertEquals(urls.drop(2).reversed(), repo.observeBookmarks().first().map { it.url })
     }
 
     @Test
-    fun recentReadsKeepFiveMostRecentInDescendingOrder() = runBlocking {
+    fun recentReadsKeepFiveMostRecentAcrossSites() = runBlocking {
         val repo = ExamDocsRepository(context, OkHttpClient(), docsJson, database)
-        for (i in 1..6) {
-            repo.recordRecentRead(exam, "/docs/r$i", "Recent $i", "Module")
-        }
-        assertEquals(
-            listOf("/docs/r6", "/docs/r5", "/docs/r4", "/docs/r3", "/docs/r2"),
-            repo.observeRecentReads(exam).first().map { it.url },
-        )
+        val urls = (1..6).map { examDocsPageUrl(if (it % 2 == 0) exam else study, "/docs/r$it") }
+        urls.forEach { repo.recordRecentRead(it, "Recent", "") }
+        assertEquals(urls.takeLast(5).reversed(), repo.observeRecentReads().first().map { it.url })
 
-        repo.recordRecentRead(exam, "/docs/r3", "Recent 3", "Module")
+        repo.recordRecentRead(urls[2], "Recent", "")
         assertEquals(
-            listOf("/docs/r3", "/docs/r6", "/docs/r5", "/docs/r4", "/docs/r2"),
-            repo.observeRecentReads(exam).first().map { it.url },
+            listOf(urls[2]) + urls.takeLast(5).filterNot { it == urls[2] }.reversed(),
+            repo.observeRecentReads().first().map { it.url },
         )
+    }
+
+    @Test
+    fun migratesOlderSiteListsIntoOneUrlListWithoutLosingProgress() = runBlocking {
+        val name = "docs-migration-${UUID.randomUUID()}.db"
+        fun open() = Room.databaseBuilder(context, DocsDatabase::class.java, name)
+            .addMigrations(DocsDatabase.MIGRATION_2_3)
+            .build()
+
+        val draft = DocsRecord(exam.baseUrl, DOCS_GUEST, "answers", "answer", "/docs/same", 1, "{}")
+        try {
+            val initial = open()
+            try {
+                initial.dao().putRecord(draft)
+            } finally {
+                initial.close()
+            }
+            SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
+                for ((table, timestamp) in listOf("DocsBookmark" to "createdAt", "DocsRecentRead" to "readAt")) {
+                    old.execSQL("DROP TABLE $table")
+                    old.execSQL(
+                        """CREATE TABLE $table (
+                           site TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
+                           breadcrumb TEXT NOT NULL, $timestamp INTEGER NOT NULL, PRIMARY KEY(site, url)
+                        )""",
+                    )
+                    for (i in 1..6) {
+                        val site = if (i % 2 == 0) study else exam
+                        old.execSQL(
+                            "INSERT INTO $table VALUES (?, ?, ?, ?, ?)",
+                            arrayOf<Any>(site.baseUrl, "/docs/p$i", "Page $i", "Folder", i),
+                        )
+                    }
+                }
+                old.version = 2
+            }
+
+            val upgraded = open()
+            try {
+                val expected = (6 downTo 2).map { i ->
+                    examDocsPageUrl(if (i % 2 == 0) study else exam, "/docs/p$i")
+                }
+                assertEquals(expected, upgraded.dao().observeBookmarks().first().map { it.url })
+                assertEquals(expected, upgraded.dao().observeRecentReads().first().map { it.url })
+                assertEquals(draft, upgraded.dao().record(draft.site, draft.account, draft.kind, draft.recordId))
+            } finally {
+                upgraded.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun opensExactSavedPageAcrossSitesEvenWhenTheyShareTheSamePath() = runBlocking {
+        val prefsPrefix = "reader-test-${UUID.randomUUID()}"
+        val testContext = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("$prefsPrefix-$name", mode)
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val isDirectory = request.url.encodedPath == "/doc-sources.json"
+            val body = if (isDirectory) {
+                """{"modules":[{"kind":"folder","name":"Module","children":[
+                    {"name":"Home","url":"/docs/home"},
+                    {"name":"Shared","url":"/docs/same"}
+                ]}]}"""
+            } else {
+                "# ${request.url.host} ${request.url.encodedPath}"
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody((if (isDirectory) "application/json" else "text/markdown").toMediaType()))
+                .build()
+        }.build()
+        val repo = ExamDocsRepository(testContext, client, docsJson, database)
+        val vmStore = ViewModelStore()
+        try {
+            val examUrl = examDocsPageUrl(exam, "/docs/same")
+            val studyUrl = examDocsPageUrl(study, "/docs/same")
+            repo.toggleBookmark(studyUrl, "Shared", "")
+            val vm = withContext(Dispatchers.Main) { ExamDocsVM(examUrl, repo).also { vmStore.put("reader", it) } }
+            val firstPage = withTimeout(10_000) { vm.uiState.first { it.document != null && it.bookmarks.isNotEmpty() && it.recentReads.isNotEmpty() } }
+            assertEquals(examUrl, firstPage.currentPageUrl)
+            assertTrue(!firstPage.isCurrentPageBookmarked)
+
+            withContext(Dispatchers.Main) { assertTrue(vm.openQuickEntry(firstPage.bookmarks.single())) }
+            val switched = withTimeout(10_000) {
+                vm.uiState.first { it.currentPageUrl == studyUrl && it.document != null }
+            }
+            assertEquals(study, switched.activeSite)
+            assertTrue(switched.isCurrentPageBookmarked)
+            assertEquals("study-docs.any1.tech /docs/same.md", switched.document?.headings?.single()?.title)
+            val recent = withTimeout(10_000) { repo.observeRecentReads().first { it.firstOrNull()?.url == studyUrl } }
+            assertEquals(listOf(studyUrl, examUrl), recent.map { it.url })
+        } finally {
+            withContext(Dispatchers.Main) { vmStore.clear() }
+            context.deleteSharedPreferences("$prefsPrefix-exam_docs_prefs")
+        }
     }
 }

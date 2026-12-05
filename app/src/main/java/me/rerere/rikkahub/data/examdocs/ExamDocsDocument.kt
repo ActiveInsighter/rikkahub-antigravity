@@ -166,6 +166,9 @@ internal fun parseExamDocsSegments(markdown: String): List<ExamDocsSegment> {
 
 data class ExamDocsLink(val path: String, val fragment: String?)
 
+internal fun examDocsPageUrl(site: ExamDocsSite, path: String): String =
+    site.baseUrl.trimEnd('/') + ExamDocsRepository.normalizeDocPath(path)
+
 fun getExamDocsLink(baseUrl: String, currentPageUrl: String, rawUrl: String): ExamDocsLink? {
     val base = baseUrl.toHttpUrl()
     val target = base.resolve(resolveExamDocsUrl(baseUrl, currentPageUrl, rawUrl)) ?: return null
@@ -177,6 +180,13 @@ fun getExamDocsLink(baseUrl: String, currentPageUrl: String, rawUrl: String): Ex
     if (normalized != "/docs" && !normalized.startsWith("/docs/")) return null
     return ExamDocsLink(normalized, target.fragment?.takeIf(String::isNotBlank))
 }
+
+internal fun resolveExamDocsDestination(
+    sites: List<ExamDocsSite>,
+    url: String,
+): Pair<ExamDocsSite, ExamDocsLink>? =
+    sites.mapNotNull { site -> getExamDocsLink(site.baseUrl, "/docs", url)?.let { site to it } }
+        .maxByOrNull { (site, _) -> site.baseUrl.length }
 
 fun resolveExamDocsUrl(baseUrl: String, currentPageUrl: String, rawUrl: String): String {
     val link = rawUrl.trim().removeSurrounding("<", ">")
