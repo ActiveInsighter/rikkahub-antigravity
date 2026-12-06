@@ -2,7 +2,7 @@ name: Antigravity Debug APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/expressive-bottom-sheets]
   workflow_dispatch:
     inputs:
       publish_release:
@@ -108,7 +108,7 @@ jobs:
           --no-daemon --max-workers=2
           '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8'
       - name: Enable KVM for Android smoke tests
-        if: github.event_name == 'workflow_dispatch' && (inputs.reader_smoke || inputs.updates_smoke)
+        if: github.ref == 'refs/heads/feat/expressive-bottom-sheets' || (github.event_name == 'workflow_dispatch' && (inputs.reader_smoke || inputs.updates_smoke))
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -124,6 +124,18 @@ jobs:
           script: >-
             ./gradlew :app:connectedGithubDebugAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest
+            --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+      - name: Exercise bottom sheet navigation on Android
+        if: github.ref == 'refs/heads/feat/expressive-bottom-sheets'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: >-
+            ./gradlew :app:connectedGithubDebugAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.ui.components.ui.NavigableBottomSheetTest
             --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
       - name: Verify APK signatures and prepare downloads
         run: |

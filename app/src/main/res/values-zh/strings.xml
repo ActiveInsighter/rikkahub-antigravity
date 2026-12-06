@@ -1942,4 +1942,8 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_display_page_chat_scroll_mode_desc">将你的消息固定在顶部，或跟随回复一起滚动</string>
   <string name="setting_display_page_chat_scroll_mode_pin">置顶我的消息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟随回复</string>
+  <string name="bottom_sheet_close">关闭</string>
+  <string name="chat_attachment_sheet_title">附件与工具</string>
+  <string name="chat_attachment_sheet_subtitle">添加文件，或管理此对话的工具</string>
+  <string name="model_list_all_models">全部模型</string>
 </resources>

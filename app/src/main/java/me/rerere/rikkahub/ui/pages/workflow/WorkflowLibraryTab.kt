@@ -36,7 +36,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -86,6 +85,7 @@ import me.rerere.rikkahub.data.workflow.StatusTone
 import me.rerere.rikkahub.data.workflow.WorkflowTemplate
 import me.rerere.rikkahub.data.workflow.createStarterPlan
 import me.rerere.rikkahub.data.workflow.flattenLibraryFolders
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -876,7 +876,7 @@ private fun LibraryFolderPickerSheet(
     onSelect: (String) -> Unit,
 ) {
     val flattened = remember(folders) { flattenLibraryFolders(folders) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

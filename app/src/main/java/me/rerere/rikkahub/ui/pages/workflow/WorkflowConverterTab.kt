@@ -40,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -90,6 +89,7 @@ import me.rerere.rikkahub.data.workflow.LibraryFile
 import me.rerere.rikkahub.data.workflow.PdfConversionOptions
 import me.rerere.rikkahub.data.workflow.PdfConversionProvider
 import me.rerere.rikkahub.data.workflow.PdfJob
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -837,7 +837,7 @@ private fun LibraryPdfPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (LibraryFile) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -916,7 +916,7 @@ private fun ConversionJobDetailSheet(
     onRerun: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

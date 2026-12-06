@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -68,6 +67,7 @@ import me.rerere.rikkahub.data.beszel.BeszelContainer
 import me.rerere.rikkahub.data.beszel.BeszelFormatters
 import me.rerere.rikkahub.data.beszel.BeszelSmartDevice
 import me.rerere.rikkahub.data.beszel.BeszelSystemdService
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
@@ -936,7 +936,7 @@ private fun InspectorBottomSheet(
     val context = LocalContext.current
     val toaster = LocalToaster.current
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {

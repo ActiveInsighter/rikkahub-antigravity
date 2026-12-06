@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
@@ -29,9 +31,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -52,10 +56,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
@@ -66,6 +75,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.rerere.ai.provider.Modality
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ModelType
@@ -87,7 +97,11 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
+import me.rerere.rikkahub.ui.components.ui.AppSheetDefaults
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
+import me.rerere.rikkahub.ui.components.ui.NavigableBottomSheet
+import me.rerere.rikkahub.ui.components.ui.rememberSheetNavigation
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -348,32 +362,190 @@ fun ModelListSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = {
-            state.close()
-        },
+    AppBottomSheet(
+        onDismissRequest = state::close,
         sheetState = sheetState,
+        title = stringResource(R.string.model_list_select_model),
     ) {
-        Column(
-            modifier = Modifier
-                .padding(8.dp)
-                .fillMaxHeight(0.8f)
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            ModelList(
-                currentModel = state.modelId,
-                providers = state.filteredProviders,
-                modelTypes = state.types,
-                onSelect = {
-                    onSelect(it)
-                    dismiss()
-                },
-                onDismiss = {
-                    dismiss()
+        ModelListContent(
+            state = state,
+            onSelect = {
+                onSelect(it)
+                dismiss()
+            },
+            onDismiss = ::dismiss,
+        )
+    }
+}
+
+private enum class ChatModelSheetPage {
+    QUICK_PICK,
+    ALL_MODELS,
+    REASONING,
+}
+
+@Composable
+internal fun ChatModelPickerSheet(
+    state: ModelListState,
+    favoriteIds: List<Uuid>,
+    reasoningLevel: ReasoningLevel?,
+    allowReasoningOff: Boolean,
+    onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
+    onSelect: (Model) -> Unit,
+) {
+    if (!state.visible) return
+
+    val navigation = rememberSheetNavigation(ChatModelSheetPage.QUICK_PICK)
+    val scope = rememberCoroutineScope()
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    fun dismiss() {
+        scope.launch {
+            sheetState.hide()
+            if (!sheetState.isVisible) state.close()
+        }
+    }
+    val select: (Model) -> Unit = {
+        onSelect(it)
+        dismiss()
+    }
+
+    NavigableBottomSheet(
+        navigation = navigation,
+        onDismissRequest = state::close,
+        sheetState = sheetState,
+        title = { page ->
+            stringResource(
+                when (page) {
+                    ChatModelSheetPage.QUICK_PICK -> R.string.model_list_select_model
+                    ChatModelSheetPage.ALL_MODELS -> R.string.model_list_all_models
+                    ChatModelSheetPage.REASONING -> R.string.reasoning_picker_title
                 }
             )
+        },
+        subtitle = { page ->
+            if (page == ChatModelSheetPage.REASONING) stringResource(R.string.reasoning_picker_hint) else null
+        },
+    ) { page ->
+        when (page) {
+            ChatModelSheetPage.QUICK_PICK -> {
+                val quickModels = buildList {
+                    val eligibleProviders = state.filteredProviders
+                    for (id in (listOfNotNull(state.modelId) + favoriteIds).distinct()) {
+                        val model = eligibleProviders.findModelById(id) ?: continue
+                        if (model.type !in state.types) continue
+                        val provider = model.findProvider(providers = eligibleProviders, checkOverwrite = false) ?: continue
+                        add(model to provider)
+                        if (size == 4) break
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = AppSheetDefaults.ContentPadding)
+                        .padding(top = 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for ((model, provider) in quickModels) {
+                        SheetModelRow(
+                            title = model.displayName,
+                            supporting = provider.name,
+                            selected = model.id == state.modelId,
+                            onClick = { select(model) },
+                            leading = { AutoAIIcon(name = model.displayName, modifier = Modifier.size(26.dp)) },
+                        )
+                    }
+                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val chevron: @Composable () -> Unit = {
+                        Icon(
+                            imageVector = HugeIcons.ArrowRight01,
+                            contentDescription = null,
+                            modifier = Modifier.graphicsLayer { scaleX = if (rtl) -1f else 1f },
+                        )
+                    }
+                    if (reasoningLevel != null) {
+                        val level = if (allowReasoningOff || reasoningLevel != ReasoningLevel.OFF) {
+                            reasoningLevel
+                        } else ReasoningLevel.AUTO
+                        SheetModelRow(
+                            title = stringResource(R.string.reasoning_picker_title),
+                            supporting = level.reasoningLabel(),
+                            onClick = { navigation.push(ChatModelSheetPage.REASONING) },
+                            leading = { Icon(HugeIcons.Brain02, contentDescription = null) },
+                            trailing = chevron,
+                        )
+                    }
+                    SheetModelRow(
+                        title = stringResource(R.string.model_list_all_models),
+                        onClick = { navigation.push(ChatModelSheetPage.ALL_MODELS) },
+                        leading = { Icon(HugeIcons.Search01, contentDescription = null) },
+                        trailing = chevron,
+                    )
+                }
+            }
+
+            ChatModelSheetPage.ALL_MODELS -> ModelListContent(state, select, ::dismiss)
+            ChatModelSheetPage.REASONING -> {
+                ReasoningPickerContent(
+                    reasoningLevel = reasoningLevel ?: ReasoningLevel.AUTO,
+                    allowReasoningOff = allowReasoningOff,
+                    onUpdateReasoningLevel = onUpdateReasoningLevel,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun SheetModelRow(
+    title: String,
+    onClick: () -> Unit,
+    supporting: String? = null,
+    selected: Boolean = false,
+    leading: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { this.selected = selected },
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+    ) {
+        ListItem(
+            headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            supportingContent = supporting?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            leadingContent = leading,
+            trailingContent = trailing,
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+}
+
+@Composable
+private fun ModelListContent(
+    state: ModelListState,
+    onSelect: (Model) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .padding(8.dp)
+            .fillMaxHeight(0.8f)
+            .imePadding(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ModelList(
+            currentModel = state.modelId,
+            providers = state.filteredProviders,
+            modelTypes = state.types,
+            onSelect = onSelect,
+            onDismiss = onDismiss,
+        )
     }
 }
 
@@ -400,7 +572,7 @@ private fun ColumnScope.ModelList(
         model to provider
     }
 
-    var searchKeywords by remember { mutableStateOf("") }
+    var searchKeywords by rememberSaveable { mutableStateOf("") }
 
     // 折叠的供应商（持久化），搜索时全部展开
     var collapsedProvidersPref by rememberSharedPreferenceString("model_list_collapsed_providers", "")

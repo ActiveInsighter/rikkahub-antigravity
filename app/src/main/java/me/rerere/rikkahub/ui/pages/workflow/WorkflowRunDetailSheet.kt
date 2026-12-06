@@ -35,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -90,6 +89,7 @@ import me.rerere.rikkahub.data.workflow.WorkflowHistoryMessageSummary
 import me.rerere.rikkahub.data.workflow.WorkflowRun
 import me.rerere.rikkahub.data.workflow.WorkflowTask
 import me.rerere.rikkahub.data.workflow.highlightDsl
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.richtext.MaterialMarkdown
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
@@ -341,7 +341,16 @@ fun WorkflowRunDetailDialog(
     }
 
     queueTextPreview?.let { (eventTitle, queueText) ->
-        ModalBottomSheet(onDismissRequest = { queueTextPreview = null }) {
+        AppBottomSheet(
+            onDismissRequest = { queueTextPreview = null },
+            title = "执行内容",
+            subtitle = eventTitle,
+            actions = {
+                IconButton(onClick = { clipboard.setText(AnnotatedString(queueText)) }) {
+                    Icon(HugeIcons.Copy01, contentDescription = "复制")
+                }
+            },
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,23 +359,6 @@ fun WorkflowRunDetailDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("执行内容", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = eventTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { clipboard.setText(AnnotatedString(queueText)) }) {
-                        Icon(HugeIcons.Copy01, contentDescription = "复制")
-                    }
-                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -1113,7 +1105,7 @@ private fun MessageDetailBottomSheet(
     val statusMeta = detail?.statusMeta(eventActive) ?: summary.statusMeta(eventActive)
     val toneColors = statusToneColors(statusMeta.tone)
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

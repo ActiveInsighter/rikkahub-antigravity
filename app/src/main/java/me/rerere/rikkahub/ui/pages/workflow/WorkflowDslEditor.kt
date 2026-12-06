@@ -31,7 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -106,6 +105,7 @@ import me.rerere.rikkahub.data.workflow.insertTextAtCursor
 import me.rerere.rikkahub.data.workflow.insertVariableDeclSnippet
 import me.rerere.rikkahub.data.workflow.insertWaitSnippet
 import me.rerere.rikkahub.data.workflow.inspectWorkflowDsl
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.theme.CustomColors
 
@@ -619,7 +619,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showScheduleSheet) {
-        ModalBottomSheet(onDismissRequest = { showScheduleSheet = false }) {
+        AppBottomSheet(title = "每天重复计划", onDismissRequest = { showScheduleSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -627,11 +627,6 @@ fun WorkflowDslEditorDialog(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "每天重复计划",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -680,7 +675,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showVariableSheet) {
-        ModalBottomSheet(onDismissRequest = { showVariableSheet = false }) {
+        AppBottomSheet(title = "插入变量引用", onDismissRequest = { showVariableSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -688,7 +683,6 @@ fun WorkflowDslEditorDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("插入变量引用", style = MaterialTheme.typography.titleLarge)
                 Text(
                     text = "选择当前计划中已声明的变量，将在光标处插入 %变量名%",
                     style = MaterialTheme.typography.bodySmall,
@@ -720,7 +714,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = { showOutlineSheet = false }) {
+        AppBottomSheet(title = "结构大纲", onDismissRequest = { showOutlineSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -729,7 +723,6 @@ fun WorkflowDslEditorDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("结构大纲", style = MaterialTheme.typography.titleLarge)
                 if (inspection.outline.isEmpty()) {
                     Text(
                         text = "尚未检测到 @task 或 @event 块",
@@ -783,7 +776,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showDiagnosticsSheet) {
-        ModalBottomSheet(onDismissRequest = { showDiagnosticsSheet = false }) {
+        AppBottomSheet(title = "语法检查", onDismissRequest = { showDiagnosticsSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -792,7 +785,6 @@ fun WorkflowDslEditorDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("语法检查", style = MaterialTheme.typography.titleLarge)
                 if (!inspection.hasErrors) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -830,7 +822,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showHelpSheet) {
-        ModalBottomSheet(onDismissRequest = { showHelpSheet = false }) {
+        AppBottomSheet(title = "AnyWorkflow DSL 速查", onDismissRequest = { showHelpSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -839,7 +831,6 @@ fun WorkflowDslEditorDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("AnyWorkflow DSL 速查", style = MaterialTheme.typography.titleLarge)
                 CardGroup {
                     item(
                         headlineContent = { Text("@run=名称 / @mode=serial|parallel") },

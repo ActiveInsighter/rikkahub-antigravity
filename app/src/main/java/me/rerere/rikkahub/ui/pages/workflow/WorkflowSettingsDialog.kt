@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,6 +72,7 @@ import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.SavedAiModel
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowSession
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.theme.CustomColors
@@ -615,7 +615,7 @@ private fun CatalogPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (CatalogModelEntry) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(title = "模型目录", onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -624,7 +624,6 @@ private fun CatalogPickerSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("模型目录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             LazyColumn(
                 modifier = Modifier.height(340.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.TextAutoSize
@@ -89,7 +88,7 @@ internal fun PickerHeader(
 internal fun <T : Comparable<T>> PickerValueHeader(
     title: String?,
     value: T,
-    hint: String,
+    hint: String?,
     modifier: Modifier = Modifier,
     label: @Composable (T) -> String,
     hero: @Composable () -> Unit,
@@ -110,12 +109,14 @@ internal fun <T : Comparable<T>> PickerValueHeader(
                 )
             }
             PickerValueLabel(value = value, label = label)
-            Text(
-                text = hint,
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    modifier = Modifier.padding(top = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         hero()
     }
@@ -217,31 +218,5 @@ private fun <T : Comparable<T>> PickerValueLabel(
                 lineBreak = LineBreak.Heading,
             ),
         )
-    }
-}
-
-// sheet 内子页面的头部：返回按钮加标题
-@Composable
-internal fun SheetHeader(
-    title: String,
-    navigationIcon: (@Composable () -> Unit)? = null,
-    actions: @Composable () -> Unit = {},
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        navigationIcon?.invoke()
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = if (navigationIcon == null) 8.dp else 4.dp),
-        )
-        actions()
     }
 }

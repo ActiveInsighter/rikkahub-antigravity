@@ -25,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -60,6 +59,7 @@ import me.rerere.hugeicons.stroke.Refresh
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.rikkahub.data.workflow.LibraryImage
 import me.rerere.rikkahub.data.workflow.WorkflowLibraryRepository
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.ImagePreviewDialog
 import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.compose.koinInject
@@ -159,7 +159,8 @@ fun AgentImageLibrarySheet(
         }
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
+        title = "资料库",
         sheetState = sheetState,
         onDismissRequest = onDismiss,
     ) {
@@ -183,11 +184,6 @@ fun AgentImageLibrarySheet(
                         imageVector = HugeIcons.Image02,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "资料库",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     if (images.isNotEmpty()) {
                         Surface(

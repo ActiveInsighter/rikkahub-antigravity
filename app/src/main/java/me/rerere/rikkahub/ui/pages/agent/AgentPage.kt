@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -121,6 +120,7 @@ import me.rerere.rikkahub.data.agent.isCodexAgentModel
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.CLAUDE_CODE_PROVIDER_ID
 import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ai.AgentFilesPicker
 import me.rerere.rikkahub.ui.components.ai.ChatInput
 import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
@@ -543,7 +543,7 @@ fun AgentPage(id: Uuid) {
                 showAttachSheet = false
             }
         }
-        ModalBottomSheet(
+        AppBottomSheet(
             sheetState = sheetState,
             onDismissRequest = { showAttachSheet = false },
         ) {

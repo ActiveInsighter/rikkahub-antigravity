@@ -1,13 +1,6 @@
 package me.rerere.rikkahub.ui.components.ai
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +45,6 @@ import kotlin.uuid.Uuid
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Camera01
 import me.rerere.hugeicons.stroke.Codesandbox
@@ -77,7 +69,10 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.lastContextTokens
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
+import me.rerere.rikkahub.ui.components.ui.AppSheetDefaults
 import me.rerere.rikkahub.ui.components.ui.ExtensionSelector
+import me.rerere.rikkahub.ui.components.ui.NavigableBottomSheet
+import me.rerere.rikkahub.ui.components.ui.rememberSheetNavigation
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.hooks.ChatInputState
@@ -113,7 +108,6 @@ internal fun AgentFilesPicker(
     }
 }
 
-// 顺序决定切换方向：往后是进入下一级，往前是返回
 private enum class FilesPickerPage {
     MAIN,
     MCP,
@@ -121,12 +115,6 @@ private enum class FilesPickerPage {
     SEARCH,
     SEARCH_PROVIDER,
 }
-
-private val FilesPickerPage.parent: FilesPickerPage
-    get() = when (this) {
-        FilesPickerPage.SEARCH_PROVIDER -> FilesPickerPage.SEARCH
-        else -> FilesPickerPage.MAIN
-    }
 
 @Composable
 internal fun FilesPicker(
@@ -164,23 +152,24 @@ internal fun FilesPicker(
     val showCwd = boundWorkspace != null && boundWorkspace.shellStatus == WorkspaceShellStatus.READY.name
     var showCwdSheet by remember { mutableStateOf(false) }
 
-    var page by remember { mutableStateOf(FilesPickerPage.MAIN) }
-    // 在子页面时，返回键回到上一级而不是关闭 sheet
-    BackHandler(enabled = page != FilesPickerPage.MAIN) {
-        page = page.parent
-    }
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = {
-            if (targetState > initialState) {
-                slideInHorizontally { it } + fadeIn() togetherWith
-                    slideOutHorizontally { -it } + fadeOut()
-            } else {
-                slideInHorizontally { -it } + fadeIn() togetherWith
-                    slideOutHorizontally { it } + fadeOut()
-            }
+    val navigation = rememberSheetNavigation(FilesPickerPage.MAIN)
+    NavigableBottomSheet(
+        navigation = navigation,
+        onDismissRequest = onDismiss,
+        title = { destination ->
+            stringResource(
+                when (destination) {
+                    FilesPickerPage.MAIN -> R.string.chat_attachment_sheet_title
+                    FilesPickerPage.MCP -> R.string.mcp_picker_title
+                    FilesPickerPage.EXTENSIONS -> R.string.assistant_page_tab_extensions
+                    FilesPickerPage.SEARCH -> R.string.use_web_search
+                    FilesPickerPage.SEARCH_PROVIDER -> R.string.search_picker_select_provider
+                }
+            )
         },
-        label = "FilesPickerPage"
+        subtitle = { destination ->
+            if (destination == FilesPickerPage.MAIN) stringResource(R.string.chat_attachment_sheet_subtitle) else null
+        },
     ) { currentPage ->
         when (currentPage) {
             FilesPickerPage.MCP -> McpPickerPage(
@@ -188,14 +177,12 @@ internal fun FilesPicker(
                 servers = settings.mcpServers,
                 mcpManager = mcpManager,
                 onUpdateAssistant = onUpdateAssistant,
-                onBack = { page = FilesPickerPage.MAIN },
             )
 
             FilesPickerPage.EXTENSIONS -> ExtensionPickerPage(
                 assistant = assistant,
                 settings = settings,
                 onUpdateAssistant = onUpdateAssistant,
-                onBack = { page = FilesPickerPage.MAIN },
                 onDismissAll = onDismiss,
             )
 
@@ -204,8 +191,7 @@ internal fun FilesPicker(
                 settings = settings,
                 model = chatModel,
                 onUpdateSearchMode = onUpdateSearchMode,
-                onSelectProvider = { page = FilesPickerPage.SEARCH_PROVIDER },
-                onBack = { page = FilesPickerPage.MAIN },
+                onSelectProvider = { navigation.push(FilesPickerPage.SEARCH_PROVIDER) },
                 onDismissAll = onDismiss,
             )
 
@@ -213,9 +199,8 @@ internal fun FilesPicker(
                 settings = settings,
                 onUpdateSearchService = { index ->
                     onUpdateSearchService(index)
-                    page = FilesPickerPage.SEARCH
+                    navigation.pop()
                 },
-                onBack = { page = FilesPickerPage.SEARCH },
             )
 
             // 矮屏上放不下时可以滚动，避免底部的压缩对话等入口被挤出屏幕
@@ -223,7 +208,7 @@ internal fun FilesPicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = AppSheetDefaults.ContentPadding)
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -258,7 +243,7 @@ internal fun FilesPicker(
                         settings = settings,
                         model = chatModel,
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
-                        onClick = { page = FilesPickerPage.SEARCH },
+                        onClick = { navigation.push(FilesPickerPage.SEARCH) },
                     )
 
                     if (showWorkspace) {
@@ -312,7 +297,7 @@ internal fun FilesPicker(
                             servers = settings.mcpServers,
                             mcpManager = mcpManager,
                             shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
-                            onClick = { page = FilesPickerPage.MCP },
+                            onClick = { navigation.push(FilesPickerPage.MCP) },
                         )
                     }
 
@@ -323,7 +308,7 @@ internal fun FilesPicker(
                             assistant.lorebookIds.size +
                             assistant.enabledSkills.size
                     SegmentedListItem(
-                        onClick = { page = FilesPickerPage.EXTENSIONS },
+                        onClick = { navigation.push(FilesPickerPage.EXTENSIONS) },
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         leadingContent = {
                             Icon(
@@ -495,7 +480,6 @@ private fun ExtensionPickerPage(
     assistant: Assistant,
     settings: Settings,
     onUpdateAssistant: (Assistant) -> Unit,
-    onBack: () -> Unit,
     onDismissAll: () -> Unit,
 ) {
     val navController = LocalNavController.current
@@ -506,14 +490,6 @@ private fun ExtensionPickerPage(
             .fillMaxHeight(0.75f)
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.assistant_page_tab_extensions),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         ExtensionSelector(
             assistant = assistant,
             settings = settings,

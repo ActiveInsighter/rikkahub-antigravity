@@ -1,13 +1,11 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,21 +15,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +42,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Alert01
-import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.StopCircle
@@ -58,12 +54,16 @@ import me.rerere.rikkahub.service.BackgroundShellTask
 import me.rerere.rikkahub.ui.components.richtext.HighlightCodeBlock
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
+import me.rerere.rikkahub.ui.components.ui.NavigableBottomSheet
+import me.rerere.rikkahub.ui.components.ui.rememberSheetNavigation
 import org.koin.compose.koinInject
 import java.io.IOException
 
 private const val TAG = "BackgroundTasksSheet"
 
 private const val LOG_POLL_INTERVAL_MS = 1_000L
+
+private enum class BackgroundTaskPage { LIST, DETAIL }
 
 /** 会话的后台命令：列表里看状态、终止，点进去看日志 */
 @Composable
@@ -73,7 +73,8 @@ fun BackgroundTasksSheet(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    val navigation = rememberSheetNavigation(BackgroundTaskPage.LIST)
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     // 终止要等宽限期，等待期间按钮显示进行中
     var stopping by remember { mutableStateOf(emptySet<String>()) }
     val now by produceState(System.currentTimeMillis()) {
@@ -91,10 +92,26 @@ fun BackgroundTasksSheet(
     }
     val selected = tasks.find { it.id == selectedId }
 
-    ModalBottomSheet(
+    LaunchedEffect(selected == null, navigation.canGoBack) {
+        if (selected == null) navigation.pop()
+    }
+
+    NavigableBottomSheet(
+        navigation = navigation,
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+        title = { page ->
+            when (page) {
+                BackgroundTaskPage.LIST -> stringResource(R.string.background_tasks_title)
+                BackgroundTaskPage.DETAIL -> selected?.id
+            }
+        },
+        subtitle = { page -> selected?.takeIf { page == BackgroundTaskPage.DETAIL }?.statusText(now) },
+        actions = { page ->
+            if (page == BackgroundTaskPage.DETAIL && selected?.status == BackgroundShellStatus.RUNNING) {
+                StopButton(stopping = selected.id in stopping, onClick = { stop(selected.id) })
+            }
+        },
+    ) { page ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,21 +120,19 @@ fun BackgroundTasksSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (selected != null) {
-                BackHandler { selectedId = null }
-                TaskDetail(
-                    task = selected,
-                    now = now,
-                    stopping = selected.id in stopping,
-                    onBack = { selectedId = null },
-                    onStop = { stop(selected.id) },
-                )
+            if (page == BackgroundTaskPage.DETAIL) {
+                if (selected != null) {
+                    key(selected.id) { TaskDetail(task = selected) }
+                }
             } else {
                 TaskList(
                     tasks = tasks,
                     now = now,
                     stopping = stopping,
-                    onSelect = { selectedId = it },
+                    onSelect = {
+                        selectedId = it
+                        navigation.push(BackgroundTaskPage.DETAIL)
+                    },
                     onStop = stop,
                 )
             }
@@ -133,7 +148,6 @@ private fun TaskList(
     onSelect: (String) -> Unit,
     onStop: (String) -> Unit,
 ) {
-    Text(text = stringResource(R.string.background_tasks_title), style = MaterialTheme.typography.titleMedium)
     if (tasks.isEmpty()) {
         Text(
             text = stringResource(R.string.background_tasks_empty),
@@ -174,34 +188,7 @@ private fun TaskList(
 }
 
 @Composable
-private fun ColumnScope.TaskDetail(
-    task: BackgroundShellTask,
-    now: Long,
-    stopping: Boolean,
-    onBack: () -> Unit,
-    onStop: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = task.id, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-            Text(
-                text = task.statusText(now),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (task.status == BackgroundShellStatus.RUNNING) {
-            FilledTonalButton(onClick = onStop, enabled = !stopping) {
-                Text(stringResource(if (stopping) R.string.background_tasks_stopping else R.string.stop))
-            }
-        }
-    }
+private fun ColumnScope.TaskDetail(task: BackgroundShellTask) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()

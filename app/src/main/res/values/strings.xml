@@ -1940,4 +1940,8 @@
   <string name="setting_display_page_chat_scroll_mode_desc">Keep your message at the top, or scroll along with the reply</string>
   <string name="setting_display_page_chat_scroll_mode_pin">Pin my message</string>
   <string name="setting_display_page_chat_scroll_mode_follow">Follow reply</string>
+  <string name="bottom_sheet_close">Close</string>
+  <string name="chat_attachment_sheet_title">Attachments and tools</string>
+  <string name="chat_attachment_sheet_subtitle">Add files or manage tools for this chat</string>
+  <string name="model_list_all_models">All models</string>
 </resources>

@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -42,6 +43,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Idea
 import me.rerere.hugeicons.stroke.Idea01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.ui.components.ToggleSurface
 import me.rerere.ui.icons.ReasoningHigh
 import me.rerere.ui.icons.ReasoningLow
@@ -103,10 +105,29 @@ fun ReasoningPicker(
     allowReasoningOff: Boolean = true,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
+    AppBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+        title = stringResource(R.string.reasoning_picker_title),
+        subtitle = stringResource(R.string.reasoning_picker_hint),
+    ) {
+        ReasoningPickerContent(reasoningLevel, allowReasoningOff, onUpdateReasoningLevel)
+    }
+}
+
+@Composable
+internal fun ReasoningPickerContent(
+    reasoningLevel: ReasoningLevel,
+    allowReasoningOff: Boolean,
+    onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
+) {
     val levels = if (allowReasoningOff) reasoningLevels else enabledReasoningLevels
     val levelCount = levels.size
     val levelShapes = remember(levels) { levels.map { it.shape() } }
-    val currentIndex = levels.indexOf(reasoningLevel).coerceAtLeast(0)
+    val currentIndex = levels.indexOf(reasoningLevel).takeIf { it >= 0 } ?: levels.indexOf(ReasoningLevel.AUTO)
     val sliderState = remember(levels) {
         SliderState(
             value = currentIndex.toFloat(),
@@ -129,67 +150,63 @@ fun ReasoningPicker(
             .collect { hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        PickerValueHeader(
+            title = null,
+            value = previewLevel,
+            hint = null,
+            label = { it.reasoningLabel() },
         ) {
-            PickerValueHeader(
-                title = stringResource(R.string.reasoning_picker_title),
-                value = previewLevel,
-                hint = stringResource(R.string.reasoning_picker_hint),
-                label = { it.label() },
-            ) {
-                // 等级越高形状越「激烈」
-                PickerHero(
-                    shapes = levelShapes,
-                    index = levels.indexOf(previewLevel),
-                    icon = previewLevel.icon(),
-                    containerColor = when {
-                        !previewLevel.isEnabled -> MaterialTheme.colorScheme.surfaceContainerHighest
-                        previewLevel >= ReasoningLevel.HIGH -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = when {
-                        !previewLevel.isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
-                        previewLevel >= ReasoningLevel.HIGH -> MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.onPrimaryContainer
-                    },
-                )
-            }
-
-            Slider(
-                state = sliderState,
-                onValueChange = { sliderState.value = it },
-                onValueChangeFinished = {
-                    val snappedIndex = sliderState.value.roundToInt().coerceIn(0, levelCount - 1)
-                    sliderState.value = snappedIndex.toFloat()
-                    onUpdateReasoningLevel(levels[snappedIndex])
+            // 等级越高形状越「激烈」
+            PickerHero(
+                shapes = levelShapes,
+                index = levels.indexOf(previewLevel),
+                icon = previewLevel.icon(),
+                containerColor = when {
+                    !previewLevel.isEnabled -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    previewLevel >= ReasoningLevel.HIGH -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.primaryContainer
                 },
-                modifier = Modifier.fillMaxWidth(),
-                interactionSource = interactionSource,
-                thumb = {
-                    SliderDefaults.Thumb(
-                        interactionSource = interactionSource,
-                        isVertical = false,
-                        thumbSize = DpSize(4.dp, 52.dp),
-                    )
+                contentColor = when {
+                    !previewLevel.isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                    previewLevel >= ReasoningLevel.HIGH -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
-                track = { sliderState ->
-                    SliderDefaults.Track(
-                        sliderState = sliderState,
-                        trackCornerSize = 12.dp,
-                        modifier = Modifier.height(40.dp),
-                    )
-                }
             )
         }
+
+        Slider(
+            state = sliderState,
+            onValueChange = { sliderState.value = it },
+            onValueChangeFinished = {
+                val snappedIndex = sliderState.value.roundToInt().coerceIn(0, levelCount - 1)
+                sliderState.value = snappedIndex.toFloat()
+                onUpdateReasoningLevel(levels[snappedIndex])
+            },
+            modifier = Modifier.fillMaxWidth(),
+            interactionSource = interactionSource,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    isVertical = false,
+                    thumbSize = DpSize(4.dp, 52.dp),
+                )
+            },
+            track = { sliderState ->
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    trackCornerSize = 12.dp,
+                    modifier = Modifier.height(40.dp),
+                )
+            }
+        )
     }
 }
 
@@ -214,7 +231,7 @@ private fun ReasoningLevel.shape(): RoundedPolygon = when (this) {
 }
 
 @Composable
-private fun ReasoningLevel.label(): String = when (this) {
+internal fun ReasoningLevel.reasoningLabel(): String = when (this) {
     ReasoningLevel.OFF -> stringResource(R.string.reasoning_off)
     ReasoningLevel.AUTO -> stringResource(R.string.reasoning_auto)
     ReasoningLevel.LOW -> stringResource(R.string.reasoning_light)

@@ -17,7 +17,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -50,6 +49,7 @@ import me.rerere.rikkahub.data.workflow.RuntimeModelSelection
 import me.rerere.rikkahub.data.workflow.RuntimePage
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 
 @Composable
@@ -74,7 +74,8 @@ internal fun WorkflowRuntimeConfigSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
+        title = "运行配置",
         onDismissRequest = ::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -86,7 +87,6 @@ internal fun WorkflowRuntimeConfigSheet(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("运行配置", style = MaterialTheme.typography.titleLarge)
             Text(
                 if (onApply == null) "此 Run 保存的配置" else "仅应用于此 Run",
                 style = MaterialTheme.typography.bodyMedium,

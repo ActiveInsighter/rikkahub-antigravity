@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -101,6 +100,7 @@ import me.rerere.rikkahub.data.examdocs.DocsAnswerState
 import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.DocsWrite
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.pages.examdocs.LocalCompactMathBlock
 import me.rerere.rikkahub.ui.pages.examdocs.LocalDocsReadingProgress
@@ -519,7 +519,7 @@ internal fun DocQuestionCard(
     }
 
     if (showSolution && solution != null) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showSolution = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {

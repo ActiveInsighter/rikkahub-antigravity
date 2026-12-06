@@ -171,6 +171,8 @@ fun ChatInput(
         bottomEnd = themeShape.bottomEnd,
         bottomStart = themeShape.bottomStart,
     )
+    val canAdjustReasoning = showReasoningButton &&
+        (alwaysShowReasoningButton || chatModel?.abilities?.contains(ModelAbility.REASONING) == true)
     val modelListState = rememberModelListState(
         modelId = chatModel?.id,
         providers = settings.providers,
@@ -338,7 +340,7 @@ fun ChatInput(
                                 }
 
                                 // Reasoning
-                                if (showReasoningButton && (alwaysShowReasoningButton || chatModel?.abilities?.contains(ModelAbility.REASONING) == true)) {
+                                if (canAdjustReasoning) {
                                     ReasoningButton(
                                         reasoningLevel = assistant.reasoningLevel,
                                         allowReasoningOff = allowReasoningOff,
@@ -416,8 +418,12 @@ fun ChatInput(
         }
     }
 
-    ModelListSheet(
+    ChatModelPickerSheet(
         state = modelListState,
+        favoriteIds = settings.favoriteModels,
+        reasoningLevel = assistant.reasoningLevel.takeIf { canAdjustReasoning },
+        allowReasoningOff = allowReasoningOff,
+        onUpdateReasoningLevel = { onUpdateAssistant(assistant.copy(reasoningLevel = it)) },
         onSelect = onUpdateChatModel,
     )
 }

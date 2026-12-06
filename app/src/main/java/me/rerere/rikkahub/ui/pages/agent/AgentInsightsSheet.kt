@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -59,6 +58,7 @@ import me.rerere.hugeicons.stroke.Message01
 import me.rerere.hugeicons.stroke.Sparkles
 import me.rerere.hugeicons.stroke.Time02
 import me.rerere.hugeicons.stroke.Wrench01
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
@@ -239,7 +239,8 @@ fun AgentInsightsSheet(
     val timings = remember(message?.agentTimingsJson) { parseAgentTimings(message?.agentTimingsJson) }
     val pagerState = rememberPagerState { AgentInsightTab.entries.size }
 
-    ModalBottomSheet(
+    AppBottomSheet(
+        title = "Agent 执行详情",
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -260,10 +261,6 @@ fun AgentInsightsSheet(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        text = "Agent 执行详情",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                    )
                     val statusHint = when {
                         isRunning && !liveElapsedText.isNullOrBlank() -> "运行中 · 已耗时 $liveElapsedText"
                         isRunning -> "运行中"

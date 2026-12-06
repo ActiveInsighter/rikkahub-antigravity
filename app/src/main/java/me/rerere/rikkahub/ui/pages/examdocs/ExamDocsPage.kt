@@ -33,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PermanentNavigationDrawer
@@ -101,6 +100,7 @@ import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.data.examdocs.resolveExamDocsUrl
+import me.rerere.rikkahub.ui.components.ui.AppBottomSheet
 import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
 import me.rerere.rikkahub.ui.components.nav.TopBarMenuItem
 import me.rerere.rikkahub.ui.components.nav.TopBarMoreMenu
@@ -531,7 +531,7 @@ fun ExamDocsPage(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showOutlineSheet = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             dragHandle = {
