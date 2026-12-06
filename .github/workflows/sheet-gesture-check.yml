@@ -69,3 +69,18 @@ jobs:
             ./gradlew :app:connectedGithubDebugAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest#swipingDownFromTheTopCollapsesAndDismissesANearlyFittingSheet
             --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+      - name: Confirm the regression test ran
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          matches = []
+          for report in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
+              for case in ElementTree.parse(report).iter("testcase"):
+                  if case.get("name") == "swipingDownFromTheTopCollapsesAndDismissesANearlyFittingSheet":
+                      matches.append(case)
+          assert len(matches) == 1, f"Expected one result, found {len(matches)}"
+          print(ElementTree.tostring(matches[0], encoding="unicode"))
+          assert matches[0].find("failure") is None and matches[0].find("skipped") is None
+          PY

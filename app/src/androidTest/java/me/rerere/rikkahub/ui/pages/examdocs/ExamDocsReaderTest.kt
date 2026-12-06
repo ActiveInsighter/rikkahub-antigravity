@@ -229,6 +229,7 @@ class ExamDocsReaderTest {
             solutionHeight = with(compose.density) { scroll.viewportSize.toDp() } + 4.dp
         }
         val body = compose.onNodeWithTag("solution-body")
+        val expandedViewport = compose.runOnIdle { scroll.viewportSize }
 
         body.performTouchInput {
             swipeUp(startY = centerY, endY = centerY - 18.dp.toPx(), durationMillis = 400)
@@ -255,7 +256,12 @@ class ExamDocsReaderTest {
                 )
             }
             compose.runOnIdle {
-                assertEquals(if (swipe == 0) SheetValue.PartiallyExpanded else SheetValue.Hidden, state.currentValue)
+                if (swipe == 0) {
+                    assertEquals(SheetValue.PartiallyExpanded, state.currentValue)
+                    assertEquals("The top inset must not resize the scroll viewport", expandedViewport, scroll.viewportSize)
+                } else {
+                    assertEquals(SheetValue.Hidden, state.currentValue)
+                }
             }
         }
         body.assertDoesNotExist()
