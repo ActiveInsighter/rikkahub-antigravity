@@ -226,33 +226,37 @@ fun RikkaBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
-        IsolatedSelectionBoundary {
-            if (showDragHandle) {
-                RikkaBottomSheetDragHandle()
-            }
-            if (showTopBar) {
-                RikkaBottomSheetTopBar(
-                    title = title,
-                    subtitle = subtitle,
-                    canNavigateBack = canNavigateBack,
-                    showNavigationButton = showNavigationButton,
-                    onNavigationClick = {
-                        if (canNavigateBack && onNavigateBack != null) {
-                            onNavigateBack()
-                        } else {
-                            dismissWithAnimation()
-                        }
-                    },
-                    actions = actions,
+        if (showDragHandle) {
+            RikkaBottomSheetDragHandle()
+        }
+        if (showTopBar) {
+            RikkaBottomSheetTopBar(
+                title = title,
+                subtitle = subtitle,
+                canNavigateBack = canNavigateBack,
+                showNavigationButton = showNavigationButton,
+                onNavigationClick = {
+                    if (canNavigateBack && onNavigateBack != null) {
+                        onNavigateBack()
+                    } else {
+                        dismissWithAnimation()
+                    }
+                },
+                actions = actions,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .nestedScroll(innerScrollGuard),
+        ) {
+            IsolatedSelectionBoundary {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    content = content,
                 )
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .nestedScroll(innerScrollGuard),
-                content = content,
-            )
         }
     }
 }
