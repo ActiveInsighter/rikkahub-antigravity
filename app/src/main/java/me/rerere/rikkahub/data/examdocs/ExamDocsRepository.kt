@@ -25,7 +25,6 @@ import kotlinx.serialization.json.Json
 import me.rerere.rikkahub.data.datastore.BackgroundEffectType
 import okhttp3.CacheControl
 import okhttp3.Call
-import okhttp3.CacheControl
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
