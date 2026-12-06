@@ -19,8 +19,10 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -192,6 +194,31 @@ class ExamDocsReaderTest {
         compose.onNodeWithText("对照参考条件").assertIsDisplayed()
         compose.onNodeWithText("可积").assertExists()
         compose.onNodeWithText("kotlin").assertExists()
+    }
+
+    @Test
+    fun blankAnswerSheetUsesTheMathRendererInsteadOfRawGradingKey() {
+        val matrix = """\begin{pmatrix} O&B^{-1}\\ A^{-1}&O \end{pmatrix}"""
+        render(
+            """
+            :::question {id="inverse" type="blank" blanks="[{\"answer\":\"\\\\begin{pmatrix} O&B^{-1}\\\\\\\\ A^{-1}&O \\\\end{pmatrix}\",\"aliases\":[],\"kind\":\"text\"}]"}
+            求逆矩阵 `____`。
+
+            :::solution 参考答案与解析
+            **答案：** ${'$'}$matrix${'$'}
+
+            按分块乘法验证。
+            :::
+            :::
+            """.trimIndent(),
+            renderMathBlock = { formula, _ ->
+                Text(if (formula == matrix) "已进入矩阵渲染路径" else "公式未匹配")
+            },
+        )
+        compose.onNodeWithText("查看解答").performClick()
+        compose.onNodeWithText("参考答案").assertIsDisplayed()
+        compose.onNodeWithText("已进入矩阵渲染路径").assertIsDisplayed()
+        compose.onNodeWithText(matrix).assertDoesNotExist()
     }
 
     @Test
@@ -418,9 +445,10 @@ class ExamDocsReaderTest {
         modifier: Modifier = Modifier.fillMaxSize(),
         dark: Boolean = false,
         imageUrlResolver: (String) -> String = { it },
+        renderMathBlock: (@Composable (String, Boolean) -> Unit)? = null,
     ) {
         val document = prepareExamDocsDocument(markdown, "https://example.test/android/docs/sample.md", legacy = false)
-        val registry = ExamDocsComponentRegistry()
+        val registry = ExamDocsComponentRegistry(renderMathBlock = renderMathBlock)
         compose.setContent {
             MaterialExpressiveTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 CompositionLocalProvider(LocalSettings provides Settings.dummy(), LocalDarkMode provides dark) {

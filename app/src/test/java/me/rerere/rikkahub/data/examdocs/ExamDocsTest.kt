@@ -225,6 +225,38 @@ class ExamDocsTest {
     }
 
     @Test
+    fun takesTheTypesetBlankAnswerWithoutChangingTheRestOfTheSolution() {
+        val matrix = """\begin{pmatrix} O&B^{-1}\\ A^{-1}&O \end{pmatrix}"""
+        val fraction = """\frac{1}{2}"""
+        val solution = parseExamDocsSegments(
+            """
+            :::solution 参考答案与解析
+            **答案：** ${'$'}$matrix${'$'}；${'$'}$fraction${'$'}（亦可：0.5）
+
+            **参考答案：**
+
+            下方解析原样保留。
+            :::
+            """.trimIndent(),
+        ).single() as ExamDocsSegment.CustomBlock
+        val result = requireNotNull(formattedExamDocsBlankAnswer(solution))
+        val preview = (result.preview.single() as ExamDocsSegment.Markdown)
+            .document.blocks.single() as MarkdownBlock.Paragraph
+        assertEquals(listOf(matrix, fraction), preview.content.filterIsInstance<MarkdownInline.Math>().map { it.formula })
+        assertTrue(preview.content.plainText().contains("亦可：0.5"))
+        assertTrue(!preview.content.plainText().startsWith("答案"))
+        assertEquals(solution.blocks.drop(1), result.remainingSolution)
+    }
+
+    @Test
+    fun leavesPlainAnswersAndLegacySolutionsAlone() {
+        for (line in listOf("**答案：** 传输层", """**参考答案：** ${'$'}\frac12${'$'}""")) {
+            val solution = parseExamDocsSegments(":::solution\n$line\n:::").single() as ExamDocsSegment.CustomBlock
+            assertNull(formattedExamDocsBlankAnswer(solution))
+        }
+    }
+
+    @Test
     fun preservesMathBracesAndEscapesInStructuredAnswerKeys() {
         val raw = """
             :::question {type="blank" blanks="[{\"answer\":\"\\\\frac{1}{2}\",\"aliases\":[\"0.5\"]}]"}
