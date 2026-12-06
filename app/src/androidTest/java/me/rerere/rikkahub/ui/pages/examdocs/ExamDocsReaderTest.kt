@@ -1,21 +1,36 @@
 package me.rerere.rikkahub.ui.pages.examdocs
 
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,19 +41,29 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeWithVelocity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
 import me.rerere.rikkahub.data.examdocs.builtInDocsSites
 import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
 import me.rerere.rikkahub.data.examdocs.prepareExamDocsDocument
 import me.rerere.rikkahub.ui.components.richtext.SvgPreview
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
+import me.rerere.rikkahub.ui.components.ui.rememberRikkaBottomSheetState
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import org.junit.Assert.assertEquals
@@ -167,6 +192,84 @@ class ExamDocsReaderTest {
         compose.onNodeWithText("对照参考条件").assertIsDisplayed()
         compose.onNodeWithText("可积").assertExists()
         compose.onNodeWithText("kotlin").assertExists()
+    }
+
+    @Test
+    fun swipingDownFromTheTopCollapsesAndDismissesANearlyFittingSheet() {
+        var open by mutableStateOf(true)
+        var solutionHeight by mutableStateOf<Dp?>(null)
+        lateinit var state: SheetState
+        lateinit var scroll: ScrollState
+        lateinit var scope: CoroutineScope
+        compose.setContent {
+            MaterialExpressiveTheme {
+                if (open) {
+                    state = rememberRikkaBottomSheetState(allowPartialExpand = true)
+                    scope = rememberCoroutineScope()
+                    scroll = rememberScrollState()
+                    RikkaBottomSheet(
+                        onDismissRequest = { open = false },
+                        sheetState = state,
+                        title = "Solution",
+                        contentWindowInsets = { WindowInsets(top = 80.dp) },
+                    ) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val contentHeight = solutionHeight ?: (maxHeight + 100.dp)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("solution-body")
+                                    .verticalScroll(scroll),
+                            ) {
+                                Spacer(Modifier.height(contentHeight))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        compose.runOnIdle { scope.launch { state.expand() } }
+        compose.runOnIdle {
+            solutionHeight = with(compose.density) { scroll.viewportSize.toDp() } + 4.dp
+        }
+        val body = compose.onNodeWithTag("solution-body")
+        val expandedViewport = compose.runOnIdle { scroll.viewportSize }
+
+        body.performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 80.dp.toPx(), durationMillis = 600)
+        }
+        compose.runOnIdle {
+            assertEquals(SheetValue.Expanded, state.currentValue)
+            assertTrue(scroll.maxValue > 0)
+            assertEquals("An upward swipe should scroll the 4 dp overflow", scroll.maxValue, scroll.value)
+        }
+        body.performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 32.dp.toPx(), durationMillis = 400)
+        }
+        compose.runOnIdle {
+            assertEquals(SheetValue.Expanded, state.currentValue)
+            assertEquals(0, scroll.value)
+        }
+
+        repeat(2) { swipe ->
+            body.performTouchInput {
+                swipeWithVelocity(
+                    start = center,
+                    end = center + Offset(0f, 42.dp.toPx()),
+                    endVelocity = 800.dp.toPx(),
+                )
+            }
+            compose.runOnIdle {
+                if (swipe == 0) {
+                    assertEquals(SheetValue.PartiallyExpanded, state.currentValue)
+                    assertEquals("The top inset must not resize the scroll viewport", expandedViewport, scroll.viewportSize)
+                } else {
+                    assertEquals(SheetValue.Hidden, state.currentValue)
+                }
+            }
+        }
+        body.assertDoesNotExist()
     }
 
     @Test
