@@ -66,7 +66,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: >-
-            ./gradlew :app:connectedGithubDebugAndroidTest
+            CI=false ./gradlew :app:connectedGithubDebugAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest#swipingDownFromTheTopCollapsesAndDismissesANearlyFittingSheet
             --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
       - name: Confirm the regression test ran
@@ -75,8 +75,11 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from xml.etree import ElementTree
+          reports = sorted(Path("app/build").rglob("*.xml"))
+          reports = [report for report in reports if "androidTest-results" in report.parts]
+          print("Instrumentation reports:", reports)
           matches = []
-          for report in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml"):
+          for report in reports:
               for case in ElementTree.parse(report).iter("testcase"):
                   if case.get("name") == "swipingDownFromTheTopCollapsesAndDismissesANearlyFittingSheet":
                       matches.append(case)
