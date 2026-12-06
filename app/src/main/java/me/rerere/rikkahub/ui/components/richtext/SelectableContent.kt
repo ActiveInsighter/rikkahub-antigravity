@@ -24,3 +24,19 @@ fun SelectableContent(content: @Composable () -> Unit) {
         }
     }
 }
+
+/**
+ * 在独立窗口（如 ModalBottomSheet / Dialog）边界隔离选择容器上下文：
+ * 若外层窗口已处于选择容器内，则在当前窗口重建一个新的 [BetterSelectionContainer] 覆盖
+ * `LocalSelectionRegistry`，防止新窗口里的 BetterText 注册到外层窗口导致跨层级坐标比较崩溃。
+ */
+@Composable
+fun IsolatedSelectionBoundary(content: @Composable () -> Unit) {
+    if (LocalInSelectionContainer.current) {
+        BetterSelectionContainer {
+            CompositionLocalProvider(LocalInSelectionContainer provides true, content)
+        }
+    } else {
+        content()
+    }
+}
