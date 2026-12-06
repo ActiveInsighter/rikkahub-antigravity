@@ -202,7 +202,6 @@ internal fun McpPickerPage(
     servers: List<McpServerConfig>,
     mcpManager: McpManager,
     onUpdateAssistant: (Assistant) -> Unit,
-    onBack: () -> Unit,
 ) {
     val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
     val loading = status.values.any { it == McpStatus.Connecting }
@@ -213,14 +212,6 @@ internal fun McpPickerPage(
             .fillMaxHeight(0.7f)
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.mcp_picker_title),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         AnimatedVisibility(
             visible = loading,
             modifier = Modifier.align(Alignment.CenterHorizontally),
