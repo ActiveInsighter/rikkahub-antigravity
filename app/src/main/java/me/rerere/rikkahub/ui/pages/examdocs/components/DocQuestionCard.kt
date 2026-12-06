@@ -43,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,6 +101,7 @@ import me.rerere.rikkahub.data.examdocs.DocsAnswerState
 import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.DocsWrite
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
+import me.rerere.rikkahub.data.examdocs.formattedExamDocsBlankAnswer
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.pages.examdocs.LocalCompactMathBlock
@@ -342,6 +344,11 @@ internal fun DocQuestionCard(
                 .joinToString("；").takeIf(String::isNotEmpty)
         }
     }
+    val formattedAnswer = remember(kind, solution, referenceAnswer) {
+        if (kind == QuestionKind.Blank && referenceAnswer != null) {
+            solution?.let(::formattedExamDocsBlankAnswer)
+        } else null
+    }
     val hasActions = result != null || multiple || blankCount > 0 || solution != null
 
     Surface(
@@ -447,15 +454,18 @@ internal fun DocQuestionCard(
                 val visibleResult = result ?: displayedResult
                 if (visibleResult != null) {
                     Box(Modifier.padding(top = 14.dp)) {
-                        QuestionResultPanel(
-                            result = visibleResult,
-                            supportingText = referenceAnswer?.takeIf {
-                                when (visibleResult.grade) {
-                                    GradeResult.Partial, GradeResult.Missed, GradeResult.Incorrect -> true
-                                    else -> false
+                        QuestionResultPanel(result = visibleResult) {
+                            if (referenceAnswer != null && visibleResult.grade in referenceFeedbackGrades) {
+                                if (formattedAnswer != null) {
+                                    Text("参考答案", style = MaterialTheme.typography.labelMedium)
+                                    CompositionLocalProvider(LocalCompactMathBlock provides true) {
+                                        renderChildren(formattedAnswer.preview)
+                                    }
+                                } else {
+                                    Text("参考答案  $referenceAnswer", style = MaterialTheme.typography.bodyMedium)
                                 }
-                            }?.let { "参考答案  $it" },
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -534,10 +544,18 @@ internal fun DocQuestionCard(
                 ) {
                     QuestionHeader(number, kind, points, sourceName)
                     if (kind != QuestionKind.Essay && referenceAnswer != null) {
-                        QuestionResultPanel(QuestionResult(GradeResult.Correct, "参考答案"), referenceAnswer)
+                        QuestionResultPanel(QuestionResult(GradeResult.Correct, "参考答案")) {
+                            if (formattedAnswer != null) {
+                                CompositionLocalProvider(LocalCompactMathBlock provides true) {
+                                    renderChildren(formattedAnswer.preview)
+                                }
+                            } else {
+                                Text(referenceAnswer, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
 
-                    renderChildren(solution.blocks)
+                    renderChildren(formattedAnswer?.remainingSolution ?: solution.blocks)
 
                     if (kind == QuestionKind.Essay) {
                         SelfGradeChoices(selfGradeLetter, enabled = ready, onSelect = ::selfGrade)
@@ -837,8 +855,10 @@ private fun gradeAnswer(
     }
 }
 
+private val referenceFeedbackGrades = setOf(GradeResult.Partial, GradeResult.Missed, GradeResult.Incorrect)
+
 @Composable
-private fun QuestionResultPanel(result: QuestionResult, supportingText: String?) {
+private fun QuestionResultPanel(result: QuestionResult, supportingContent: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when (result.grade) {
         GradeResult.Correct -> scheme.primaryContainer to scheme.onPrimaryContainer
@@ -859,11 +879,12 @@ private fun QuestionResultPanel(result: QuestionResult, supportingText: String?)
             verticalAlignment = Alignment.Top,
         ) {
             Icon(result.grade.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(result.label, style = MaterialTheme.typography.titleSmallEmphasized)
-                if (supportingText != null) {
-                    Text(supportingText, style = MaterialTheme.typography.bodyMedium)
-                }
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium, content = supportingContent)
             }
         }
     }
