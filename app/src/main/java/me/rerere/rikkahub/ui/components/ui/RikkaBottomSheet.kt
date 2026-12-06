@@ -152,14 +152,10 @@ private class SheetInnerScrollGuard : NestedScrollConnection {
         }
     }
 
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        consumedInnerScrollInGesture = false
-        return Velocity.Zero
-    }
-
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val shouldConsume = consumedInnerScrollInGesture && available.y > 0f
         consumedInnerScrollInGesture = false
-        return if (available.y > 0f) Velocity(0f, available.y) else Velocity.Zero
+        return if (shouldConsume) Velocity(0f, available.y) else Velocity.Zero
     }
 }
 
