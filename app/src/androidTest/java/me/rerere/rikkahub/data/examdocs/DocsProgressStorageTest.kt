@@ -20,10 +20,13 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -51,14 +54,92 @@ class DocsProgressStorageTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body("# ${request.url.host}".toResponseBody("text/markdown".toMediaType())).build()
         }.build()
+        val legacy = DocsVersionCheck(null)
         val online = ExamDocsRepository(context, client, docsJson, database)
-        online.fetchDocument(exam, question.documentPath, true, false)
-        online.fetchDocument(study, question.documentPath, true, false)
+        online.fetchDocument(exam, question.documentPath, true, legacy, false)
+        online.fetchDocument(study, question.documentPath, true, legacy, false)
 
         available = false
         val reopened = ExamDocsRepository(context, client, docsJson, database)
-        assertEquals(exam.baseUrl.substringAfter("https://"), reopened.fetchDocument(exam, question.documentPath, true, false).headings.single().title)
-        assertEquals(study.baseUrl.substringAfter("https://"), reopened.fetchDocument(study, question.documentPath, true, true).headings.single().title)
+        assertEquals(exam.baseUrl.substringAfter("https://"), reopened.fetchDocument(exam, question.documentPath, true, legacy, false).document.headings.single().title)
+        assertEquals(study.baseUrl.substringAfter("https://"), reopened.fetchDocument(study, question.documentPath, true, legacy, true).document.headings.single().title)
+    }
+
+    @Test
+    fun validatesDirectoryAndPageHashesAndOnlyRestoresTheMatchingCachedRevision() = runBlocking {
+        val path = "/docs/中文"
+        val encodedPath = ExamDocsRepository.normalizeDocPath(path)
+        fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).toHexString()
+        fun directory(title: String) =
+            """{"androidMarkdownVersion":2,"modules":[{"kind":"folder","name":"$title","children":[{"url":"$path"}]}]}"""
+        var tree = directory("Original")
+        var markdown = "# Original"
+        var advertisedMarkdown = markdown
+        var etag = "initial"
+        var offline = false
+        var directoryRequests = 0
+        var markdownRequests = 0
+
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            if (offline) throw IOException("offline")
+            val request = chain.request()
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            val body = when (request.url.encodedPath) {
+                "/doc-versions.json" -> {
+                    if (request.header("If-None-Match") == etag) {
+                        return@addInterceptor response.code(304).message("Not Modified").body("".toResponseBody()).build()
+                    }
+                    response.header("ETag", etag)
+                    docsJson.encodeToString(DocsVersionManifest(1, 2, hash(tree), mapOf(path to hash(advertisedMarkdown))))
+                }
+                "/doc-sources.json" -> tree.also { directoryRequests++ }
+                else -> markdown.also { markdownRequests++ }
+            }
+            response.code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+
+        val repository = ExamDocsRepository(context, client, docsJson, database)
+        suspend fun open(repo: ExamDocsRepository, check: DocsVersionCheck) =
+            repo.fetchDocument(exam, encodedPath, true, check, false)
+
+        val first = repository.checkVersions(exam)
+        assertEquals("Original", repository.fetchSourceTree(exam, first).modules.single().name)
+        val original = open(repository, first)
+        assertFalse(original.canRestorePosition)
+        val position = DocsReadingPosition(exam.baseUrl, encodedPath, original.revision, "7", 32)
+        dao.putReadingPosition(position)
+
+        val unchanged = repository.checkVersions(exam)
+        assertEquals("Original", repository.fetchSourceTree(exam, unchanged).modules.single().name)
+        assertTrue(open(repository, unchanged).canRestorePosition)
+        assertEquals(position, repository.readingPosition(exam, encodedPath, original.revision))
+        assertEquals(1, directoryRequests)
+        assertEquals(1, markdownRequests)
+
+        tree = directory("Renamed")
+        advertisedMarkdown = "# Updated"
+        etag = "updated"
+        val updated = repository.checkVersions(exam)
+        assertEquals("Renamed", repository.fetchSourceTree(exam, updated).modules.single().name)
+        try {
+            open(repository, updated)
+            throw AssertionError("A response that disagrees with the manifest must not become readable")
+        } catch (_: IOException) {
+            // The server still serves the previous body while advertising an updated hash.
+        }
+        markdown = advertisedMarkdown
+        val replacement = open(repository, updated)
+        assertEquals("Updated", replacement.document.headings.single().title)
+        assertFalse(replacement.canRestorePosition)
+        assertNull(repository.readingPosition(exam, encodedPath, replacement.revision))
+
+        offline = true
+        val reopened = ExamDocsRepository(context, client, docsJson, database)
+        val offlineCheck = reopened.checkVersions(exam)
+        assertFalse(offlineCheck.online)
+        assertEquals(replacement.revision, open(reopened, offlineCheck).revision)
+        assertEquals(2, directoryRequests)
+        assertEquals(3, markdownRequests)
     }
 
     @Test
@@ -138,7 +219,7 @@ class DocsProgressStorageTest {
     fun migratesOlderSiteListsIntoOneUrlListWithoutLosingProgress() = runBlocking {
         val name = "docs-migration-${UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder(context, DocsDatabase::class.java, name)
-            .addMigrations(DocsDatabase.MIGRATION_2_3)
+            .addMigrations(DocsDatabase.MIGRATION_2_3, DocsDatabase.MIGRATION_3_4)
             .build()
 
         val draft = DocsRecord(exam.baseUrl, DOCS_GUEST, "answers", "answer", "/docs/same", 1, "{}")
@@ -150,6 +231,9 @@ class DocsProgressStorageTest {
                 initial.close()
             }
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
+                old.execSQL("DROP TABLE DocsReadingPosition")
+                old.execSQL("ALTER TABLE DocsCachedResource DROP COLUMN contentHash")
+                old.execSQL("ALTER TABLE DocsCachedResource DROP COLUMN prefetched")
                 for ((table, timestamp) in listOf("DocsBookmark" to "createdAt", "DocsRecentRead" to "readAt")) {
                     old.execSQL("DROP TABLE $table")
                     old.execSQL(

@@ -264,6 +264,19 @@ fun ExamDocsUISettingsPage(repository: ExamDocsRepository = koinInject()) {
             }
 
             item {
+                CardGroup(title = { Text("阅读进度") }) {
+                    switchItem(
+                        checked = uiSettings.rememberReadingPosition,
+                        onCheckedChange = { enabled ->
+                            repository.saveUiSettings(uiSettings.copy(rememberReadingPosition = enabled))
+                        },
+                        headlineContent = { Text("记住阅读位置") },
+                        supportingContent = { Text("重新打开版本未变的缓存文档时，从上次的位置继续阅读。") },
+                    )
+                }
+            }
+
+            item {
                 CardGroup(title = { Text("阅读排版") }) {
                     formItem(
                         headlineContent = { Text(stringResource(R.string.setting_display_page_font_size_title)) },

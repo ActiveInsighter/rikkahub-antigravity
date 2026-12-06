@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.examdocs
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -23,6 +24,17 @@ internal data class DocsCachedResource(
     val sourceUrl: String,
     val compressed: ByteArray,
     val fetchedAt: Long,
+    val contentHash: String? = null,
+    @ColumnInfo(defaultValue = "0") val prefetched: Boolean = false,
+)
+
+@Entity(primaryKeys = ["site", "path"])
+internal data class DocsReadingPosition(
+    val site: String,
+    val path: String,
+    val revision: String,
+    val itemKey: String,
+    val offset: Int,
 )
 
 @Entity(
@@ -79,15 +91,34 @@ internal interface DocsDao {
     @Query("SELECT * FROM DocsCachedResource WHERE site = :site AND resource = :resource")
     suspend fun resource(site: String, resource: String): DocsCachedResource?
 
+    @Query("SELECT contentHash FROM DocsCachedResource WHERE site = :site AND resource = :resource")
+    suspend fun resourceHash(site: String, resource: String): String?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putResource(resource: DocsCachedResource)
 
     @Query("""
-        DELETE FROM DocsCachedResource WHERE resource != 'directory' AND rowid NOT IN (
-            SELECT rowid FROM DocsCachedResource WHERE resource != 'directory' ORDER BY fetchedAt DESC LIMIT 160
+        DELETE FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions') AND rowid NOT IN (
+            SELECT rowid FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions')
+            ORDER BY prefetched, fetchedAt DESC, rowid DESC LIMIT 160
         )
     """)
     suspend fun pruneResources()
+
+    @Query("UPDATE DocsCachedResource SET prefetched = 0 WHERE site = :site AND resource = :resource AND prefetched = 1")
+    suspend fun promoteResource(site: String, resource: String)
+
+    @Query("UPDATE DocsCachedResource SET fetchedAt = :checkedAt WHERE site = :site AND resource = :resource")
+    suspend fun touchResource(site: String, resource: String, checkedAt: Long)
+
+    @Query("DELETE FROM DocsCachedResource WHERE site = :site AND resource = :resource")
+    suspend fun deleteResource(site: String, resource: String)
+
+    @Query("SELECT * FROM DocsReadingPosition WHERE site = :site AND path = :path")
+    suspend fun readingPosition(site: String, path: String): DocsReadingPosition?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putReadingPosition(position: DocsReadingPosition)
 
     @Query("SELECT * FROM DocsRecord WHERE site = :site AND account = :account AND kind = :kind AND recordId = :id")
     suspend fun record(site: String, account: String, kind: String, id: String): DocsRecord?
@@ -181,13 +212,14 @@ internal interface DocsDao {
 @Database(
     entities = [
         DocsCachedResource::class,
+        DocsReadingPosition::class,
         DocsRecord::class,
         DocsPendingRecord::class,
         DocsSyncPosition::class,
         DocsBookmark::class,
         DocsRecentRead::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 internal abstract class DocsDatabase : RoomDatabase() {
@@ -264,9 +296,24 @@ internal abstract class DocsDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE DocsCachedResource ADD COLUMN contentHash TEXT")
+                db.execSQL("ALTER TABLE DocsCachedResource ADD COLUMN prefetched INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE DocsReadingPosition (
+                        site TEXT NOT NULL, path TEXT NOT NULL, revision TEXT NOT NULL,
+                        itemKey TEXT NOT NULL, offset INTEGER NOT NULL, PRIMARY KEY (site, path)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): DocsDatabase =
             Room.databaseBuilder(context, DocsDatabase::class.java, "docs-reader.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

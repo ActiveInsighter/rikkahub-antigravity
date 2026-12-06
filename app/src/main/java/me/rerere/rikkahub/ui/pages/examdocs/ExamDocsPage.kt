@@ -46,6 +46,7 @@ import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,11 +72,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
@@ -90,6 +96,7 @@ import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.examdocs.DocHeading
+import me.rerere.rikkahub.data.examdocs.DocsReadingPosition
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
@@ -129,6 +136,10 @@ fun ExamDocsPage(
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LifecycleResumeEffect(vm) {
+        vm.onReaderResumed()
+        onPauseOrDispose { vm.onReaderPaused() }
+    }
     val canRenderDocument by produceState(false, lifecycle) {
         // Navigation 3 resumes the destination when the entrance transition settles.
         lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
@@ -163,11 +174,7 @@ fun ExamDocsPage(
 
     val page = state.currentPage
     val document = state.document
-    val listState = key(state.activeSite.baseUrl, page?.url) { rememberLazyListState() }
     val hazeState = rememberHazeState()
-    val listScrolledUnderTopBar by remember(listState, document) {
-        derivedStateOf { document != null && listState.canScrollBackward }
-    }
     val docsDisplaySetting = remember(state.uiSettings, settings.displaySetting) {
         settings.displaySetting.copy(
             enableBlurEffect = state.uiSettings.enableBlurEffect,
@@ -179,7 +186,7 @@ fun ExamDocsPage(
         settings.copy(displaySetting = docsDisplaySetting)
     }
 
-    val wordCardsStates = key(document) {
+    val wordCardsStates = key(state.activeSite.baseUrl, page?.url, state.documentRevision) {
         if (document == null) {
             emptyMap()
         } else {
@@ -218,6 +225,31 @@ fun ExamDocsPage(
             remaining -= size
         }
         return (count - 1).coerceAtLeast(0)
+    }
+
+    val revision = state.documentRevision
+    val site = state.activeSite.baseUrl
+    val rememberPosition = state.uiSettings.rememberReadingPosition
+    val listState = remember(site, page?.url, revision) {
+        val position = state.readingPosition.takeIf { rememberPosition && state.pendingAnchor == null }
+        val lastBlock = (document?.blocks?.lastIndex ?: 0).coerceAtLeast(0)
+        val savedKey = position?.itemKey.orEmpty()
+        val block = when {
+            savedKey == "page-navigation" -> document?.blocks?.size ?: 0
+            savedKey.startsWith("wc:") || savedKey.startsWith("wc-header:") || savedKey.startsWith("wc-empty:") ->
+                savedKey.substringAfter(':').substringBefore(':').toIntOrNull()?.coerceIn(0, lastBlock) ?: 0
+            else -> savedKey.toIntOrNull()?.coerceIn(0, lastBlock) ?: 0
+        }
+        val word = savedKey.takeIf { it.startsWith("wc:") }?.substringAfterLast(':')?.toIntOrNull()
+        val wordIndex = word?.let { wordCardsStates[block]?.filtered?.indexOf(it) } ?: -1
+        val index = blockToLazyIndex(block) + if (wordIndex >= 0) wordIndex + 1 else 0
+        LazyListState(index, position?.offset?.coerceAtLeast(0) ?: 0)
+    }
+    val listScrolledUnderTopBar by remember(listState, document) {
+        derivedStateOf { document != null && listState.canScrollBackward }
+    }
+    if (rememberPosition && canRenderDocument && document != null && page != null && revision != null) {
+        RecordDocsReadingPosition(listState, site, page.url, revision, vm::saveReadingPosition)
     }
 
     LaunchedEffect(canRenderDocument, document, state.pendingAnchor) {
@@ -523,6 +555,55 @@ fun ExamDocsPage(
         }
     }
 }
+
+@Composable
+private fun RecordDocsReadingPosition(
+    listState: LazyListState,
+    site: String,
+    path: String,
+    revision: String,
+    save: (DocsReadingPosition) -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val recorder = remember(listState) { ReadingPositionRecorder() }
+    fun currentPosition(): DocsReadingPosition? {
+        val index = listState.firstVisibleItemIndex
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return null
+        return DocsReadingPosition(site, path, revision, item.key.toString(), listState.firstVisibleItemScrollOffset)
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { currentPosition() }.collectLatest { position ->
+            if (position != null && recorder.lastPosition != position) {
+                // The initial layout alone should never replace the previously saved position.
+                if (recorder.lastPosition != null) {
+                    delay(350)
+                    save(position)
+                }
+                recorder.lastPosition = position
+            }
+        }
+    }
+
+    DisposableEffect(listState, lifecycle) {
+        fun flush() {
+            val position = currentPosition()
+            if (position != null && recorder.lastPosition != null && recorder.lastPosition != position) {
+                save(position)
+                recorder.lastPosition = position
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) flush() }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            flush()
+        }
+    }
+}
+
+private class ReadingPositionRecorder(var lastPosition: DocsReadingPosition? = null)
 
 @Composable
 private fun ExamDocsArticle(
