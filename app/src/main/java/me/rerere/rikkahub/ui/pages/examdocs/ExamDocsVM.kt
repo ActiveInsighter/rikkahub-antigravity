@@ -384,7 +384,12 @@ class ExamDocsVM(
         readerVisible = true
         if (hasResumed && directoryJob?.isActive != true && documentJob?.isActive != true) {
             val state = _uiState.value
-            state.currentPage?.let { openPage(it, anchor = state.pendingAnchor, recordRead = false) }
+            val page = state.currentPage
+            if (page != null) {
+                openPage(page, anchor = state.pendingAnchor, recordRead = false)
+            } else if (state.sitesReady) {
+                loadTree()
+            }
         }
         hasResumed = true
     }

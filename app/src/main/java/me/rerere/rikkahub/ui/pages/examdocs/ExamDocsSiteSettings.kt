@@ -115,7 +115,7 @@ fun ExamDocsSettingsPage() {
                             )
                         },
                         headlineContent = { Text("UI 设置") },
-                        supportingContent = { Text("背景模糊/玻璃效果与阅读字体大小") },
+                        supportingContent = { Text("背景效果、阅读排版与阅读位置") },
                     )
                 }
             }
