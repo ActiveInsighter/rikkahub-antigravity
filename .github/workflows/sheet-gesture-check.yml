@@ -11,8 +11,17 @@ jobs:
   gestures:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [fixed, previous]
     steps:
       - uses: actions/checkout@v4
+      - name: Use previous sheet implementation
+        if: matrix.version == 'previous'
+        run: |
+          git fetch --depth=1 origin 63b5331d94659e22ebe72b679766e93de3c7955c
+          git show FETCH_HEAD:app/src/main/java/me/rerere/rikkahub/ui/components/ui/RikkaBottomSheet.kt > app/src/main/java/me/rerere/rikkahub/ui/components/ui/RikkaBottomSheet.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
