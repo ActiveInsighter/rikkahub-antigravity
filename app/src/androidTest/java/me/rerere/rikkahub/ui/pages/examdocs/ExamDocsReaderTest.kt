@@ -215,7 +215,12 @@ class ExamDocsReaderTest {
                     ) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val contentHeight = solutionHeight ?: (maxHeight + 100.dp)
-                            Column(Modifier.testTag("solution-body").verticalScroll(scroll)) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("solution-body")
+                                    .verticalScroll(scroll),
+                            ) {
                                 Spacer(Modifier.height(contentHeight))
                             }
                         }
@@ -232,12 +237,12 @@ class ExamDocsReaderTest {
         val expandedViewport = compose.runOnIdle { scroll.viewportSize }
 
         body.performTouchInput {
-            swipeUp(startY = centerY, endY = centerY - 18.dp.toPx(), durationMillis = 400)
+            swipeUp(startY = centerY, endY = centerY - 80.dp.toPx(), durationMillis = 600)
         }
         compose.runOnIdle {
             assertEquals(SheetValue.Expanded, state.currentValue)
             assertTrue(scroll.maxValue > 0)
-            assertEquals(scroll.maxValue, scroll.value)
+            assertEquals("An upward swipe should scroll the 4 dp overflow", scroll.maxValue, scroll.value)
         }
         body.performTouchInput {
             swipeDown(startY = centerY, endY = centerY + 32.dp.toPx(), durationMillis = 400)
