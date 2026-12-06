@@ -25,7 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -159,57 +159,27 @@ fun AgentImageLibrarySheet(
         }
     }
 
-    ModalBottomSheet(
-        sheetState = sheetState,
+    RikkaBottomSheet(
+        allowPartialExpand = true,
         onDismissRequest = onDismiss,
+        title = "资料库",
+        subtitle = if (images.isNotEmpty()) "${images.size} 张图片" else null,
+        actions = {
+            IconButton(onClick = { loadInitial() }) {
+                Icon(
+                    imageVector = HugeIcons.Refresh,
+                    contentDescription = "刷新",
+                )
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Image02,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "资料库",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (images.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Text(
-                                text = images.size.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-                IconButton(onClick = { loadInitial() }) {
-                    Icon(
-                        imageVector = HugeIcons.Refresh,
-                        contentDescription = "刷新",
-                    )
-                }
-            }
 
             OutlinedTextField(
                 value = searchQuery,

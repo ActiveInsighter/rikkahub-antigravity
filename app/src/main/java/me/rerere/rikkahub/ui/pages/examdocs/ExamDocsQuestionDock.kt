@@ -33,7 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -411,9 +411,11 @@ internal fun ExamDocsQuestionDock(
     }
 
     if (showSheet) {
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = { showSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            allowPartialExpand = true,
+            title = "答题卡",
+            subtitle = if (items.isNotEmpty()) "${items.size} 题" else null,
         ) {
             QuestionDockSheetContent(
                 items = items,

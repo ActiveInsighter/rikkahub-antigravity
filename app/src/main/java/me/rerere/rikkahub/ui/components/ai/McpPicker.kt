@@ -23,7 +23,7 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -115,24 +115,19 @@ fun McpPickerButton(
         }
     }
     if (showMcpPicker) {
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = { showMcpPicker = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            title = stringResource(id = R.string.mcp_picker_title),
         ) {
             Column(
                 modifier = Modifier.Companion
                     .fillMaxWidth()
                     .fillMaxHeight(0.7f)
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = stringResource(id = R.string.mcp_picker_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    )
-                )
                 AnimatedVisibility(loading) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -207,7 +202,6 @@ internal fun McpPickerPage(
     servers: List<McpServerConfig>,
     mcpManager: McpManager,
     onUpdateAssistant: (Assistant) -> Unit,
-    onBack: () -> Unit,
 ) {
     val status by mcpManager.syncingStatus.collectAsStateWithLifecycle()
     val loading = status.values.any { it == McpStatus.Connecting }
@@ -218,14 +212,6 @@ internal fun McpPickerPage(
             .fillMaxHeight(0.7f)
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.mcp_picker_title),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         AnimatedVisibility(
             visible = loading,
             modifier = Modifier.align(Alignment.CenterHorizontally),

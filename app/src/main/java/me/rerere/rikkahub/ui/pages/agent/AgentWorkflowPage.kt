@@ -28,7 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -456,9 +456,10 @@ private fun ScheduleEditorSheet(
         "high" to "High",
     )
 
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        title = if (initial.id.isBlank()) "新建定时任务" else "编辑定时任务",
     ) {
         Column(
             modifier = Modifier
@@ -468,10 +469,6 @@ private fun ScheduleEditorSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (initial.id.isBlank()) "新建定时任务" else "编辑定时任务",
-                style = MaterialTheme.typography.titleMedium,
-            )
 
             OutlinedTextField(
                 value = title,

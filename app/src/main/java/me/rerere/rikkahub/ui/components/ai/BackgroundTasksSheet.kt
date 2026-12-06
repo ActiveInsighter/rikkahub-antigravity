@@ -21,7 +21,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -91,14 +91,18 @@ fun BackgroundTasksSheet(
     }
     val selected = tasks.find { it.id == selectedId }
 
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        allowPartialExpand = true,
+        title = selected?.command ?: stringResource(R.string.background_tasks_title),
+        subtitle = selected?.statusText(now),
+        canNavigateBack = selected != null,
+        onNavigateBack = { selectedId = null },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
+                .fillMaxHeight()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -107,9 +111,7 @@ fun BackgroundTasksSheet(
                 BackHandler { selectedId = null }
                 TaskDetail(
                     task = selected,
-                    now = now,
                     stopping = selected.id in stopping,
-                    onBack = { selectedId = null },
                     onStop = { stop(selected.id) },
                 )
             } else {
@@ -133,7 +135,6 @@ private fun TaskList(
     onSelect: (String) -> Unit,
     onStop: (String) -> Unit,
 ) {
-    Text(text = stringResource(R.string.background_tasks_title), style = MaterialTheme.typography.titleMedium)
     if (tasks.isEmpty()) {
         Text(
             text = stringResource(R.string.background_tasks_empty),
@@ -176,26 +177,19 @@ private fun TaskList(
 @Composable
 private fun ColumnScope.TaskDetail(
     task: BackgroundShellTask,
-    now: Long,
     stopping: Boolean,
-    onBack: () -> Unit,
     onStop: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        IconButton(onClick = onBack) {
-            Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = task.id, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-            Text(
-                text = task.statusText(now),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = task.id,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f),
+        )
         if (task.status == BackgroundShellStatus.RUNNING) {
             FilledTonalButton(onClick = onStop, enabled = !stopping) {
                 Text(stringResource(if (stopping) R.string.background_tasks_stopping else R.string.stop))

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -202,13 +202,20 @@ private fun PromptEditSheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
         // 直接全展开，半展开时键盘会把输入框整个盖住
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
+        title = title,
+        subtitle = description,
+        actions = {
+            TextButton(onClick = onReset) {
+                Text(stringResource(R.string.setting_model_page_reset_to_default))
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -217,15 +224,6 @@ private fun PromptEditSheet(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -235,12 +233,6 @@ private fun PromptEditSheet(
                     .weight(1f, fill = false),
                 maxLines = 15,
             )
-            TextButton(
-                onClick = onReset,
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Text(stringResource(R.string.setting_model_page_reset_to_default))
-            }
         }
     }
 }

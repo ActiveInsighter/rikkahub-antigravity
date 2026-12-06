@@ -49,7 +49,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -234,9 +234,9 @@ fun ChatExportSheet(
     }
 
     if (visible) {
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = onDismissRequest,
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            title = stringResource(id = R.string.chat_page_export_format),
         ) {
             Column(
                 modifier = Modifier
@@ -245,11 +245,6 @@ fun ChatExportSheet(
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = stringResource(id = R.string.chat_page_export_format),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ConnectedChoiceButtons(

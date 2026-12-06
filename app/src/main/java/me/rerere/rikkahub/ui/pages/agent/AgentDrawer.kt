@@ -18,7 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -309,12 +309,13 @@ fun AgentDrawerContent(
                 }
             }
         }
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = {
                 showMoveToFolderSheet = false
                 conversationToMoveFolder = null
             },
             sheetState = folderSheetState,
+            title = stringResource(R.string.chat_page_move_to_folder),
         ) {
             Column(
                 modifier = Modifier
@@ -323,11 +324,6 @@ fun AgentDrawerContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_page_move_to_folder),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
 
                 Surface(
                     onClick = { doMove(null) },
@@ -515,9 +511,10 @@ fun AgentDrawerContent(
             if (q.isEmpty()) allConversations
             else allConversations.filter { it.title.contains(q, ignoreCase = true) }
         }
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = { showHistorySearchSheet = false },
             sheetState = searchSheetState,
+            title = stringResource(R.string.chat_page_history),
         ) {
             Column(
                 modifier = Modifier
@@ -526,10 +523,6 @@ fun AgentDrawerContent(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_page_history),
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 OutlinedTextField(
                     value = historySearchQuery,
                     onValueChange = { historySearchQuery = it },

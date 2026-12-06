@@ -24,7 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -239,50 +239,32 @@ fun AgentInsightsSheet(
     val timings = remember(message?.agentTimingsJson) { parseAgentTimings(message?.agentTimingsJson) }
     val pagerState = rememberPagerState { AgentInsightTab.entries.size }
 
-    ModalBottomSheet(
+    val statusHint = when {
+        isRunning && !liveElapsedText.isNullOrBlank() -> "运行中 · 已耗时 $liveElapsedText"
+        isRunning -> "运行中"
+        timings?.totalSeconds != null -> "已完成 · 总耗时 ${formatSecondsLabel(timings.totalSeconds)}"
+        message?.generationTimeMs != null && message.generationTimeMs!! > 0L ->
+            "已完成 · 总耗时 ${formatSecondsLabel(message.generationTimeMs!! / 1000.0)}"
+        else -> "执行记录"
+    }
+
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        allowPartialExpand = true,
+        title = "Agent 执行详情",
+        subtitle = statusHint,
+        actions = {
+            Tag(type = if (isRunning) TagType.INFO else TagType.SUCCESS) {
+                Text(if (isRunning) "实时同步" else "已归档")
+            }
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.82f)
+                .fillMaxHeight()
                 .padding(horizontal = 16.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "Agent 执行详情",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                    )
-                    val statusHint = when {
-                        isRunning && !liveElapsedText.isNullOrBlank() -> "运行中 · 已耗时 $liveElapsedText"
-                        isRunning -> "运行中"
-                        timings?.totalSeconds != null -> "已完成 · 总耗时 ${formatSecondsLabel(timings.totalSeconds)}"
-                        message?.generationTimeMs != null && message.generationTimeMs!! > 0L ->
-                            "已完成 · 总耗时 ${formatSecondsLabel(message.generationTimeMs!! / 1000.0)}"
-                        else -> "执行记录"
-                    }
-                    Text(
-                        text = statusHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Tag(type = if (isRunning) TagType.INFO else TagType.SUCCESS) {
-                    Text(if (isRunning) "实时同步" else "已归档")
-                }
-            }
 
             PagerTabs(
                 pagerState = pagerState,

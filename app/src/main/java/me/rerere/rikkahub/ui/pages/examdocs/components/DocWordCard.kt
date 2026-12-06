@@ -35,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -693,66 +693,37 @@ private fun WordDetails(
 ) {
     val scrollState = rememberScrollState()
     LaunchedEffect(word) { scrollState.scrollTo(0) }
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = word.word,
+        subtitle = "$position / $totalCount",
+        actions = {
+            word.label?.takeIf(String::isNotBlank)?.let { label ->
+                WordImportanceBadge(label = label, tone = tone)
+            }
+            IconButton(
+                onClick = { onPrevious?.invoke() },
+                enabled = onPrevious != null,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(HugeIcons.ArrowLeft01, "上一个单词", modifier = Modifier.size(20.dp))
+            }
+            IconButton(
+                onClick = { onNext?.invoke() },
+                enabled = onNext != null,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(HugeIcons.ArrowRight01, "下一个单词", modifier = Modifier.size(20.dp))
+            }
+        },
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(scrollState)
-                .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        IconButton(
-                            onClick = { onPrevious?.invoke() },
-                            enabled = onPrevious != null,
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(HugeIcons.ArrowLeft01, "上一个单词", modifier = Modifier.size(16.dp))
-                        }
-                        Text(
-                            text = "$position / $totalCount",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp),
-                        )
-                        IconButton(
-                            onClick = { onNext?.invoke() },
-                            enabled = onNext != null,
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(HugeIcons.ArrowRight01, "下一个单词", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    word.label?.takeIf(String::isNotBlank)?.let { label ->
-                        WordImportanceBadge(label = label, tone = tone)
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                        Icon(HugeIcons.Cancel01, "关闭词卡", modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
 
             Surface(
                 color = tone.surface,

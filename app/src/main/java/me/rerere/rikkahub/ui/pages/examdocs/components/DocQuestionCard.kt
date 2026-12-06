@@ -43,7 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -519,30 +519,18 @@ internal fun DocQuestionCard(
     }
 
     if (showSolution && solution != null) {
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = { showSolution = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            allowPartialExpand = true,
+            title = solution.title ?: if (kind == QuestionKind.Essay) "参考解答" else "解析",
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = solution.title ?: if (kind == QuestionKind.Essay) "参考解答" else "解析",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { showSolution = false }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(HugeIcons.Cancel01, "关闭解答")
-                    }
-                }
                 QuestionHeader(number, kind, points, sourceName)
                 if (kind != QuestionKind.Essay && referenceAnswer != null) {
                     QuestionResultPanel(QuestionResult(GradeResult.Correct, "参考答案"), referenceAnswer)

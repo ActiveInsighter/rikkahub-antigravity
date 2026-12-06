@@ -30,7 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -615,7 +615,11 @@ private fun CatalogPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (CatalogModelEntry) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        allowPartialExpand = true,
+        title = "模型目录",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -624,7 +628,6 @@ private fun CatalogPickerSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("模型目录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             LazyColumn(
                 modifier = Modifier.height(340.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

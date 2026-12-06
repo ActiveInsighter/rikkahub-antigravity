@@ -49,7 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -844,24 +844,13 @@ private fun AddModelButton(
     if (dialogState.isEditing) {
         dialogState.currentState?.let { modelState ->
             val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-            ModalBottomSheet(
+            RikkaBottomSheet(
                 onDismissRequest = {
                     dialogState.dismiss()
                 },
                 sheetState = sheetState,
                 sheetGesturesEnabled = false,
-                dragHandle = {
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                sheetState.hide()
-                                dialogState.dismiss()
-                            }
-                        }
-                    ) {
-                        Icon(HugeIcons.ArrowDown01, null)
-                    }
-                }
+                title = stringResource(R.string.setting_provider_page_add_model),
             ) {
                 Column(
                     modifier = Modifier
@@ -871,10 +860,6 @@ private fun AddModelButton(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = stringResource(R.string.setting_provider_page_add_model),
-                        style = MaterialTheme.typography.titleLarge
-                    )
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -928,62 +913,48 @@ private fun ModelPicker(
 ) {
     var showModal by remember { mutableStateOf(false) }
     if (showModal) {
-        ModalBottomSheet(
+        var filterText by remember { mutableStateOf("") }
+        val filteredModels = remoteModels.models.filterByKeywords(filterText)
+        val unselectedCount = filteredModels.count { model ->
+            selectedModels.none { it.modelId == model.modelId }
+        }
+        RikkaBottomSheet(
             onDismissRequest = { showModal = false },
-            sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+            allowPartialExpand = true,
+            title = stringResource(R.string.setting_provider_page_avaliable_models),
+            actions = {
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !remoteModels.loading,
+                ) {
+                    Icon(HugeIcons.Refresh01, contentDescription = "Refresh")
+                }
+                TextButton(
+                    onClick = {
+                        if (unselectedCount > 0) {
+                            onAllModelSelected(filteredModels)
+                        } else {
+                            onAllModelDeselected(filteredModels)
+                        }
+                    },
+                ) {
+                    Text(
+                        if (unselectedCount > 0) stringResource(
+                            R.string.setting_provider_page_select_all,
+                            unselectedCount
+                        ) else stringResource(R.string.setting_provider_page_deselect_models)
+                    )
+                }
+            },
         ) {
-            var filterText by remember { mutableStateOf("") }
-            val filteredModels = remoteModels.models.filterByKeywords(filterText)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.9f)
+                    .fillMaxHeight()
                     .padding(8.dp)
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 标题栏和添加所有按钮
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.setting_provider_page_avaliable_models),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !remoteModels.loading,
-                    ) {
-                        Icon(HugeIcons.Refresh01, contentDescription = "Refresh")
-                    }
-
-                    val unselectedCount = filteredModels.count { model ->
-                        selectedModels.none { it.modelId == model.modelId }
-                    }
-
-                    TextButton(
-                        onClick = {
-                            if (unselectedCount > 0) {
-                                onAllModelSelected(filteredModels)
-                            } else {
-                                onAllModelDeselected(filteredModels)
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (unselectedCount > 0) stringResource(
-                                R.string.setting_provider_page_select_all,
-                                unselectedCount
-                            ) else stringResource(R.string.setting_provider_page_deselect_models)
-                        )
-                    }
-                }
 
                 if (remoteModels.loading) {
                     LinearWavyProgressIndicator(
@@ -1290,13 +1261,13 @@ private fun ModelCard(
     if (dialogState.isEditing) {
         dialogState.currentState?.let { editingModel ->
             val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
-            ModalBottomSheet(
+            RikkaBottomSheet(
                 onDismissRequest = {
                     dialogState.dismiss()
                 },
                 sheetState = sheetState,
                 sheetGesturesEnabled = false,
-                dragHandle = null,
+                title = stringResource(R.string.setting_provider_page_edit_model),
             ) {
                 Column(
                     modifier = Modifier
@@ -1306,26 +1277,6 @@ private fun ModelCard(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    sheetState.hide()
-                                    dialogState.dismiss()
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.CenterStart)
-                        ) {
-                            Icon(HugeIcons.Cancel01, null)
-                        }
-                        Text(
-                            text = stringResource(R.string.setting_provider_page_edit_model),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -1592,12 +1543,13 @@ private fun ProviderOverrideSettings(
 
         // Provider configuration modal
         if (showProviderConfig && editingProvider != null) {
-            ModalBottomSheet(
+            RikkaBottomSheet(
                 onDismissRequest = {
                     showProviderConfig = false
                     editingProvider = null
                 },
                 sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+                title = stringResource(R.string.setting_provider_page_configure_provider_override),
                 // 和服务商详情页同一个底色，里面的分段表单才分得开
                 containerColor = CustomColors.topBarColors.containerColor,
             ) {
@@ -1610,10 +1562,6 @@ private fun ProviderOverrideSettings(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.setting_provider_page_configure_provider_override),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
 
                     Column(
                         modifier = Modifier
