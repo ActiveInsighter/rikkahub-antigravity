@@ -686,7 +686,30 @@ private fun RecordDetailSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        allowPartialExpand = true,
+        title = "记录详情",
+        actions = {
+            IconButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(JsonInstantPretty.encodeToString(record)))
+                },
+            ) {
+                Icon(HugeIcons.Copy01, contentDescription = "复制 JSON", modifier = Modifier.size(18.dp))
+            }
+            if (canEdit) {
+                IconButton(onClick = onEdit) {
+                    Icon(HugeIcons.Edit03, contentDescription = "编辑", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = { showDeleteConfirm = true }) {
+                    Icon(
+                        imageVector = HugeIcons.Delete02,
+                        contentDescription = "删除",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -696,40 +719,6 @@ private fun RecordDetailSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "记录详情",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(JsonInstantPretty.encodeToString(record)))
-                        },
-                    ) {
-                        Icon(HugeIcons.Copy01, contentDescription = "复制 JSON", modifier = Modifier.size(18.dp))
-                    }
-                    if (canEdit) {
-                        FilledTonalIconButton(onClick = onEdit) {
-                            Icon(HugeIcons.Edit03, contentDescription = "编辑", modifier = Modifier.size(18.dp))
-                        }
-                        FilledTonalIconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(
-                                imageVector = HugeIcons.Delete02,
-                                contentDescription = "删除",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -857,7 +846,7 @@ private fun RecordEditorSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        title = title,
     ) {
         Column(
             modifier = Modifier
@@ -867,12 +856,6 @@ private fun RecordEditorSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-
             editableFields.forEach { field ->
                 when (field.type) {
                     "bool" -> {

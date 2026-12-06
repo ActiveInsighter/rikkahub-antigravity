@@ -336,9 +336,8 @@ fun ModelListSheet(
     if (!state.visible) return
 
     val coroutineScope = rememberCoroutineScope()
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    val sheetState = me.rerere.rikkahub.ui.components.ui.rememberRikkaBottomSheetState(
+        allowPartialExpand = true,
     )
 
     fun dismiss() {
@@ -352,12 +351,14 @@ fun ModelListSheet(
         onDismissRequest = {
             state.close()
         },
+        allowPartialExpand = true,
         sheetState = sheetState,
+        title = "选择模型",
     ) {
         Column(
             modifier = Modifier
                 .padding(8.dp)
-                .fillMaxHeight(0.8f)
+                .fillMaxHeight()
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {

@@ -358,12 +358,13 @@ private fun AssistantCreationSheet(
                 state.dismiss()
             },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
-            sheetGesturesEnabled = false
+            sheetGesturesEnabled = false,
+            title = stringResource(R.string.assistant_page_title),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 32.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 OutlinedTextField(

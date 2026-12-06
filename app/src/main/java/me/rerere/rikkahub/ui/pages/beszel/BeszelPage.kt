@@ -998,7 +998,8 @@ private fun BeszelAlertsSheet(
 ) {
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        allowPartialExpand = true,
+        title = "告警中心",
     ) {
         Column(
             modifier = Modifier
@@ -1007,11 +1008,6 @@ private fun BeszelAlertsSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "告警中心",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                fontWeight = FontWeight.Bold,
-            )
             if (state.isLoadingAlerts) {
                 Box(
                     modifier = Modifier
@@ -1109,7 +1105,7 @@ private fun BeszelAccountSheet(
 ) {
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = "连接信息",
     ) {
         Column(
             modifier = Modifier
@@ -1118,11 +1114,6 @@ private fun BeszelAccountSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = "连接信息",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                fontWeight = FontWeight.Bold,
-            )
 
             CardGroup {
                 item(

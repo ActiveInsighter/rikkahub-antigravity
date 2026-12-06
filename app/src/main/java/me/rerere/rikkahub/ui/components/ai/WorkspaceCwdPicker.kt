@@ -75,7 +75,11 @@ fun WorkspaceCwdPickerSheet(
         }
     }
 
-    RikkaBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.workspace_cwd_select_directory),
+        subtitle = stringResource(R.string.workspace_cwd_select_desc),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,15 +87,6 @@ fun WorkspaceCwdPickerSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.workspace_cwd_select_directory),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            )
-            Text(
-                text = stringResource(R.string.workspace_cwd_select_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

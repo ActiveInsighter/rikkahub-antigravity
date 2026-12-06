@@ -125,10 +125,7 @@ internal fun EditedFilesList(
         val fileName = remember(path) { path.substringAfterLast('/') }
         RikkaBottomSheet(
             onDismissRequest = { selectedPath = null },
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-            ),
+            title = fileName,
         ) {
             Column(
                 modifier = Modifier
@@ -136,12 +133,6 @@ internal fun EditedFilesList(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = fileName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 Card(
                     onClick = {
                         val p = selectedPath ?: return@Card

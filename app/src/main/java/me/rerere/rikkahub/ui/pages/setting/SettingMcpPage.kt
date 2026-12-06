@@ -414,7 +414,8 @@ private fun McpImportModal(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+        title = stringResource(R.string.setting_mcp_page_import_title),
+        subtitle = stringResource(R.string.setting_mcp_page_import_desc),
     ) {
         Column(
             modifier = Modifier
@@ -424,12 +425,6 @@ private fun McpImportModal(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(stringResource(R.string.setting_mcp_page_import_title), style = MaterialTheme.typography.titleLarge)
-            Text(
-                stringResource(R.string.setting_mcp_page_import_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             OutlinedTextField(
                 value = jsonText,
                 onValueChange = {

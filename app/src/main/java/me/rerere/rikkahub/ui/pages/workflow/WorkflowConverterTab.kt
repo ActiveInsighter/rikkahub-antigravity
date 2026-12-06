@@ -837,7 +837,10 @@ private fun LibraryPdfPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (LibraryFile) -> Unit,
 ) {
-    RikkaBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "选择资料库中的 PDF",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -846,11 +849,6 @@ private fun LibraryPdfPickerSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = "选择资料库中的 PDF",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             if (files.isEmpty()) {
                 WorkflowEmptyState(
                     icon = HugeIcons.File02,
@@ -916,7 +914,16 @@ private fun ConversionJobDetailSheet(
     onRerun: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    RikkaBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = job.displayTitle,
+        actions = {
+            StatusBadgePill(
+                label = job.status.label,
+                colors = statusToneColors(job.status.tone),
+            )
+        },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -926,24 +933,6 @@ private fun ConversionJobDetailSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = job.displayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                StatusBadgePill(
-                    label = job.status.label,
-                    colors = statusToneColors(job.status.tone),
-                )
-            }
-
             if (job.error.isNotBlank()) {
                 WorkflowErrorBanner(message = job.error, onDismiss = {})
             }

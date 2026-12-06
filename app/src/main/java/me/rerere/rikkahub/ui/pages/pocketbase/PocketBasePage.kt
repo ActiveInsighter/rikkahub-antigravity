@@ -1782,7 +1782,17 @@ private fun PocketBaseLogDetailSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        allowPartialExpand = true,
+        title = "日志详情",
+        actions = {
+            IconButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(JsonInstantPretty.encodeToString(log.rawJson)))
+                },
+            ) {
+                Icon(HugeIcons.Copy01, contentDescription = "复制 JSON")
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -1792,26 +1802,6 @@ private fun PocketBaseLogDetailSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "日志详情",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                FilledTonalButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(JsonInstantPretty.encodeToString(log.rawJson)))
-                    },
-                ) {
-                    Icon(HugeIcons.Copy01, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("复制 JSON")
-                }
-            }
 
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -1894,7 +1884,7 @@ private fun PocketBaseConnectionSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        title = "连接与控制台设置",
     ) {
         Column(
             modifier = Modifier
@@ -1904,11 +1894,6 @@ private fun PocketBaseConnectionSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = "连接与控制台设置",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
 
             Surface(
                 shape = RoundedCornerShape(18.dp),

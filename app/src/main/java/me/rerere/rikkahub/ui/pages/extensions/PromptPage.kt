@@ -827,6 +827,7 @@ private fun LorebookEditSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetGesturesEnabled = false,
+        title = stringResource(R.string.prompt_page_edit_lorebook),
     ) {
         Column(
             modifier = Modifier
@@ -835,11 +836,6 @@ private fun LorebookEditSheet(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = stringResource(R.string.prompt_page_edit_lorebook),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
 
             Column(
                 modifier = Modifier

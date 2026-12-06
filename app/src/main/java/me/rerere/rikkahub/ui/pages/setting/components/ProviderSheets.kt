@@ -44,10 +44,7 @@ internal fun <T> ProviderTypeSheet(
 ) {
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-        )
+        title = title,
     ) {
         Column(
             modifier = Modifier
@@ -56,11 +53,6 @@ internal fun <T> ProviderTypeSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 types.fastForEachIndexed { index, type ->
                     val name = typeName(type)
@@ -108,10 +100,7 @@ internal fun <T> ProviderEditSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-        ),
+        title = title,
     ) {
         Column(
             modifier = Modifier
@@ -121,11 +110,6 @@ internal fun <T> ProviderEditSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
 
             content(current, { current = it }, Modifier.weight(1f))
 

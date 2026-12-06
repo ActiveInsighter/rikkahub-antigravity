@@ -282,10 +282,7 @@ private fun RecommendProviderButton(
     if (showSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showSheet = false },
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-            )
+            title = stringResource(R.string.setting_provider_page_recommend),
         ) {
             Column(
                 modifier = Modifier
@@ -295,11 +292,6 @@ private fun RecommendProviderButton(
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.setting_provider_page_recommend),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     RECOMMENDED_PROVIDERS.fastForEachIndexed { index, provider ->
                         RecommendProviderItem(
@@ -594,10 +586,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
     if (showSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showSheet = false },
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
-            )
+            title = stringResource(R.string.setting_provider_page_add_provider),
         ) {
             Column(
                 modifier = Modifier
@@ -606,11 +595,6 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.setting_provider_page_add_provider),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     templates.fastForEachIndexed { index, template ->
                         Surface(

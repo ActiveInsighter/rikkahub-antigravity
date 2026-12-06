@@ -95,12 +95,25 @@ object RikkaBottomSheetDefaults {
 }
 
 @Composable
+fun rememberRikkaBottomSheetState(
+    allowPartialExpand: Boolean = false,
+    initialValue: SheetValue = SheetValue.Hidden,
+): SheetState = rememberBottomSheetState(
+    initialValue = initialValue,
+    enabledValues = if (allowPartialExpand) {
+        setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
+    } else {
+        setOf(SheetValue.Hidden, SheetValue.Expanded)
+    },
+)
+
+@Composable
 fun RikkaBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    allowPartialExpand: Boolean = false,
+    sheetState: SheetState = rememberRikkaBottomSheetState(
+        allowPartialExpand = allowPartialExpand,
     ),
     title: String? = null,
     subtitle: String? = null,
@@ -178,7 +191,7 @@ fun RikkaBottomSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = 8.dp, bottom = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -203,14 +216,14 @@ fun RikkaBottomSheetTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val hasSubtitle = !subtitle.isNullOrBlank()
-    val minHeight = if (hasSubtitle) 48.dp else 42.dp
+    val minHeight = if (hasSubtitle) 60.dp else 52.dp
 
     Layout(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .padding(horizontal = 12.dp)
-            .padding(bottom = 4.dp),
+            .padding(bottom = 6.dp),
         content = {
             Box(
                 modifier = Modifier.layoutId("left"),
@@ -219,7 +232,7 @@ fun RikkaBottomSheetTopBar(
                 if (showNavigationButton) {
                     IconButton(
                         onClick = onNavigationClick,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         AnimatedContent(
                             targetState = canNavigateBack,
@@ -259,13 +272,13 @@ fun RikkaBottomSheetTopBar(
                                 Icon(
                                     imageVector = HugeIcons.ArrowLeft01,
                                     contentDescription = stringResource(R.string.back),
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             } else {
                                 Icon(
                                     imageVector = HugeIcons.Cancel01,
                                     contentDescription = stringResource(R.string.update_card_close),
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                         }
@@ -305,7 +318,8 @@ fun RikkaBottomSheetTopBar(
                                 Text(
                                     text = currentTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
+                                        fontSize = 19.sp,
+                                        lineHeight = 24.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
                                     maxLines = 1,
@@ -316,11 +330,15 @@ fun RikkaBottomSheetTopBar(
                             if (!currentSubtitle.isNullOrBlank()) {
                                 Text(
                                     text = currentSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 1.dp),
                                 )
                             }
                         }
@@ -511,9 +529,9 @@ fun <T : Any> RikkaMultiLevelBottomSheet(
     navigator: RikkaSheetNavigator<T>,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    allowPartialExpand: Boolean = false,
+    sheetState: SheetState = rememberRikkaBottomSheetState(
+        allowPartialExpand = allowPartialExpand,
     ),
     title: @Composable (T) -> String? = { null },
     subtitle: @Composable (T) -> String? = { null },
@@ -535,6 +553,7 @@ fun <T : Any> RikkaMultiLevelBottomSheet(
     RikkaBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
+        allowPartialExpand = allowPartialExpand,
         sheetState = sheetState,
         title = title(current),
         subtitle = subtitle(current),

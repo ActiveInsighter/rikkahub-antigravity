@@ -209,6 +209,13 @@ private fun PromptEditSheet(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
+        title = title,
+        subtitle = description,
+        actions = {
+            TextButton(onClick = onReset) {
+                Text(stringResource(R.string.setting_model_page_reset_to_default))
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -217,15 +224,6 @@ private fun PromptEditSheet(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -235,12 +233,6 @@ private fun PromptEditSheet(
                     .weight(1f, fill = false),
                 maxLines = 15,
             )
-            TextButton(
-                onClick = onReset,
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Text(stringResource(R.string.setting_model_page_reset_to_default))
-            }
         }
     }
 }

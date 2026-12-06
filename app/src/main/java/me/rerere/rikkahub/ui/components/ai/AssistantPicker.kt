@@ -135,20 +135,16 @@ private fun AssistantPickerSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        allowPartialExpand = true,
+        title = stringResource(R.string.assistant_page_title),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
-                .padding(16.dp),
+                .fillMaxHeight()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = stringResource(R.string.assistant_page_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
 
             // 标签过滤器
             if (settings.assistantTags.isNotEmpty()) {

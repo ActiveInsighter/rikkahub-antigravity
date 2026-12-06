@@ -315,6 +315,7 @@ fun AgentDrawerContent(
                 conversationToMoveFolder = null
             },
             sheetState = folderSheetState,
+            title = stringResource(R.string.chat_page_move_to_folder),
         ) {
             Column(
                 modifier = Modifier
@@ -323,11 +324,6 @@ fun AgentDrawerContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_page_move_to_folder),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
 
                 Surface(
                     onClick = { doMove(null) },
@@ -518,6 +514,7 @@ fun AgentDrawerContent(
         RikkaBottomSheet(
             onDismissRequest = { showHistorySearchSheet = false },
             sheetState = searchSheetState,
+            title = stringResource(R.string.chat_page_history),
         ) {
             Column(
                 modifier = Modifier
@@ -526,10 +523,6 @@ fun AgentDrawerContent(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_page_history),
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 OutlinedTextField(
                     value = historySearchQuery,
                     onValueChange = { historySearchQuery = it },

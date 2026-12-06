@@ -341,7 +341,17 @@ fun WorkflowRunDetailDialog(
     }
 
     queueTextPreview?.let { (eventTitle, queueText) ->
-        RikkaBottomSheet(onDismissRequest = { queueTextPreview = null }) {
+        RikkaBottomSheet(
+            onDismissRequest = { queueTextPreview = null },
+            allowPartialExpand = true,
+            title = "执行内容",
+            subtitle = eventTitle,
+            actions = {
+                IconButton(onClick = { clipboard.setText(AnnotatedString(queueText)) }) {
+                    Icon(HugeIcons.Copy01, contentDescription = "复制")
+                }
+            },
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -350,23 +360,6 @@ fun WorkflowRunDetailDialog(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("执行内容", style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = eventTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { clipboard.setText(AnnotatedString(queueText)) }) {
-                        Icon(HugeIcons.Copy01, contentDescription = "复制")
-                    }
-                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -1115,7 +1108,12 @@ private fun MessageDetailBottomSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        allowPartialExpand = true,
+        title = "消息 $messageNumber",
+        subtitle = actTitle,
+        actions = {
+            StatusBadgePill(label = statusMeta.label, colors = toneColors)
+        },
     ) {
         Column(
             modifier = Modifier
@@ -1125,31 +1123,6 @@ private fun MessageDetailBottomSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("消息 $messageNumber", style = MaterialTheme.typography.headlineSmall)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StatusBadgePill(label = statusMeta.label, colors = toneColors)
-                        Text(
-                            text = actTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
 
             if (isLoading && detail == null) {
                 Box(

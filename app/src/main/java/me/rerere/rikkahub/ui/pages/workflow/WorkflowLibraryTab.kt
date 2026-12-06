@@ -876,7 +876,10 @@ private fun LibraryFolderPickerSheet(
     onSelect: (String) -> Unit,
 ) {
     val flattened = remember(folders) { flattenLibraryFolders(folders) }
-    RikkaBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = title,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -884,11 +887,6 @@ private fun LibraryFolderPickerSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
             Surface(
                 onClick = { onSelect("") },
                 shape = RoundedCornerShape(14.dp),

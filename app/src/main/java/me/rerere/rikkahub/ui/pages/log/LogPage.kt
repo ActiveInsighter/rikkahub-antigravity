@@ -140,7 +140,8 @@ private fun UnifiedLogList(
     selectedLog?.let { log ->
         RikkaBottomSheet(
             onDismissRequest = { selectedLog = null },
-            sheetState = sheetState
+            allowPartialExpand = true,
+            title = "日志详情",
         ) {
             RequestLogDetail(log)
         }

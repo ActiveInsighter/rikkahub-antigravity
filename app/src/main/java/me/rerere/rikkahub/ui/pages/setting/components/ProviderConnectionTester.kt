@@ -288,20 +288,17 @@ private fun TestResultItem(
         }
         RikkaBottomSheet(
             onDismissRequest = { showErrorSheet = false },
-            sheetState = sheetState,
+            allowPartialExpand = true,
+            title = label,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.8f)
+                    .fillMaxHeight()
                     .padding(16.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium
-                )
                 Text(
                     text = state.error.message ?: "Error",
                     style = MaterialTheme.typography.bodyMedium,

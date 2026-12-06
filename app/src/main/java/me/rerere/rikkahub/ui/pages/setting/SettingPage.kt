@@ -501,7 +501,10 @@ private val QQ_GROUPS = listOf(
 @Composable
 private fun QQGroupBottomSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    RikkaBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        title = "交流群",
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

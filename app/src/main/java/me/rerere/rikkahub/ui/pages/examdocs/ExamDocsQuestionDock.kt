@@ -413,7 +413,9 @@ internal fun ExamDocsQuestionDock(
     if (showSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            allowPartialExpand = true,
+            title = "答题卡",
+            subtitle = if (items.isNotEmpty()) "${items.size} 题" else null,
         ) {
             QuestionDockSheetContent(
                 items = items,

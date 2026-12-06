@@ -63,7 +63,7 @@ fun LanguageSelectionDialog(
 ) {
     RikkaBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        title = stringResource(R.string.translation_language_selection_title),
     ) {
         Column(
             modifier = Modifier
@@ -71,12 +71,6 @@ fun LanguageSelectionDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 标题
-            Text(
-                text = stringResource(R.string.translation_language_selection_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.fillMaxWidth()
-            )
 
             // 语言列表
             LazyColumn(

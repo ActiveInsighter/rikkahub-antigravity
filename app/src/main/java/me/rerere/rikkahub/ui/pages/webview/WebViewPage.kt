@@ -154,18 +154,15 @@ fun WebViewPage(url: String, contentId: String) {
     if (showConsoleSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showConsoleSheet = false },
-            sheetState = sheetState
+            allowPartialExpand = true,
+            title = "Console Logs",
+            subtitle = if (state.consoleMessages.isNotEmpty()) "${state.consoleMessages.size} 条" else null,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                Text(
-                    text = "Console Logs",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(bottom = 16.dp)
-                )
 
                 SelectionContainer {
                     LazyColumn {

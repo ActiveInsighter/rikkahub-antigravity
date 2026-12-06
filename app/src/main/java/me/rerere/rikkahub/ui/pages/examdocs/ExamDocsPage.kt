@@ -531,17 +531,20 @@ fun ExamDocsPage(
     }
 
     if (showOutlineSheet) {
+        val headings = document?.headings.orEmpty()
         RikkaBottomSheet(
             onDismissRequest = { showOutlineSheet = false },
+            allowPartialExpand = true,
+            title = "本页大纲",
+            subtitle = if (headings.isNotEmpty()) "${headings.size} 节" else null,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             val activeBlockIndex = lazyToBlockIndex(listState.firstVisibleItemIndex)
-            val activeHeadingIndex = remember(document?.headings, activeBlockIndex) {
-                val headings = document?.headings.orEmpty()
+            val activeHeadingIndex = remember(headings, activeBlockIndex) {
                 headings.indexOfLast { it.blockIndex <= activeBlockIndex }.coerceAtLeast(0)
             }
             ExamDocsOutlineSheet(
-                headings = document?.headings.orEmpty(),
+                headings = headings,
                 activeIndex = activeHeadingIndex,
             ) { heading ->
                 showOutlineSheet = false
@@ -766,35 +769,9 @@ private fun ExamDocsOutlineSheet(
     )
 
     Column(
-        Modifier.fillMaxWidth().fillMaxHeight(0.64f).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                "本页大纲",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.onSurface,
-            )
-            Surface(
-                shape = CircleShape,
-                color = colors.secondaryContainer.copy(alpha = 0.72f),
-            ) {
-                Text(
-                    "${headings.size} 节",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
         LazyColumn(
             state = outlineListState,
             modifier = Modifier.weight(1f),

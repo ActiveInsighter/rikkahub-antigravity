@@ -938,7 +938,25 @@ private fun InspectorBottomSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        allowPartialExpand = true,
+        title = sheet.title,
+        subtitle = sheet.subtitle,
+        actions = {
+            if (!sheet.isLoading && sheet.content.isNotBlank()) {
+                IconButton(
+                    onClick = {
+                        context.writeClipboardText(sheet.content)
+                        toaster.show("已复制到剪贴板", type = ToastType.Success)
+                    },
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Copy01,
+                        contentDescription = "复制",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -947,43 +965,6 @@ private fun InspectorBottomSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = sheet.title,
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = sheet.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!sheet.isLoading && sheet.content.isNotBlank()) {
-                    IconButton(
-                        onClick = {
-                            context.writeClipboardText(sheet.content)
-                            toaster.show("已复制到剪贴板", type = ToastType.Success)
-                        },
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.Copy01,
-                            contentDescription = "复制",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
             if (sheet.isLoading) {
                 Box(
                     modifier = Modifier

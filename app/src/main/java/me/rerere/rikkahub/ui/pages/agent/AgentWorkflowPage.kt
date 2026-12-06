@@ -459,6 +459,7 @@ private fun ScheduleEditorSheet(
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        title = if (initial.id.isBlank()) "新建定时任务" else "编辑定时任务",
     ) {
         Column(
             modifier = Modifier
@@ -468,10 +469,6 @@ private fun ScheduleEditorSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (initial.id.isBlank()) "新建定时任务" else "编辑定时任务",
-                style = MaterialTheme.typography.titleMedium,
-            )
 
             OutlinedTextField(
                 value = title,
