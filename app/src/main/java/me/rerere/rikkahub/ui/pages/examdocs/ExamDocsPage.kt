@@ -33,7 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PermanentNavigationDrawer
@@ -531,14 +531,9 @@ fun ExamDocsPage(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(
+        RikkaBottomSheet(
             onDismissRequest = { showOutlineSheet = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                )
-            },
         ) {
             val activeBlockIndex = lazyToBlockIndex(listState.firstVisibleItemIndex)
             val activeHeadingIndex = remember(document?.headings, activeBlockIndex) {

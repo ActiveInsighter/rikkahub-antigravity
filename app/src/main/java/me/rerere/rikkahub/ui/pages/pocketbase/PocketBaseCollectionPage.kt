@@ -38,7 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -684,7 +684,7 @@ private fun RecordDetailSheet(
     val clipboard = LocalClipboardManager.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
@@ -855,7 +855,7 @@ private fun RecordEditorSheet(
     }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

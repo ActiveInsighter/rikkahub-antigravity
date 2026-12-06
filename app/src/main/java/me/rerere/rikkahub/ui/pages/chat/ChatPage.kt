@@ -19,7 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PermanentNavigationDrawer
@@ -556,50 +556,46 @@ private fun ChatFilesPickerSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
-    ModalBottomSheet(
+    FilesPickerSheet(
         sheetState = filesSheetState,
-        onDismissRequest = { dismissAll() },
-    ) {
-        FilesPicker(
-            conversation = conversation,
-            state = inputState,
-            assistant = assistant,
-            chatModel = chatModel,
-            mcpManager = vm.mcpManager,
-            onCompressContext = vm::handleCompressContext,
-            onUpdateAssistant = vm::updateAssistant,
-            onUpdateWorkspaceCwd = vm::updateWorkspaceCwd,
-            onUpdateSearchMode = { mode ->
-                vm.updateSearch(
-                    enableWebSearch = mode == SearchMode.LOCAL,
-                    builtInSearch = mode == SearchMode.BUILT_IN,
-                )
-            },
-            onUpdateSearchService = { index ->
-                vm.updateSettings { it.copy(searchServiceSelected = index) }
-            },
-            showCompressDialog = showCompressDialog,
-            onShowCompressDialogChange = { showCompressDialog = it },
-            onDismiss = { dismissAll() },
-            onTakePic = attachmentPickerActions.onTakePicture,
-            onPickImage = attachmentPickerActions.onPickImage,
-            onPickVideo = attachmentPickerActions.onPickVideo,
-            onPickAudio = attachmentPickerActions.onPickAudio,
-            onPickFile = attachmentPickerActions.onPickFile,
-            onSketch = attachmentPickerActions.onSketch,
-            onStartVoiceMode = if (
-                setting.getSelectedASRProvider()?.supportsServerVadVoiceMode == true &&
-                voiceState.phase == VoicePhase.Off
-            ) {
-                {
-                    dismissAll()
-                    focusManager.clearFocus(force = true)
-                    keyboardController?.hide()
-                    onStartVoiceMode()
-                }
-            } else null,
-        )
-    }
+        conversation = conversation,
+        state = inputState,
+        assistant = assistant,
+        chatModel = chatModel,
+        mcpManager = vm.mcpManager,
+        onCompressContext = vm::handleCompressContext,
+        onUpdateAssistant = vm::updateAssistant,
+        onUpdateWorkspaceCwd = vm::updateWorkspaceCwd,
+        onUpdateSearchMode = { mode ->
+            vm.updateSearch(
+                enableWebSearch = mode == SearchMode.LOCAL,
+                builtInSearch = mode == SearchMode.BUILT_IN,
+            )
+        },
+        onUpdateSearchService = { index ->
+            vm.updateSettings { it.copy(searchServiceSelected = index) }
+        },
+        showCompressDialog = showCompressDialog,
+        onShowCompressDialogChange = { showCompressDialog = it },
+        onDismiss = { dismissAll() },
+        onTakePic = attachmentPickerActions.onTakePicture,
+        onPickImage = attachmentPickerActions.onPickImage,
+        onPickVideo = attachmentPickerActions.onPickVideo,
+        onPickAudio = attachmentPickerActions.onPickAudio,
+        onPickFile = attachmentPickerActions.onPickFile,
+        onSketch = attachmentPickerActions.onSketch,
+        onStartVoiceMode = if (
+            setting.getSelectedASRProvider()?.supportsServerVadVoiceMode == true &&
+            voiceState.phase == VoicePhase.Off
+        ) {
+            {
+                dismissAll()
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                onStartVoiceMode()
+            }
+        } else null,
+    )
 }
 
 @Composable

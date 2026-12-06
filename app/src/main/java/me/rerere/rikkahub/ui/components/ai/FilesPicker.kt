@@ -85,6 +85,14 @@ import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.workspace.WorkspaceShellStatus
 import org.koin.compose.koinInject
 
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheetStack
+import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaSheetNavigator
+import me.rerere.rikkahub.ui.components.ui.rememberRikkaSheetNavigator
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
+
 @Composable
 internal fun AgentFilesPicker(
     onTakePic: () -> Unit,
@@ -113,8 +121,7 @@ internal fun AgentFilesPicker(
     }
 }
 
-// 顺序决定切换方向：往后是进入下一级，往前是返回
-private enum class FilesPickerPage {
+internal enum class FilesPickerPage {
     MAIN,
     MCP,
     EXTENSIONS,
@@ -122,14 +129,79 @@ private enum class FilesPickerPage {
     SEARCH_PROVIDER,
 }
 
-private val FilesPickerPage.parent: FilesPickerPage
-    get() = when (this) {
-        FilesPickerPage.SEARCH_PROVIDER -> FilesPickerPage.SEARCH
-        else -> FilesPickerPage.MAIN
+@Composable
+internal fun FilesPickerSheet(
+    conversation: Conversation,
+    assistant: Assistant,
+    chatModel: Model?,
+    state: ChatInputState,
+    mcpManager: McpManager,
+    onCompressContext: (additionalPrompt: String, keepRecentMessages: Int) -> Unit,
+    onUpdateAssistant: (Assistant) -> Unit,
+    onUpdateWorkspaceCwd: (String?) -> Unit,
+    onUpdateSearchMode: (SearchMode) -> Unit,
+    onUpdateSearchService: (Int) -> Unit,
+    showCompressDialog: Boolean,
+    onShowCompressDialogChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onTakePic: () -> Unit,
+    onPickImage: () -> Unit,
+    onPickVideo: () -> Unit,
+    onPickAudio: () -> Unit,
+    onPickFile: () -> Unit,
+    onSketch: () -> Unit,
+    onStartVoiceMode: (() -> Unit)? = null,
+    sheetState: SheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    ),
+) {
+    val navigator = rememberRikkaSheetNavigator(FilesPickerPage.MAIN)
+    RikkaMultiLevelBottomSheet(
+        navigator = navigator,
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        title = { page ->
+            when (page) {
+                FilesPickerPage.MAIN -> null
+                FilesPickerPage.MCP -> stringResource(R.string.mcp_picker_title)
+                FilesPickerPage.EXTENSIONS -> stringResource(R.string.assistant_page_tab_extensions)
+                FilesPickerPage.SEARCH -> stringResource(R.string.use_web_search)
+                FilesPickerPage.SEARCH_PROVIDER -> stringResource(R.string.search_picker_select_provider)
+            }
+        },
+    ) { currentPage ->
+        FilesPickerContent(
+            currentPage = currentPage,
+            navigator = navigator,
+            conversation = conversation,
+            assistant = assistant,
+            chatModel = chatModel,
+            state = state,
+            mcpManager = mcpManager,
+            onCompressContext = onCompressContext,
+            onUpdateAssistant = onUpdateAssistant,
+            onUpdateWorkspaceCwd = onUpdateWorkspaceCwd,
+            onUpdateSearchMode = onUpdateSearchMode,
+            onUpdateSearchService = onUpdateSearchService,
+            showCompressDialog = showCompressDialog,
+            onShowCompressDialogChange = onShowCompressDialogChange,
+            onDismiss = onDismiss,
+            onTakePic = onTakePic,
+            onPickImage = onPickImage,
+            onPickVideo = onPickVideo,
+            onPickAudio = onPickAudio,
+            onPickFile = onPickFile,
+            onSketch = onSketch,
+            onStartVoiceMode = onStartVoiceMode,
+        )
     }
+}
 
 @Composable
-internal fun FilesPicker(
+internal fun FilesPickerContent(
+    currentPage: FilesPickerPage,
+    navigator: RikkaSheetNavigator<FilesPickerPage>,
     conversation: Conversation,
     // 会话视角下的助手和模型：会话开始后以会话上固定的配置为准
     assistant: Assistant,
@@ -164,62 +236,40 @@ internal fun FilesPicker(
     val showCwd = boundWorkspace != null && boundWorkspace.shellStatus == WorkspaceShellStatus.READY.name
     var showCwdSheet by remember { mutableStateOf(false) }
 
-    var page by remember { mutableStateOf(FilesPickerPage.MAIN) }
-    // 在子页面时，返回键回到上一级而不是关闭 sheet
-    BackHandler(enabled = page != FilesPickerPage.MAIN) {
-        page = page.parent
-    }
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = {
-            if (targetState > initialState) {
-                slideInHorizontally { it } + fadeIn() togetherWith
-                    slideOutHorizontally { -it } + fadeOut()
-            } else {
-                slideInHorizontally { -it } + fadeIn() togetherWith
-                    slideOutHorizontally { it } + fadeOut()
-            }
-        },
-        label = "FilesPickerPage"
-    ) { currentPage ->
-        when (currentPage) {
-            FilesPickerPage.MCP -> McpPickerPage(
-                assistant = assistant,
-                servers = settings.mcpServers,
-                mcpManager = mcpManager,
-                onUpdateAssistant = onUpdateAssistant,
-                onBack = { page = FilesPickerPage.MAIN },
-            )
+    when (currentPage) {
+        FilesPickerPage.MCP -> McpPickerPage(
+            assistant = assistant,
+            servers = settings.mcpServers,
+            mcpManager = mcpManager,
+            onUpdateAssistant = onUpdateAssistant,
+        )
 
-            FilesPickerPage.EXTENSIONS -> ExtensionPickerPage(
-                assistant = assistant,
-                settings = settings,
-                onUpdateAssistant = onUpdateAssistant,
-                onBack = { page = FilesPickerPage.MAIN },
-                onDismissAll = onDismiss,
-            )
+        FilesPickerPage.EXTENSIONS -> ExtensionPickerPage(
+            assistant = assistant,
+            settings = settings,
+            onUpdateAssistant = onUpdateAssistant,
+            onDismissAll = onDismiss,
+        )
 
-            FilesPickerPage.SEARCH -> SearchPickerPage(
-                enableSearch = assistant.enableWebSearch,
-                settings = settings,
-                model = chatModel,
-                onUpdateSearchMode = onUpdateSearchMode,
-                onSelectProvider = { page = FilesPickerPage.SEARCH_PROVIDER },
-                onBack = { page = FilesPickerPage.MAIN },
-                onDismissAll = onDismiss,
-            )
+        FilesPickerPage.SEARCH -> SearchPickerPage(
+            enableSearch = assistant.enableWebSearch,
+            settings = settings,
+            model = chatModel,
+            onUpdateSearchMode = onUpdateSearchMode,
+            onSelectProvider = { navigator.push(FilesPickerPage.SEARCH_PROVIDER) },
+            onDismissAll = onDismiss,
+        )
 
-            FilesPickerPage.SEARCH_PROVIDER -> SearchProviderPicker(
-                settings = settings,
-                onUpdateSearchService = { index ->
-                    onUpdateSearchService(index)
-                    page = FilesPickerPage.SEARCH
-                },
-                onBack = { page = FilesPickerPage.SEARCH },
-            )
+        FilesPickerPage.SEARCH_PROVIDER -> SearchProviderPicker(
+            settings = settings,
+            onUpdateSearchService = { index ->
+                onUpdateSearchService(index)
+                navigator.pop()
+            },
+        )
 
-            // 矮屏上放不下时可以滚动，避免底部的压缩对话等入口被挤出屏幕
-            FilesPickerPage.MAIN -> Column(
+        // 矮屏上放不下时可以滚动，避免底部的压缩对话等入口被挤出屏幕
+        FilesPickerPage.MAIN -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
@@ -258,7 +308,7 @@ internal fun FilesPicker(
                         settings = settings,
                         model = chatModel,
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
-                        onClick = { page = FilesPickerPage.SEARCH },
+                        onClick = { navigator.push(FilesPickerPage.SEARCH) },
                     )
 
                     if (showWorkspace) {
@@ -312,7 +362,7 @@ internal fun FilesPicker(
                             servers = settings.mcpServers,
                             mcpManager = mcpManager,
                             shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
-                            onClick = { page = FilesPickerPage.MCP },
+                            onClick = { navigator.push(FilesPickerPage.MCP) },
                         )
                     }
 
@@ -323,7 +373,7 @@ internal fun FilesPicker(
                             assistant.lorebookIds.size +
                             assistant.enabledSkills.size
                     SegmentedListItem(
-                        onClick = { page = FilesPickerPage.EXTENSIONS },
+                        onClick = { navigator.push(FilesPickerPage.EXTENSIONS) },
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         leadingContent = {
                             Icon(
@@ -387,7 +437,6 @@ internal fun FilesPicker(
                     }
                 }
             }
-        }
     }
 
     if (showCwdSheet && boundWorkspace != null) {
@@ -495,7 +544,6 @@ private fun ExtensionPickerPage(
     assistant: Assistant,
     settings: Settings,
     onUpdateAssistant: (Assistant) -> Unit,
-    onBack: () -> Unit,
     onDismissAll: () -> Unit,
 ) {
     val navController = LocalNavController.current
@@ -506,14 +554,6 @@ private fun ExtensionPickerPage(
             .fillMaxHeight(0.75f)
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.assistant_page_tab_extensions),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         ExtensionSelector(
             assistant = assistant,
             settings = settings,

@@ -139,7 +139,6 @@ internal fun SearchPickerPage(
     model: Model?,
     onUpdateSearchMode: (SearchMode) -> Unit,
     onSelectProvider: () -> Unit,
-    onBack: () -> Unit,
     onDismissAll: () -> Unit,
 ) {
     Column(
@@ -147,14 +146,6 @@ internal fun SearchPickerPage(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.use_web_search),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         SearchPicker(
             enableSearch = enableSearch,
             settings = settings,
@@ -357,7 +348,6 @@ private fun SearchMode.shape(): RoundedPolygon = when (this) {
 internal fun SearchProviderPicker(
     settings: Settings,
     onUpdateSearchService: (Int) -> Unit,
-    onBack: () -> Unit,
 ) {
     val services = settings.searchServices
     Column(
@@ -366,14 +356,6 @@ internal fun SearchProviderPicker(
             .fillMaxHeight(0.7f)
             .padding(horizontal = 16.dp),
     ) {
-        SheetHeader(
-            title = stringResource(R.string.search_picker_select_provider),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()

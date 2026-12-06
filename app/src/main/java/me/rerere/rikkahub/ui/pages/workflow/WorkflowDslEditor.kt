@@ -31,7 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -619,7 +619,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showScheduleSheet) {
-        ModalBottomSheet(onDismissRequest = { showScheduleSheet = false }) {
+        RikkaBottomSheet(onDismissRequest = { showScheduleSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -680,7 +680,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showVariableSheet) {
-        ModalBottomSheet(onDismissRequest = { showVariableSheet = false }) {
+        RikkaBottomSheet(onDismissRequest = { showVariableSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -720,7 +720,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showOutlineSheet) {
-        ModalBottomSheet(onDismissRequest = { showOutlineSheet = false }) {
+        RikkaBottomSheet(onDismissRequest = { showOutlineSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,7 +783,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showDiagnosticsSheet) {
-        ModalBottomSheet(onDismissRequest = { showDiagnosticsSheet = false }) {
+        RikkaBottomSheet(onDismissRequest = { showDiagnosticsSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -830,7 +830,7 @@ fun WorkflowDslEditorDialog(
     }
 
     if (showHelpSheet) {
-        ModalBottomSheet(onDismissRequest = { showHelpSheet = false }) {
+        RikkaBottomSheet(onDismissRequest = { showHelpSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -40,7 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -837,7 +837,7 @@ private fun LibraryPdfPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (LibraryFile) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -916,7 +916,7 @@ private fun ConversionJobDetailSheet(
     onRerun: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

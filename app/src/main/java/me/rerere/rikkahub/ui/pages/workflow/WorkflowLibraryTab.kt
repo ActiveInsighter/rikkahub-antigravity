@@ -36,7 +36,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -876,7 +876,7 @@ private fun LibraryFolderPickerSheet(
     onSelect: (String) -> Unit,
 ) {
     val flattened = remember(folders) { flattenLibraryFolders(folders) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    RikkaBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

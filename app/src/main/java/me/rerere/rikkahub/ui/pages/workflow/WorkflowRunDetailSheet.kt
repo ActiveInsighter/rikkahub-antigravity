@@ -35,7 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -341,7 +341,7 @@ fun WorkflowRunDetailDialog(
     }
 
     queueTextPreview?.let { (eventTitle, queueText) ->
-        ModalBottomSheet(onDismissRequest = { queueTextPreview = null }) {
+        RikkaBottomSheet(onDismissRequest = { queueTextPreview = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1113,7 +1113,7 @@ private fun MessageDetailBottomSheet(
     val statusMeta = detail?.statusMeta(eventActive) ?: summary.statusMeta(eventActive)
     val toneColors = statusToneColors(statusMeta.tone)
 
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
