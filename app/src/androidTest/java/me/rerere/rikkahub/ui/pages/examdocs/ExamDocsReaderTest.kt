@@ -214,8 +214,9 @@ class ExamDocsReaderTest {
                         contentWindowInsets = { WindowInsets(top = 80.dp) },
                     ) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val contentHeight = solutionHeight ?: (maxHeight + 100.dp)
                             Column(Modifier.testTag("solution-body").verticalScroll(scroll)) {
-                                Spacer(Modifier.height(solutionHeight ?: (maxHeight + 100.dp)))
+                                Spacer(Modifier.height(contentHeight))
                             }
                         }
                     }
@@ -230,7 +231,7 @@ class ExamDocsReaderTest {
         val body = compose.onNodeWithTag("solution-body")
 
         body.performTouchInput {
-            swipeUp(startY = centerY, endY = centerY - 25.dp.toPx(), durationMillis = 400)
+            swipeUp(startY = centerY, endY = centerY - 18.dp.toPx(), durationMillis = 400)
         }
         compose.runOnIdle {
             assertEquals(SheetValue.Expanded, state.currentValue)
@@ -238,7 +239,7 @@ class ExamDocsReaderTest {
             assertEquals(scroll.maxValue, scroll.value)
         }
         body.performTouchInput {
-            swipeDown(startY = centerY, endY = centerY + 25.dp.toPx(), durationMillis = 400)
+            swipeDown(startY = centerY, endY = centerY + 32.dp.toPx(), durationMillis = 400)
         }
         compose.runOnIdle {
             assertEquals(SheetValue.Expanded, state.currentValue)
