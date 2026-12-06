@@ -83,10 +83,7 @@ import kotlin.math.roundToInt
 private const val INLINE_MAX_HEIGHT = 680
 private const val RENDER_TIMEOUT_MS = 12_000L
 
-private val mermaidRenderCache = object : LruCacheCompat(4 * 1024 * 1024)
-
-private open class LruCacheCompat(maxSize: Int) :
-    android.util.LruCache<Pair<String, String>, MermaidDiagram>(maxSize) {
+private val mermaidRenderCache = object : android.util.LruCache<Pair<String, String>, MermaidDiagram>(4 * 1024 * 1024) {
     override fun sizeOf(key: Pair<String, String>, value: MermaidDiagram): Int =
         2 * (key.first.length + key.second.length + value.svg.length) + value.svgBytes.size
 }
