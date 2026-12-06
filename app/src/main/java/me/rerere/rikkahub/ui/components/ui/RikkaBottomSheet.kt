@@ -24,13 +24,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
@@ -57,9 +54,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -126,6 +127,38 @@ fun rememberRikkaBottomSheetState(
     confirmValueChange = confirmValueChange,
 )
 
+/**
+ * 防止内部可滚动区域在触顶/回弹/惯性滑动时把剩余手势直接泄漏给 ModalBottomSheet，
+ * 导致弹窗在临界高度下频繁上下抖动；仅当手势本身从顶部开始向下拖动时才允许拖拽关闭弹窗。
+ */
+private class SheetInnerScrollGuard : NestedScrollConnection {
+    private var consumedInnerScrollInGesture = false
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source == NestedScrollSource.SideEffect) {
+            return available
+        }
+        if (consumed.y != 0f) {
+            consumedInnerScrollInGesture = true
+        }
+        return if (consumedInnerScrollInGesture && available.y > 0f) {
+            Offset(0f, available.y)
+        } else {
+            Offset.Zero
+        }
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val shouldConsume = consumedInnerScrollInGesture && available.y > 0f
+        consumedInnerScrollInGesture = false
+        return if (shouldConsume) Velocity(0f, available.y) else Velocity.Zero
+    }
+}
+
 @Composable
 fun RikkaBottomSheet(
     onDismissRequest: () -> Unit,
@@ -149,23 +182,26 @@ fun RikkaBottomSheet(
     contentColor: Color = contentColorFor(containerColor),
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
-    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     var isDismissing by remember { mutableStateOf(false) }
+    val innerScrollGuard = remember { SheetInnerScrollGuard() }
 
     val dismissWithAnimation: () -> Unit = {
         if (!isDismissing) {
             isDismissing = true
             scope.launch {
                 try {
-                    sheetState.hide()
-                    if (!sheetState.isVisible) currentOnDismissRequest()
+                    if (sheetState.isVisible) {
+                        sheetState.hide()
+                    }
                 } finally {
                     isDismissing = false
+                    currentOnDismissRequest()
                 }
             }
         }
@@ -173,11 +209,7 @@ fun RikkaBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = currentOnDismissRequest,
-        modifier = modifier.composed {
-            // Reserve the top inset outside the draggable surface. Inside the sheet it is
-            // consumed as the offset changes, which can resize wrap-content sheets mid-drag.
-            Modifier.windowInsetsPadding(contentWindowInsets().only(WindowInsetsSides.Top))
-        },
+        modifier = modifier,
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = sheetGesturesEnabled,
@@ -212,7 +244,8 @@ fun RikkaBottomSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f, fill = false)
+                .nestedScroll(innerScrollGuard),
         ) {
             IsolatedSelectionBoundary {
                 Column(
@@ -543,7 +576,7 @@ fun <T : Any> RikkaMultiLevelBottomSheet(
     contentColor: Color = contentColorFor(containerColor),
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
-    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable (T) -> Unit,
 ) {
