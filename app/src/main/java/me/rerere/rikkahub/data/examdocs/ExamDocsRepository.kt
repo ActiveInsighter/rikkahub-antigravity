@@ -485,7 +485,11 @@ class ExamDocsRepository internal constructor(
                 }
             }?.takeIf { expected == null || it.hash == expected }
         if (!refresh && cached?.currentCache == true) {
-            if (row?.prefetched == true) cacheOperation { cacheDao.promoteResource(site.baseUrl, key) }
+            if (row.prefetched) {
+                cacheOperation { cacheDao.promoteResource(site.baseUrl, key, System.currentTimeMillis()) }
+            } else if (expected != null && key != "directory") {
+                cacheOperation { cacheDao.touchResource(site.baseUrl, key, System.currentTimeMillis()) }
+            }
             return@withLock cached
         }
 

@@ -143,6 +143,22 @@ class DocsProgressStorageTest {
     }
 
     @Test
+    fun keepsPrefetchSpaceAfterFillingTheReadCache() = runBlocking {
+        val site = exam.baseUrl
+        for (number in 1..160) {
+            dao.putResource(DocsCachedResource(site, "read/$number", "", byteArrayOf(0), number.toLong()))
+        }
+        dao.putResource(DocsCachedResource(site, "prefetched", "", byteArrayOf(0), 161, prefetched = true))
+        dao.pruneResources()
+        assertTrue(dao.resource(site, "prefetched")?.prefetched == true)
+        assertTrue(dao.resource(site, "read/1") != null)
+
+        dao.promoteResource(site, "prefetched", 162)
+        assertFalse(requireNotNull(dao.resource(site, "prefetched")).prefetched)
+        assertNull(dao.resource(site, "read/1"))
+    }
+
+    @Test
     fun savesGuestDraftsIndependentlyPerSiteAndHidesThemFromSignedInReaders() = runBlocking {
         val examPage = DocsPageKey(exam.baseUrl, DOCS_GUEST, question.documentPath)
         val studyPage = examPage.copy(site = study.baseUrl)

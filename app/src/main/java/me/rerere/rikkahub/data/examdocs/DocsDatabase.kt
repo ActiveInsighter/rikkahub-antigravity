@@ -99,14 +99,27 @@ internal interface DocsDao {
 
     @Query("""
         DELETE FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions') AND rowid NOT IN (
-            SELECT rowid FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions')
-            ORDER BY prefetched, fetchedAt DESC, rowid DESC LIMIT 160
+            SELECT rowid FROM (
+                SELECT rowid FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions') AND prefetched = 0
+                ORDER BY fetchedAt DESC, rowid DESC LIMIT 160
+            )
+            UNION ALL
+            SELECT rowid FROM (
+                SELECT rowid FROM DocsCachedResource WHERE resource NOT IN ('directory', 'versions') AND prefetched = 1
+                ORDER BY fetchedAt DESC, rowid DESC LIMIT 16
+            )
         )
     """)
     suspend fun pruneResources()
 
-    @Query("UPDATE DocsCachedResource SET prefetched = 0 WHERE site = :site AND resource = :resource AND prefetched = 1")
-    suspend fun promoteResource(site: String, resource: String)
+    @Query("UPDATE DocsCachedResource SET prefetched = 0, fetchedAt = :accessedAt WHERE site = :site AND resource = :resource")
+    suspend fun markResourceRead(site: String, resource: String, accessedAt: Long)
+
+    @Transaction
+    suspend fun promoteResource(site: String, resource: String, accessedAt: Long) {
+        markResourceRead(site, resource, accessedAt)
+        pruneResources()
+    }
 
     @Query("UPDATE DocsCachedResource SET fetchedAt = :checkedAt WHERE site = :site AND resource = :resource")
     suspend fun touchResource(site: String, resource: String, checkedAt: Long)
