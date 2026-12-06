@@ -215,7 +215,12 @@ class ExamDocsReaderTest {
                     ) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val contentHeight = solutionHeight ?: (maxHeight + 100.dp)
-                            Column(Modifier.testTag("solution-body").verticalScroll(scroll)) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("solution-body")
+                                    .verticalScroll(scroll),
+                            ) {
                                 Spacer(Modifier.height(contentHeight))
                             }
                         }
