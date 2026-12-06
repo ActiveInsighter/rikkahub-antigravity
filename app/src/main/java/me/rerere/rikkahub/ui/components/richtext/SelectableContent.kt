@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import me.rerere.bettertext.text.BetterSelectionContainer
+import me.rerere.bettertext.text.LocalSelectionRegistry
 
 private val LocalInSelectionContainer = staticCompositionLocalOf { false }
 
@@ -23,4 +24,17 @@ fun SelectableContent(content: @Composable () -> Unit) {
             CompositionLocalProvider(LocalInSelectionContainer provides true, content)
         }
     }
+}
+
+/**
+ * 在独立窗口（如 ModalBottomSheet / Dialog）边界重置选择容器上下文，
+ * 防止新窗口里的 BetterText 注册到外层窗口的 SelectionRegistry 导致跨层级坐标比较崩溃。
+ */
+@Composable
+fun IsolatedSelectionBoundary(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalInSelectionContainer provides false,
+        LocalSelectionRegistry provides null,
+        content = content,
+    )
 }

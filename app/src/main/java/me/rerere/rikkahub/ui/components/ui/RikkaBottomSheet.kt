@@ -42,7 +42,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -50,11 +50,16 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -63,8 +68,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -72,6 +79,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.ui.components.richtext.IsolatedSelectionBoundary
 
 object RikkaBottomSheetDefaults {
     val TopCornerRadius: Dp = 44.dp
@@ -87,6 +95,22 @@ object RikkaBottomSheetDefaults {
     val NavigationSlideEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
     val NavigationFadeInEasing = CubicBezierEasing(0.0f, 0.0f, 0.0f, 1.0f)
 
+    fun <T> navFadeInSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = NAVIGATION_FADE_IN_DURATION_MS,
+        delayMillis = NAVIGATION_FADE_OUT_DURATION_MS,
+        easing = NavigationFadeInEasing,
+    )
+
+    fun <T> navFadeOutSpec(): FiniteAnimationSpec<T> = tween(
+        durationMillis = NAVIGATION_FADE_OUT_DURATION_MS,
+        easing = LinearEasing,
+    )
+
+    fun navSlideSpec(): FiniteAnimationSpec<IntOffset> = tween(
+        durationMillis = NAVIGATION_SLIDE_DURATION_MS,
+        easing = NavigationSlideEasing,
+    )
+
     fun <T> sizeSpringSpec(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = spring(
         dampingRatio = 0.9f,
         stiffness = 700f,
@@ -97,15 +121,47 @@ object RikkaBottomSheetDefaults {
 @Composable
 fun rememberRikkaBottomSheetState(
     allowPartialExpand: Boolean = false,
-    initialValue: SheetValue = SheetValue.Hidden,
-): SheetState = rememberBottomSheetState(
-    initialValue = initialValue,
-    enabledValues = if (allowPartialExpand) {
-        setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
-    } else {
-        setOf(SheetValue.Hidden, SheetValue.Expanded)
-    },
+    confirmValueChange: (SheetValue) -> Boolean = { true },
+): SheetState = rememberModalBottomSheetState(
+    skipPartiallyExpanded = !allowPartialExpand,
+    confirmValueChange = confirmValueChange,
 )
+
+/**
+ * 防止内部可滚动区域在触顶/回弹/惯性滑动时把剩余手势直接泄漏给 ModalBottomSheet，
+ * 导致弹窗在临界高度下频繁上下抖动；仅当手势本身从顶部开始向下拖动时才允许拖拽关闭弹窗。
+ */
+private class SheetInnerScrollGuard : NestedScrollConnection {
+    private var consumedInnerScrollInGesture = false
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source == NestedScrollSource.SideEffect) {
+            return available
+        }
+        if (consumed.y != 0f) {
+            consumedInnerScrollInGesture = true
+        }
+        return if (consumedInnerScrollInGesture && available.y > 0f) {
+            Offset(0f, available.y)
+        } else {
+            Offset.Zero
+        }
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        consumedInnerScrollInGesture = false
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        consumedInnerScrollInGesture = false
+        return if (available.y > 0f) Velocity(0f, available.y) else Velocity.Zero
+    }
+}
 
 @Composable
 fun RikkaBottomSheet(
@@ -135,18 +191,28 @@ fun RikkaBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    var isDismissing by remember { mutableStateOf(false) }
+    val innerScrollGuard = remember { SheetInnerScrollGuard() }
+
     val dismissWithAnimation: () -> Unit = {
-        scope.launch {
-            try {
-                sheetState.hide()
-            } finally {
-                onDismissRequest()
+        if (!isDismissing) {
+            isDismissing = true
+            scope.launch {
+                try {
+                    if (sheetState.isVisible) {
+                        sheetState.hide()
+                    }
+                } finally {
+                    isDismissing = false
+                    currentOnDismissRequest()
+                }
             }
         }
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = currentOnDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
@@ -160,26 +226,34 @@ fun RikkaBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
-        if (showDragHandle) {
-            RikkaBottomSheetDragHandle()
-        }
-        if (showTopBar) {
-            RikkaBottomSheetTopBar(
-                title = title,
-                subtitle = subtitle,
-                canNavigateBack = canNavigateBack,
-                showNavigationButton = showNavigationButton,
-                onNavigationClick = {
-                    if (canNavigateBack && onNavigateBack != null) {
-                        onNavigateBack()
-                    } else {
-                        dismissWithAnimation()
-                    }
-                },
-                actions = actions,
+        IsolatedSelectionBoundary {
+            if (showDragHandle) {
+                RikkaBottomSheetDragHandle()
+            }
+            if (showTopBar) {
+                RikkaBottomSheetTopBar(
+                    title = title,
+                    subtitle = subtitle,
+                    canNavigateBack = canNavigateBack,
+                    showNavigationButton = showNavigationButton,
+                    onNavigationClick = {
+                        if (canNavigateBack && onNavigateBack != null) {
+                            onNavigateBack()
+                        } else {
+                            dismissWithAnimation()
+                        }
+                    },
+                    actions = actions,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .nestedScroll(innerScrollGuard),
+                content = content,
             )
         }
-        content()
     }
 }
 
@@ -205,6 +279,8 @@ fun RikkaBottomSheetDragHandle(
     }
 }
 
+private enum class TopBarSlot { Left, Center, Right }
+
 @Composable
 fun RikkaBottomSheetTopBar(
     title: String? = null,
@@ -226,7 +302,7 @@ fun RikkaBottomSheetTopBar(
             .padding(bottom = 6.dp),
         content = {
             Box(
-                modifier = Modifier.layoutId("left"),
+                modifier = Modifier.layoutId(TopBarSlot.Left),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (showNavigationButton) {
@@ -238,73 +314,46 @@ fun RikkaBottomSheetTopBar(
                             targetState = canNavigateBack,
                             transitionSpec = {
                                 (
-                                    fadeIn(
-                                        tween(
-                                            durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_IN_DURATION_MS,
-                                            delayMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                                            easing = RikkaBottomSheetDefaults.NavigationFadeInEasing,
-                                        ),
-                                    ) + scaleIn(
-                                        initialScale = 0.82f,
-                                        animationSpec = tween(
-                                            durationMillis = RikkaBottomSheetDefaults.NAVIGATION_SLIDE_DURATION_MS,
-                                            easing = RikkaBottomSheetDefaults.NavigationSlideEasing,
-                                        ),
-                                    )
+                                    fadeIn(RikkaBottomSheetDefaults.navFadeInSpec()) +
+                                        scaleIn(
+                                            initialScale = 0.82f,
+                                            animationSpec = tween(
+                                                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_SLIDE_DURATION_MS,
+                                                easing = RikkaBottomSheetDefaults.NavigationSlideEasing,
+                                            ),
+                                        )
                                     ) togetherWith (
-                                    fadeOut(
-                                        tween(
-                                            durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                                            easing = LinearEasing,
-                                        ),
-                                    ) + scaleOut(
-                                        targetScale = 0.82f,
-                                        animationSpec = tween(
-                                            durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                                            easing = LinearEasing,
-                                        ),
-                                    )
+                                    fadeOut(RikkaBottomSheetDefaults.navFadeOutSpec()) +
+                                        scaleOut(
+                                            targetScale = 0.82f,
+                                            animationSpec = RikkaBottomSheetDefaults.navFadeOutSpec(),
+                                        )
                                     )
                             },
                             label = "SheetNavIcon",
                         ) { isBack ->
-                            if (isBack) {
-                                Icon(
-                                    imageVector = HugeIcons.ArrowLeft01,
-                                    contentDescription = stringResource(R.string.back),
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = HugeIcons.Cancel01,
-                                    contentDescription = stringResource(R.string.update_card_close),
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isBack) HugeIcons.ArrowLeft01 else HugeIcons.Cancel01,
+                                contentDescription = stringResource(
+                                    if (isBack) R.string.back else R.string.update_card_close,
+                                ),
+                                modifier = Modifier.size(24.dp),
+                            )
                         }
                     }
                 }
             }
 
             Box(
-                modifier = Modifier.layoutId("center"),
+                modifier = Modifier.layoutId(TopBarSlot.Center),
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
                     targetState = title to subtitle,
                     transitionSpec = {
-                        fadeIn(
-                            tween(
-                                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_IN_DURATION_MS,
-                                delayMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                                easing = RikkaBottomSheetDefaults.NavigationFadeInEasing,
-                            ),
-                        ) togetherWith fadeOut(
-                            tween(
-                                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                                easing = LinearEasing,
-                            ),
-                        ) using SizeTransform(clip = false)
+                        fadeIn(RikkaBottomSheetDefaults.navFadeInSpec()) togetherWith
+                            fadeOut(RikkaBottomSheetDefaults.navFadeOutSpec()) using
+                            SizeTransform(clip = false)
                     },
                     contentAlignment = Alignment.Center,
                     label = "SheetTopBarTitle",
@@ -347,7 +396,7 @@ fun RikkaBottomSheetTopBar(
             }
 
             Row(
-                modifier = Modifier.layoutId("right"),
+                modifier = Modifier.layoutId(TopBarSlot.Right),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 content = actions,
@@ -355,17 +404,14 @@ fun RikkaBottomSheetTopBar(
         },
     ) { measurables, constraints ->
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val leftPlaceable = measurables.first { it.layoutId == "left" }.measure(looseConstraints)
-        val rightPlaceable = measurables.first { it.layoutId == "right" }.measure(looseConstraints)
+        val leftPlaceable = measurables.first { it.layoutId == TopBarSlot.Left }.measure(looseConstraints)
+        val rightPlaceable = measurables.first { it.layoutId == TopBarSlot.Right }.measure(looseConstraints)
 
         val gap = 8.dp.roundToPx()
         val availableCenterWidth = (
-            constraints.maxWidth -
-                leftPlaceable.width -
-                rightPlaceable.width -
-                gap * 2
+            constraints.maxWidth - leftPlaceable.width - rightPlaceable.width - gap * 2
             ).coerceAtLeast(0)
-        val centerPlaceable = measurables.first { it.layoutId == "center" }.measure(
+        val centerPlaceable = measurables.first { it.layoutId == TopBarSlot.Center }.measure(
             looseConstraints.copy(maxWidth = availableCenterWidth),
         )
 
@@ -386,18 +432,13 @@ fun RikkaBottomSheetTopBar(
                 y = (height - rightPlaceable.height) / 2,
             )
 
-            val sideMax = maxOf(leftPlaceable.width, rightPlaceable.width)
-            val centeredX = (constraints.maxWidth - centerPlaceable.width) / 2
             val minCenterX = leftPlaceable.width + gap
             val maxCenterX = constraints.maxWidth - rightPlaceable.width - gap - centerPlaceable.width
-
-            val centerX = if (centeredX >= sideMax + gap && maxCenterX >= centeredX) {
+            val centeredX = (constraints.maxWidth - centerPlaceable.width) / 2
+            val centerX = if (centeredX in minCenterX..maxCenterX) {
                 centeredX
             } else {
-                val remainingStart = minCenterX
-                val remainingWidth = (constraints.maxWidth - leftPlaceable.width - rightPlaceable.width - gap * 2)
-                    .coerceAtLeast(centerPlaceable.width)
-                remainingStart + (remainingWidth - centerPlaceable.width) / 2
+                minCenterX + ((availableCenterWidth - centerPlaceable.width) / 2).coerceAtLeast(0)
             }
 
             centerPlaceable.placeRelative(
@@ -472,19 +513,9 @@ fun <T : Any> RikkaBottomSheetStack(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
         transitionSpec = {
-            val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_SLIDE_DURATION_MS,
-                easing = RikkaBottomSheetDefaults.NavigationSlideEasing,
-            )
-            val fadeInSpec = tween<Float>(
-                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_IN_DURATION_MS,
-                delayMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                easing = RikkaBottomSheetDefaults.NavigationFadeInEasing,
-            )
-            val fadeOutSpec = tween<Float>(
-                durationMillis = RikkaBottomSheetDefaults.NAVIGATION_FADE_OUT_DURATION_MS,
-                easing = LinearEasing,
-            )
+            val slideSpec = RikkaBottomSheetDefaults.navSlideSpec()
+            val fadeInSpec = RikkaBottomSheetDefaults.navFadeInSpec<Float>()
+            val fadeOutSpec = RikkaBottomSheetDefaults.navFadeOutSpec<Float>()
 
             val transform: ContentTransform = if (navigator.isForward) {
                 (

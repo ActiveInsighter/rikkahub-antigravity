@@ -49,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +100,7 @@ import me.rerere.rikkahub.data.examdocs.DocsAnswerState
 import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.DocsWrite
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
+import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.pages.examdocs.LocalCompactMathBlock
 import me.rerere.rikkahub.ui.pages.examdocs.LocalDocsReadingProgress
@@ -521,35 +521,37 @@ internal fun DocQuestionCard(
     if (showSolution && solution != null) {
         RikkaBottomSheet(
             onDismissRequest = { showSolution = false },
-            allowPartialExpand = true,
+            allowPartialExpand = false,
             title = solution.title ?: if (kind == QuestionKind.Essay) "参考解答" else "解析",
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                QuestionHeader(number, kind, points, sourceName)
-                if (kind != QuestionKind.Essay && referenceAnswer != null) {
-                    QuestionResultPanel(QuestionResult(GradeResult.Correct, "参考答案"), referenceAnswer)
-                }
+            SelectableContent {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    QuestionHeader(number, kind, points, sourceName)
+                    if (kind != QuestionKind.Essay && referenceAnswer != null) {
+                        QuestionResultPanel(QuestionResult(GradeResult.Correct, "参考答案"), referenceAnswer)
+                    }
 
-                renderChildren(solution.blocks)
+                    renderChildren(solution.blocks)
 
-                if (kind == QuestionKind.Essay) {
-                    SelfGradeChoices(selfGradeLetter, enabled = ready, onSelect = ::selfGrade)
-                }
-                val extraTags = parsedTags.point + parsedTags.type
-                if (extraTags.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("考点与标签", style = MaterialTheme.typography.titleSmallEmphasized)
-                        Text(
-                            text = extraTags.joinToString("、") { it.label },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (kind == QuestionKind.Essay) {
+                        SelfGradeChoices(selfGradeLetter, enabled = ready, onSelect = ::selfGrade)
+                    }
+                    val extraTags = parsedTags.point + parsedTags.type
+                    if (extraTags.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("考点与标签", style = MaterialTheme.typography.titleSmallEmphasized)
+                            Text(
+                                text = extraTags.joinToString("、") { it.label },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
