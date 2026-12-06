@@ -521,7 +521,7 @@ internal fun DocQuestionCard(
     if (showSolution && solution != null) {
         RikkaBottomSheet(
             onDismissRequest = { showSolution = false },
-            allowPartialExpand = false,
+            allowPartialExpand = true,
             title = solution.title ?: if (kind == QuestionKind.Essay) "参考解答" else "解析",
         ) {
             SelectableContent {
