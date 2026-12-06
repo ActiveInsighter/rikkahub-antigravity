@@ -661,11 +661,12 @@ private fun ExamDocsArticle(
         val renderContext = remember(registry, renderMarkdown, latexEnabled) {
             registry.createContext(renderMarkdown, latexEnabled)
         }
+        val showTopFade by remember(listState) { derivedStateOf { listState.canScrollBackward } }
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .topFadingEdge(topPadding + 24.dp)
+                .then(if (showTopFade) Modifier.topFadingEdge(topPadding + 24.dp) else Modifier)
                 .hazeSource(hazeState),
             horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(

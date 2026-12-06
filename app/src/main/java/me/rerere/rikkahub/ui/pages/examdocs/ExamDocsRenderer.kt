@@ -39,6 +39,7 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.bettertext.latex.LatexBlock
 import me.rerere.bettertext.latex.LatexInline
@@ -146,6 +147,15 @@ internal fun rememberExamDocsRenderer(
 
         // Warm up the initial viewport blocks immediately.
         prefetchRange(0, minOf(24, document.blocks.size))
+
+        if (renderLatex && document.blocks.size > 24) {
+            launch(Dispatchers.Default) {
+                for (index in 24 until document.blocks.size) {
+                    ensureActive()
+                    cache.prefetchSegment(document.blocks[index])
+                }
+            }
+        }
 
         snapshotFlow { lazyToBlockIndex(listState.firstVisibleItemIndex) / PREFETCH_GROUP }.collectLatest { group ->
             val start = ((group - 1).coerceAtLeast(0) * PREFETCH_GROUP)
