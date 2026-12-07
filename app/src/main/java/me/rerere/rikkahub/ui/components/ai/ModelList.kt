@@ -876,7 +876,13 @@ internal fun ModelType.labelRes(): Int = when (this) {
 @Composable
 fun ModelTypeTag(model: Model) {
     Tag(
-        type = TagType.INFO
+        type = when (model.type) {
+            ModelType.CHAT -> TagType.INFO
+            ModelType.EMBEDDING -> TagType.OLIVE
+            ModelType.IMAGE -> TagType.ROSE
+            ModelType.AGENT -> TagType.TERRACOTTA
+            ModelType.DECISION -> TagType.VIOLET
+        },
     ) {
         Text(text = stringResource(model.type.labelRes()))
     }
@@ -925,7 +931,7 @@ fun ModelAbilityTag(model: Model) {
         when (ability) {
             ModelAbility.TOOL -> {
                 Tag(
-                    type = TagType.WARNING
+                    type = TagType.OLIVE
                 ) {
                     Icon(
                         imageVector = HugeIcons.Tools,
@@ -937,7 +943,7 @@ fun ModelAbilityTag(model: Model) {
 
             ModelAbility.REASONING -> {
                 Tag(
-                    type = TagType.INFO
+                    type = TagType.VIOLET
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.deepthink),
