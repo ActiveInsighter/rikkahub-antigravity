@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.components.ai
 
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -108,7 +107,6 @@ fun BackgroundTasksSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (selected != null) {
-                BackHandler { selectedId = null }
                 TaskDetail(
                     task = selected,
                     stopping = selected.id in stopping,

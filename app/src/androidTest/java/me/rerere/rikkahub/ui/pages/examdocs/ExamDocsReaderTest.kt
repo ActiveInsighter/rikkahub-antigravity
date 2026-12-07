@@ -320,10 +320,12 @@ class ExamDocsReaderTest {
                     ) { page ->
                         val owner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
                         SideEffect { dispatcher = owner.onBackPressedDispatcher }
-                        Text(page)
-                        if (page == "Solution") {
-                            TextButton(onClick = { navigator.push("Details") }) {
-                                Text("Open details")
+                        Column {
+                            Text(page)
+                            if (page == "Solution") {
+                                TextButton(onClick = { navigator.push("Details") }) {
+                                    Text("Open details")
+                                }
                             }
                         }
                     }
