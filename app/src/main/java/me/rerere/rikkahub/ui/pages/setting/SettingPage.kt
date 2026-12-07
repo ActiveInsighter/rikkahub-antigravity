@@ -212,6 +212,20 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                         }
                     }
                     item(
+                        onClick = { navController.navigate(Screen.SettingPreferencesGeneral) },
+                        leadingContent = { CardGroupIcon(HugeIcons.SmartPhone01, containerColor = containerColor, contentColor = contentColor) },
+                        supportingContent = {
+                            val tabLabel = when (settings.displaySetting.defaultMainTab) {
+                                me.rerere.rikkahub.data.datastore.MainTab.DOCS -> "Docs"
+                                me.rerere.rikkahub.data.datastore.MainTab.AGENT -> "Agent"
+                                me.rerere.rikkahub.data.datastore.MainTab.CHAT -> "Chat"
+                                me.rerere.rikkahub.data.datastore.MainTab.WORKFLOWS -> "工作台"
+                            }
+                            Text("默认：$tabLabel · 独立控制 Docs / Agent / Chat 全屏")
+                        },
+                        headlineContent = { Text("默认标签页与全屏") },
+                    )
+                    item(
                         onClick = { navController.navigate(Screen.SettingPreferences) },
                         leadingContent = { CardGroupIcon(HugeIcons.Settings03, containerColor = containerColor, contentColor = contentColor) },
                         supportingContent = { Text(stringResource(R.string.setting_page_preferences_desc)) },

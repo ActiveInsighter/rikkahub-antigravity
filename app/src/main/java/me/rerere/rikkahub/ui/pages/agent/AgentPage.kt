@@ -391,7 +391,7 @@ fun AgentPage(id: Uuid) {
                                     modifier = Modifier.padding(start = 4.dp, end = 8.dp),
                                 ) {
                                     IconButton(
-                                        onClick = { navigateToAgentConversation(Uuid.random()) }
+                                        onClick = { navigateToAgentConversation(Uuid.random(), isNewSession = true) }
                                     ) {
                                         Icon(
                                             imageVector = HugeIcons.MessageAdd01,
@@ -422,7 +422,11 @@ fun AgentPage(id: Uuid) {
                         )
                     },
                     bottomBar = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = tabBarBottomPadding),
+                        ) {
                             if (selectedModelCategory == AgentModelCategory.DECISION) {
                                 DecisionSchemaBar(
                                     schemaJson = decisionSchemaJson,

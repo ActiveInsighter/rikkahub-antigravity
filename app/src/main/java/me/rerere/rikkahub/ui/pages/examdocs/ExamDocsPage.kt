@@ -95,6 +95,7 @@ import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.MainTab
 import me.rerere.rikkahub.data.examdocs.DocHeading
 import me.rerere.rikkahub.data.examdocs.DocsReadingPosition
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
@@ -105,8 +106,10 @@ import me.rerere.rikkahub.ui.components.ai.ChatTopBarCapsule
 import me.rerere.rikkahub.ui.components.nav.TopBarMenuItem
 import me.rerere.rikkahub.ui.components.nav.TopBarMoreMenu
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
+import me.rerere.rikkahub.ui.context.LocalMainTabShellController
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.context.LocalTabBarBottomPadding
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
@@ -165,6 +168,13 @@ fun ExamDocsPage(
     val windowAdaptiveInfo = currentWindowDpSize()
     val isBigScreen =
         windowAdaptiveInfo.width > windowAdaptiveInfo.height && windowAdaptiveInfo.width >= 1100.dp
+
+    val tabShellController = LocalMainTabShellController.current
+    val tabBarBottomPadding = LocalTabBarBottomPadding.current
+    val isDrawerVisible = !isBigScreen && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)
+    LaunchedEffect(tabShellController, isDrawerVisible) {
+        tabShellController?.reportDrawerOpen(MainTab.DOCS, isDrawerVisible)
+    }
 
     LaunchedEffect(isBigScreen) {
         if (isBigScreen && drawerState.isOpen) {
@@ -481,7 +491,7 @@ fun ExamDocsPage(
                                         pageUrl = page.url,
                                         hazeState = hazeState,
                                         topPadding = innerPadding.calculateTopPadding(),
-                                        bottomPadding = innerPadding.calculateBottomPadding(),
+                                        bottomPadding = innerPadding.calculateBottomPadding() + tabBarBottomPadding,
                                         fontSizeRatio = state.uiSettings.fontSizeRatio,
                                         latexEnabled = settings.displaySetting.enableLatexRendering,
                                         wordCardsStates = wordCardsStates,
@@ -500,7 +510,7 @@ fun ExamDocsPage(
                                             .align(Alignment.BottomEnd)
                                             .padding(
                                                 end = 16.dp,
-                                                bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                                                bottom = innerPadding.calculateBottomPadding() + tabBarBottomPadding + 16.dp,
                                             ),
                                         firstVisibleBlockIndex = { lazyToBlockIndex(listState.firstVisibleItemIndex) },
                                         blockToLazyIndex = ::blockToLazyIndex,

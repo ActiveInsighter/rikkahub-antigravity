@@ -112,12 +112,46 @@ internal fun ExamDocsDirectoryDrawer(
             .fillMaxWidth(0.86f)
             .widthIn(min = 310.dp, max = 368.dp),
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        ExamDocsDirectoryContent(
+            state = state,
+            onSelectSite = onSelectSite,
+            onSelectModule = onSelectModule,
+            onSearchQueryChange = onSearchQueryChange,
+            onRetry = onRetry,
+            onSelectPage = onSelectPage,
+            onOpenAccount = onOpenAccount,
+            isDrawerOpen = isDrawerOpen,
+        )
+    }
+}
+
+@Composable
+internal fun ExamDocsDirectoryContent(
+    state: ExamDocsUiState,
+    onSelectSite: (ExamDocsSite) -> Unit,
+    onSelectModule: (Int) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onRetry: () -> Unit,
+    onSelectPage: (ExamDocNode.Page) -> Unit,
+    onOpenAccount: () -> Unit,
+    isDrawerOpen: Boolean = true,
+    bottomPadding: Dp = 16.dp,
+    showHeader: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val currentUrl = state.currentPage?.url
+    val error = state.treeError
+    val colors = MaterialTheme.colorScheme
+    val focusManager = LocalFocusManager.current
+    val softwareKeyboardController = LocalSoftwareKeyboardController.current
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (showHeader) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -150,93 +184,94 @@ internal fun ExamDocsDirectoryDrawer(
                 }
                 DocsSiteSelector(state.sites, state.activeSite, onSelectSite)
             }
+        }
 
-            DocsAccountBanner(onClick = onOpenAccount)
+        DocsAccountBanner(onClick = onOpenAccount)
 
-            DirectorySearchBar(
-                query = state.searchQuery,
-                isDrawerOpen = isDrawerOpen,
-                onQueryChange = onSearchQueryChange,
-                onClearAndClose = {
-                    onSearchQueryChange("")
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboardController?.hide()
-                },
+        DirectorySearchBar(
+            query = state.searchQuery,
+            isDrawerOpen = isDrawerOpen,
+            onQueryChange = onSearchQueryChange,
+            onClearAndClose = {
+                onSearchQueryChange("")
+                focusManager.clearFocus(force = true)
+                softwareKeyboardController?.hide()
+            },
+        )
+
+        if (state.isLoadingTree) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
             )
-
-            if (state.isLoadingTree) {
-                LinearProgressIndicator(
+        } else if (error != null) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.errorContainer.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    TextButton(onClick = onRetry) { Text("重试") }
+                }
+            }
+        } else if (state.searchQuery.isNotBlank()) {
+            if (state.searchResults.isEmpty()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                )
-            } else if (error != null) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.errorContainer.copy(alpha = 0.4f),
-                    modifier = Modifier.fillMaxWidth(),
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = colors.error)
-                        TextButton(onClick = onRetry) { Text("重试") }
-                    }
-                }
-            } else if (state.searchQuery.isNotBlank()) {
-                if (state.searchResults.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "未找到匹配的文档",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(state.searchResults, key = { it.page.url }) { entry ->
-                        DirectoryRow(
-                            node = entry.page,
-                            active = currentUrl == entry.page.url,
-                            subtitle = entry.breadcrumb.joinToString(" › "),
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                softwareKeyboardController?.hide()
-                                onSelectPage(entry.page)
-                            },
-                        )
-                    }
-                }
-            } else {
-                if (state.modules.isNotEmpty()) {
-                    ModuleDropdownSelector(
-                        modules = state.modules,
-                        selectedIndex = state.selectedModuleIndex,
-                        onSelectModule = onSelectModule,
+                    Text(
+                        "未找到匹配的文档",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
                     )
                 }
-                key(state.activeSite.baseUrl, state.selectedModuleIndex) {
-                    DirectoryTree(
-                        module = state.modules.getOrNull(state.selectedModuleIndex),
-                        currentUrl = currentUrl,
-                        onSelectPage = { page ->
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(state.searchResults, key = { it.page.url }) { entry ->
+                    DirectoryRow(
+                        node = entry.page,
+                        active = currentUrl == entry.page.url,
+                        subtitle = entry.breadcrumb.joinToString(" › "),
+                        onClick = {
                             focusManager.clearFocus(force = true)
                             softwareKeyboardController?.hide()
-                            onSelectPage(page)
+                            onSelectPage(entry.page)
                         },
-                        modifier = Modifier.weight(1f),
                     )
                 }
+            }
+        } else {
+            if (state.modules.isNotEmpty()) {
+                ModuleDropdownSelector(
+                    modules = state.modules,
+                    selectedIndex = state.selectedModuleIndex,
+                    onSelectModule = onSelectModule,
+                )
+            }
+            key(state.activeSite.baseUrl, state.selectedModuleIndex) {
+                DirectoryTree(
+                    module = state.modules.getOrNull(state.selectedModuleIndex),
+                    currentUrl = currentUrl,
+                    onSelectPage = { page ->
+                        focusManager.clearFocus(force = true)
+                        softwareKeyboardController?.hide()
+                        onSelectPage(page)
+                    },
+                    bottomPadding = bottomPadding + 8.dp,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -674,6 +709,7 @@ private fun DirectoryTree(
     currentUrl: String?,
     onSelectPage: (ExamDocNode.Page) -> Unit,
     modifier: Modifier,
+    bottomPadding: Dp = 24.dp,
 ) {
     val overrides = remember { mutableStateMapOf<String, Boolean>() }
     val nodes = module?.children.orEmpty()

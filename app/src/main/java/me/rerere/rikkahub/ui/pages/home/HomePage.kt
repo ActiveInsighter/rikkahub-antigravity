@@ -76,6 +76,11 @@ import kotlin.uuid.Uuid
 
 @Composable
 fun HomePage() {
+    MainTabShell()
+}
+
+@Composable
+fun LegacyHomeDashboard() {
     val navController = LocalNavController.current
     val context = LocalContext.current
     val agentRepository: AgentRepository = koinInject()

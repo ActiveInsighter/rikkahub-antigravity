@@ -148,6 +148,21 @@ enum class ConversationSortOrder {
 }
 
 @Serializable
+enum class MainTab {
+    @SerialName("docs")
+    DOCS,
+
+    @SerialName("agent")
+    AGENT,
+
+    @SerialName("chat")
+    CHAT,
+
+    @SerialName("workflows")
+    WORKFLOWS,
+}
+
+@Serializable
 data class DisplaySetting(
     val userAvatar: Avatar = Avatar.Dummy,
     val userNickname: String = "",
@@ -192,6 +207,10 @@ data class DisplaySetting(
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 1.0f,
     val conversationSortOrder: ConversationSortOrder = ConversationSortOrder.UPDATE_TIME,
+    val defaultMainTab: MainTab = MainTab.CHAT,
+    val docsFullscreen: Boolean = true,
+    val agentFullscreen: Boolean = true,
+    val chatFullscreen: Boolean = true,
 )
 
 @Serializable

@@ -90,6 +90,7 @@ import me.rerere.rikkahub.ui.components.ui.Greeting
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.components.ui.UpdateCard
 import androidx.compose.ui.draw.clip
+import me.rerere.rikkahub.ui.context.LocalMainTabShellController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.ui.toast.ToastType
@@ -113,6 +114,7 @@ fun ChatDrawerContent(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val tabShellController = LocalMainTabShellController.current
     val toaster = LocalToaster.current
     val repo = koinInject<ConversationRepository>()
 

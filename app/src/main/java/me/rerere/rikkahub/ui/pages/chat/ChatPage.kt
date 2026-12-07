@@ -70,6 +70,7 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.Share04
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
+import me.rerere.rikkahub.data.datastore.MainTab
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.getSelectedASRProvider
@@ -89,7 +90,9 @@ import me.rerere.rikkahub.ui.components.ai.FilesPickerSheet
 import me.rerere.rikkahub.ui.components.ai.SearchMode
 import me.rerere.rikkahub.ui.components.ai.completion.WorkspaceCompletionProvider
 import me.rerere.rikkahub.ui.components.ai.rememberChatAttachmentPickerActions
+import me.rerere.rikkahub.ui.context.LocalMainTabShellController
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.context.LocalTabBarBottomPadding
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.context.Navigator
 import me.rerere.rikkahub.ui.hooks.ChatInputState
@@ -149,6 +152,16 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
     val windowAdaptiveInfo = currentWindowDpSize()
     val isBigScreen =
         windowAdaptiveInfo.width > windowAdaptiveInfo.height && windowAdaptiveInfo.width >= 1100.dp
+
+    val tabShellController = LocalMainTabShellController.current
+    val isDrawerVisible = !isBigScreen && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)
+    LaunchedEffect(tabShellController, isDrawerVisible) {
+        tabShellController?.reportDrawerOpen(MainTab.CHAT, isDrawerVisible)
+    }
+    val hasMessages = conversation.messageNodes.isNotEmpty()
+    LaunchedEffect(tabShellController, hasMessages) {
+        tabShellController?.reportDetailActive(MainTab.CHAT, hasMessages)
+    }
 
     // 进入大屏（永久抽屉）模式时重置抽屉状态为关闭，
     // 避免从横屏旋转回竖屏后，模态抽屉残留为打开状态且无法关闭（#1304）
@@ -320,6 +333,9 @@ private fun ChatPageContent(
         previewMode = false
     }
 
+    val tabShellController = LocalMainTabShellController.current
+    val tabBarBottomPadding = LocalTabBarBottomPadding.current
+
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
@@ -337,7 +353,11 @@ private fun ChatPageContent(
                     hazeState = hazeState,
                     showCapsuleBackground = listScrolledUnderTopBar,
                     onNewChat = {
-                        navigateToChatPage(navController)
+                        if (tabShellController != null) {
+                            tabShellController.openChatInTab()
+                        } else {
+                            navigateToChatPage(navController)
+                        }
                     },
                     onShowOverview = {
                         selectionState.selecting = false
