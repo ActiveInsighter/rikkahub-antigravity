@@ -317,7 +317,7 @@ fun AgentPage(id: Uuid) {
             },
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.background,
+                color = CustomColors.readingBackground,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 AssistantBackground(

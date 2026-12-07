@@ -65,21 +65,28 @@ data class ExtendColors(
     val gray10: Color,
 )
 
+internal val LightPageBackground = Color(0xFFF0EFEB)
+private val LightReadingBackground = Color(0xFFF9FAF7)
+private val LightInsetBackground = Color(0xFFF3F4EF)
+
 object CustomColors {
     val pageBackground: Color
         @Composable get() = colorScheme.background
+
+    val readingBackground: Color
+        @Composable get() = if (LocalDarkMode.current) pageBackground else LightReadingBackground
 
     val chromeBackground: Color
         @Composable get() = if (LocalDarkMode.current) Color(0xFF111111) else Color(0xFFF0EFEC)
 
     val drawerBackground: Color
-        @Composable get() = if (LocalDarkMode.current) Color(0xFF1A1A19) else Color(0xFFF3F3F0)
+        @Composable get() = if (LocalDarkMode.current) Color(0xFF1A1A19) else LightInsetBackground
 
     val codeBackground: Color
-        @Composable get() = if (LocalDarkMode.current) Color(0xFF20201F) else Color(0xFFF3F3F0)
+        @Composable get() = if (LocalDarkMode.current) Color(0xFF20201F) else LightInsetBackground
 
     val codeHeader: Color
-        @Composable get() = if (LocalDarkMode.current) Color(0xFF2C2C2A) else Color(0xFFF0EFEC)
+        @Composable get() = if (LocalDarkMode.current) Color(0xFF2C2C2A) else LightPageBackground
 
     val brandAccent: Color
         @Composable get() = if (LocalDarkMode.current) Color(0xFFEC835A) else Color(0xFFBA5B3C)
@@ -100,7 +107,9 @@ object CustomColors {
         @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
 
     val listItemColors: ListItemColors
-        @Composable get() = ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = ListItemDefaults.colors(
+            containerColor = if (LocalDarkMode.current) colorScheme.surfaceBright else Color.White,
+        )
 
     val floatingToolbarColors: FloatingToolbarColors
         @Composable get() = FloatingToolbarDefaults.vibrantFloatingToolbarColors()

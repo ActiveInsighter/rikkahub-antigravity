@@ -64,6 +64,7 @@ import me.rerere.rikkahub.ui.pages.chat.ConversationSortButton
 import me.rerere.rikkahub.ui.pages.chat.DrawerAction
 import me.rerere.rikkahub.ui.pages.chat.DrawerEntry
 import me.rerere.rikkahub.ui.pages.chat.FolderBar
+import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.toLocalDateTime
 import org.koin.androidx.compose.koinViewModel
 import kotlin.uuid.Uuid
@@ -206,6 +207,7 @@ fun AgentDrawerContent(
     }
 
     ModalDrawerSheet(
+        drawerContainerColor = CustomColors.drawerBackground,
         modifier = Modifier.width(300.dp)
     ) {
         Column(

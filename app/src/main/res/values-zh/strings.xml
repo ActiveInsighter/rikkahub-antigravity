@@ -295,6 +295,14 @@
   <string name="code_block_copy">复制代码</string>
   <string name="code_block_expand">展开</string>
   <string name="code_block_preview">预览</string>
+  <string name="code_block_plain_text">纯文本</string>
+  <string name="code_block_show_source">查看源码</string>
+  <string name="code_block_expand_preview">放大预览</string>
+  <string name="code_block_open_viewer">放大代码</string>
+  <string name="code_block_viewer_title">%1$s 代码</string>
+  <string name="code_block_auto_wrap">自动换行</string>
+  <string name="code_block_viewer_half_screen">恢复半屏</string>
+  <string name="code_block_viewer_full_screen">展开到全屏</string>
   <string name="svg_preview_error">无法显示 SVG</string>
   <string name="collapse_translation">折叠翻译</string>
   <string name="confirm">确认</string>

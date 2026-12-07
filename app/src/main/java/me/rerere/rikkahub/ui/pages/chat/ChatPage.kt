@@ -321,7 +321,7 @@ private fun ChatPageContent(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
+        color = CustomColors.readingBackground,
         modifier = Modifier.fillMaxSize()
     ) {
         AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))

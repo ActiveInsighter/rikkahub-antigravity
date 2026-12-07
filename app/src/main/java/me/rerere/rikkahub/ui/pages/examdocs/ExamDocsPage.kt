@@ -287,7 +287,7 @@ fun ExamDocsPage(
 
     val pageContent: @Composable () -> Unit = {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = CustomColors.readingBackground,
             modifier = Modifier.fillMaxSize(),
         ) {
             AssistantBackground(setting = settings, modifier = Modifier.hazeSource(hazeState))

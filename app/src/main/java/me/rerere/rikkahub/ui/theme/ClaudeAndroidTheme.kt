@@ -4,7 +4,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-private val lightPage = Color(0xFFF6F6F4)
+private val lightSurface = Color(0xFFF6F6F4)
 private val lightInk = Color(0xFF0B0B0B)
 private val lightMuted = Color(0xFF52514E)
 private val lightSelection = Color(0xFFEAE9E4)
@@ -28,9 +28,9 @@ internal val ClaudeLightScheme = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE7E6E1),
     onTertiaryContainer = lightInk,
-    background = lightPage,
+    background = LightPageBackground,
     onBackground = lightInk,
-    surface = lightPage,
+    surface = lightSurface,
     onSurface = lightInk,
     surfaceVariant = Color(0xFFEDECE8),
     onSurfaceVariant = lightMuted,
@@ -86,7 +86,7 @@ internal val ClaudeDarkScheme = darkColorScheme(
     surfaceVariant = Color(0xFF2C2C2A),
     onSurfaceVariant = darkMuted,
     surfaceTint = darkInk,
-    inverseSurface = lightPage,
+    inverseSurface = lightSurface,
     inverseOnSurface = lightInk,
     error = Color(0xFFEC7E7E),
     onError = Color(0xFF3C0E0E),

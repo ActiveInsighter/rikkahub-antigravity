@@ -292,6 +292,14 @@
   <string name="code_block_copy">複製代碼</string>
   <string name="code_block_expand">展開</string>
   <string name="code_block_preview">預覽</string>
+  <string name="code_block_plain_text">純文字</string>
+  <string name="code_block_show_source">檢視原始碼</string>
+  <string name="code_block_expand_preview">放大預覽</string>
+  <string name="code_block_open_viewer">放大程式碼</string>
+  <string name="code_block_viewer_title">%1$s 程式碼</string>
+  <string name="code_block_auto_wrap">自動換行</string>
+  <string name="code_block_viewer_half_screen">恢復半屏</string>
+  <string name="code_block_viewer_full_screen">展開到全螢幕</string>
   <string name="collapse_translation">收合翻譯</string>
   <string name="confirm">確認</string>
   <string name="confirm_delete">確認刪除</string>
