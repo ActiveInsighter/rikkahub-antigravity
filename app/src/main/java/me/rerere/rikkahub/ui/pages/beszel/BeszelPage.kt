@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,8 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -162,21 +169,42 @@ private fun BeszelLoginScreen(
     onVerifyOtp: (otpCode: String) -> Unit,
     onCancelMfa: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var baseUrl by rememberSaveable(state.initialBaseUrl) { mutableStateOf(state.initialBaseUrl) }
     var identity by rememberSaveable(state.initialIdentity) { mutableStateOf(state.initialIdentity) }
     var password by rememberSaveable { mutableStateOf("") }
     var otpCode by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val urlFocus = remember { FocusRequester() }
+    val identityFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+
+    fun submitLogin() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        if (!state.isLoggingIn && baseUrl.isNotBlank() && identity.isNotBlank() && password.isNotBlank()) {
+            onLogin(baseUrl, identity, password)
+        }
+    }
+
+    fun submitOtp() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        if (!state.isLoggingIn && otpCode.isNotBlank()) {
+            onVerifyOtp(otpCode)
+        }
+    }
+
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeFlexibleTopAppBar(
+            TopAppBar(
                 title = { Text("服务器状况") },
                 navigationIcon = { BackButton() },
-                scrollBehavior = scrollBehavior,
-                colors = CustomColors.topBarColors,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = CustomColors.topBarColors.containerColor,
+                ),
             )
         },
         containerColor = CustomColors.topBarColors.containerColor,
@@ -184,59 +212,58 @@ private fun BeszelLoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Hero Banner
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            // Compact expressive header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = HugeIcons.CloudServer,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "连接 Beszel Hub",
-                            style = MaterialTheme.typography.titleMediumEmphasized,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "输入你的 Beszel 实例地址与账号密码，即可实时查看服务器资源、Docker 容器、Systemd 服务与 S.M.A.R.T. 状态。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "连接 Beszel Hub",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "实时查看服务器资源、Docker 容器与系统服务状态",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             AnimatedVisibility(visible = !state.loginError.isNullOrBlank(), enter = fadeIn(), exit = fadeOut()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                 ) {
                     Row(
@@ -260,53 +287,66 @@ private fun BeszelLoginScreen(
 
             val mfa = state.mfaState
             if (mfa == null) {
-                CardGroup(title = { Text("服务器与凭据") }) {
-                    formItem(
-                        leadingContent = { CardGroupIcon(HugeIcons.Link01) },
-                        headlineContent = { Text("Beszel 链接") },
-                        supportingContent = { Text("支持 HTTP / HTTPS 域名或 IP:端口") },
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = CustomColors.listItemColors.containerColor,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         OutlinedTextField(
                             value = baseUrl,
                             onValueChange = { baseUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(urlFocus),
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            label = { Text("Beszel 服务地址") },
                             placeholder = { Text("https://beszel.example.com") },
+                            leadingIcon = { Icon(HugeIcons.Link01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
                                 imeAction = ImeAction.Next,
+                                autoCorrectEnabled = false,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { identityFocus.requestFocus() },
                             ),
                         )
-                    }
-                    formItem(
-                        leadingContent = { CardGroupIcon(HugeIcons.UserCircle) },
-                        headlineContent = { Text("账号 / 邮箱") },
-                    ) {
                         OutlinedTextField(
                             value = identity,
                             onValueChange = { identity = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(identityFocus),
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            label = { Text("账号 / 邮箱") },
                             placeholder = { Text("admin@example.com") },
+                            leadingIcon = { Icon(HugeIcons.UserCircle, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Next,
+                                autoCorrectEnabled = false,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { passwordFocus.requestFocus() },
                             ),
                         )
-                    }
-                    formItem(
-                        leadingContent = { CardGroupIcon(HugeIcons.Key01) },
-                        headlineContent = { Text("密码") },
-                    ) {
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(passwordFocus),
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            label = { Text("密码") },
                             placeholder = { Text("输入登录密码") },
+                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             visualTransformation = if (passwordVisible) {
                                 VisualTransformation.None
                             } else {
@@ -316,7 +356,7 @@ private fun BeszelLoginScreen(
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
                                         imageVector = if (passwordVisible) HugeIcons.ViewOff else HugeIcons.View,
-                                        contentDescription = null,
+                                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -324,96 +364,107 @@ private fun BeszelLoginScreen(
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done,
+                                autoCorrectEnabled = false,
                             ),
                             keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (!state.isLoggingIn) {
-                                        onLogin(baseUrl, identity, password)
-                                    }
-                                },
+                                onDone = { submitLogin() },
                             ),
                         )
-                    }
-                }
 
-                Button(
-                    onClick = { onLogin(baseUrl, identity, password) },
-                    enabled = !state.isLoggingIn && baseUrl.isNotBlank() && identity.isNotBlank() && password.isNotBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = CircleShape,
-                ) {
-                    if (state.isLoggingIn) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text("正在连接…", fontWeight = FontWeight.SemiBold)
-                    } else {
-                        Text("登录并连接", fontWeight = FontWeight.SemiBold)
+                        Button(
+                            onClick = { submitLogin() },
+                            enabled = !state.isLoggingIn && baseUrl.isNotBlank() && identity.isNotBlank() && password.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = CircleShape,
+                        ) {
+                            if (state.isLoggingIn) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text("正在连接…", fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Text("登录并连接", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             } else {
-                CardGroup(title = { Text("二步验证 (OTP)") }) {
-                    formItem(
-                        leadingContent = { CardGroupIcon(HugeIcons.Key01) },
-                        headlineContent = { Text("输入邮箱验证码") },
-                        supportingContent = { Text("已向 ${mfa.identity} 发送一次性验证码") },
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = CustomColors.listItemColors.containerColor,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "二步验证 (OTP)",
+                                style = MaterialTheme.typography.titleSmallEmphasized,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "已向 ${mfa.identity} 发送一次性验证码",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         OutlinedTextField(
                             value = otpCode,
                             onValueChange = { otpCode = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            label = { Text("邮箱验证码") },
                             placeholder = { Text("6 位验证码") },
+                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done,
+                                autoCorrectEnabled = false,
                             ),
                             keyboardActions = KeyboardActions(
-                                onDone = {
-                                    if (!state.isLoggingIn && otpCode.isNotBlank()) {
-                                        onVerifyOtp(otpCode)
-                                    }
-                                },
+                                onDone = { submitOtp() },
                             ),
                         )
-                    }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = onCancelMfa,
-                        enabled = !state.isLoggingIn,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = CircleShape,
-                    ) {
-                        Text("返回")
-                    }
-                    Button(
-                        onClick = { onVerifyOtp(otpCode) },
-                        enabled = !state.isLoggingIn && otpCode.isNotBlank(),
-                        modifier = Modifier
-                            .weight(2f)
-                            .height(52.dp),
-                        shape = CircleShape,
-                    ) {
-                        if (state.isLoggingIn) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = onCancelMfa,
+                                enabled = !state.isLoggingIn,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                shape = CircleShape,
+                            ) {
+                                Text("返回")
+                            }
+                            Button(
+                                onClick = { submitOtp() },
+                                enabled = !state.isLoggingIn && otpCode.isNotBlank(),
+                                modifier = Modifier
+                                    .weight(2f)
+                                    .height(50.dp),
+                                shape = CircleShape,
+                            ) {
+                                if (state.isLoggingIn) {
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text("验证并登录", fontWeight = FontWeight.SemiBold)
+                            }
                         }
-                        Text("验证并登录", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

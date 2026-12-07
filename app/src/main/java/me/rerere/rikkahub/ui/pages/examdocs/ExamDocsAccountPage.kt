@@ -4,15 +4,25 @@ import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -25,6 +35,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Key01
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.UserCircle
 import me.rerere.rikkahub.data.examdocs.DocsAccountRepository
@@ -102,8 +117,13 @@ fun ExamDocsAccountPage() {
         },
         containerColor = CustomColors.topBarColors.containerColor,
     ) { insets ->
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeWindowInsets(insets)
+                .imePadding(),
             contentPadding = insets + PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -159,57 +179,112 @@ fun ExamDocsAccountPage() {
             }
 
             if (!account.restoring && (user == null || account.needsLogin)) item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (accounts.configured) "用网页端同一个邮箱登录，继续同步答题记录。"
-                        else "此安装包未配置 Exam Docs 云端账号，作答可保存在本机。",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (accounts.configured) {
-                        val address = sentTo
-                        if (address == null) {
-                            OutlinedTextField(
-                                value = email,
-                                onValueChange = { email = it },
-                                label = { Text("邮箱") },
-                                singleLine = true,
-                                enabled = !busy,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Button(
-                                enabled = !busy && Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
-                                onClick = {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = CustomColors.listItemColors.containerColor,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = if (accounts.configured) "用网页端同一个邮箱登录，继续同步答题记录。"
+                            else "此安装包未配置 Exam Docs 云端账号，作答可保存在本机。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (accounts.configured) {
+                            val address = sentTo
+                            if (address == null) {
+                                val sendOtpAction = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboard?.hide()
                                     val target = email.trim()
-                                    perform {
-                                        accounts.sendOtp(target)
-                                        sentTo = target
+                                    if (!busy && Patterns.EMAIL_ADDRESS.matcher(target).matches()) {
+                                        perform {
+                                            accounts.sendOtp(target)
+                                            sentTo = target
+                                        }
                                     }
-                                },
-                            ) { Text("发送验证码") }
-                        } else {
-                            Text("验证码已发送至 $address", style = MaterialTheme.typography.bodyMedium)
-                            OutlinedTextField(
-                                value = code,
-                                onValueChange = { code = it.filter { char -> char in '0'..'9' }.take(10) },
-                                label = { Text("邮箱验证码") },
-                                singleLine = true,
-                                enabled = !busy,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Button(
-                                onClick = {
-                                    perform {
-                                        accounts.verifyOtp(address, code)
-                                        code = ""
-                                        sentTo = null
+                                }
+                                OutlinedTextField(
+                                    value = email,
+                                    onValueChange = { email = it },
+                                    label = { Text("邮箱") },
+                                    placeholder = { Text("name@example.com") },
+                                    leadingIcon = { Icon(HugeIcons.UserCircle, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(16.dp),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Email,
+                                        imeAction = ImeAction.Done,
+                                        autoCorrectEnabled = false,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { sendOtpAction() }),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Button(
+                                    enabled = !busy && Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches(),
+                                    onClick = { sendOtpAction() },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp),
+                                ) {
+                                    Text("发送验证码", fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                val verifyAction = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboard?.hide()
+                                    if (!busy && code.length >= 6) {
+                                        perform {
+                                            accounts.verifyOtp(address, code)
+                                            code = ""
+                                            sentTo = null
+                                        }
                                     }
-                                },
-                                enabled = !busy && code.length >= 6,
-                            ) { Text("登录") }
-                            TextButton(onClick = { sentTo = null; code = ""; error = null }, enabled = !busy) {
-                                Text("更换邮箱或重新发送")
+                                }
+                                Text(
+                                    text = "验证码已发送至 $address",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = code,
+                                    onValueChange = { code = it.filter { char -> char in '0'..'9' }.take(10) },
+                                    label = { Text("邮箱验证码") },
+                                    leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    shape = RoundedCornerShape(16.dp),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Number,
+                                        imeAction = ImeAction.Done,
+                                        autoCorrectEnabled = false,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { verifyAction() }),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Button(
+                                    onClick = { verifyAction() },
+                                    enabled = !busy && code.length >= 6,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp),
+                                ) {
+                                    Text("登录", fontWeight = FontWeight.SemiBold)
+                                }
+                                TextButton(
+                                    onClick = { sentTo = null; code = ""; error = null },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("更换邮箱或重新发送")
+                                }
                             }
                         }
                     }

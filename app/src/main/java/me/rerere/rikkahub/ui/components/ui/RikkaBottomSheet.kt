@@ -190,6 +190,13 @@ fun RikkaBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
+        BackHandler(enabled = properties.shouldDismissOnBackPress) {
+            if (canNavigateBack && onNavigateBack != null) {
+                onNavigateBack()
+            } else {
+                dismissWithAnimation()
+            }
+        }
         if (showDragHandle) {
             RikkaBottomSheetDragHandle()
         }

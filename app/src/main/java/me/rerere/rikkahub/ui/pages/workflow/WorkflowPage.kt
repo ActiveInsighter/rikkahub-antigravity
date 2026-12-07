@@ -3,6 +3,8 @@ package me.rerere.rikkahub.ui.pages.workflow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -24,9 +26,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +40,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Calendar03
@@ -48,7 +58,9 @@ import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.LibraryFolderScope
 import me.rerere.rikkahub.data.workflow.RunEditorTarget
+import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.WorkflowRun
+import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
@@ -63,6 +75,17 @@ private enum class WorkflowNavTab(
     LIBRARY("收藏", "收藏与模板"),
     FILES("资料库", "资料库"),
     CONVERTER("转换", "文件转换"),
+}
+
+private sealed interface WorkflowRoute {
+    data object Home : WorkflowRoute
+    data object RunDetail : WorkflowRoute
+    data object DslEditor : WorkflowRoute
+    data object Settings : WorkflowRoute
+    data object SettingsStartLinks : WorkflowRoute
+    data object SettingsModels : WorkflowRoute
+    data object SettingsRuntime : WorkflowRoute
+    data class RuntimeConfig(val route: RuntimeConfigRoute) : WorkflowRoute
 }
 
 @Composable
@@ -81,14 +104,95 @@ fun WorkflowPage(
     val converterState by converterVm.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
 
+    val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var activeTab by rememberSaveable { mutableStateOf(WorkflowNavTab.RUNS) }
     var editorTarget by remember { mutableStateOf<RunEditorTarget?>(null) }
-    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
+    var editorRuntimeConfig by remember { mutableStateOf<WorkflowRuntimeConfig?>(null) }
     var deleteTarget by remember { mutableStateOf<WorkflowRun?>(null) }
     var showCreateTemplateDialog by remember { mutableStateOf(false) }
     var pendingFileUploadTrigger by remember { mutableStateOf(false) }
+
+    var runtimeWorking by remember { mutableStateOf<WorkflowRuntimeConfig?>(null) }
+    var runtimeEditable by remember { mutableStateOf(false) }
+    var runtimeLoading by remember { mutableStateOf(false) }
+    var runtimeLoadError by remember { mutableStateOf<String?>(null) }
+    var runtimeFormRevision by remember { mutableIntStateOf(0) }
+    var runtimeLoadDefaults by remember { mutableStateOf<(suspend () -> Result<RuntimeDefaultsSnapshot>)?>(null) }
+    var runtimeOnApply by remember { mutableStateOf<((WorkflowRuntimeConfig) -> Unit)?>(null) }
+
+    val subBackStack = remember { mutableStateListOf<WorkflowRoute>(WorkflowRoute.Home) }
+
+    fun openEditor(target: RunEditorTarget) {
+        val sourceRun = when (target) {
+            RunEditorTarget.Create, is RunEditorTarget.FromTemplate -> null
+            is RunEditorTarget.EditDraft -> target.run
+            is RunEditorTarget.EditedRerun -> target.source
+        }
+        editorTarget = target
+        editorRuntimeConfig = sourceRun?.runtimeConfig
+        if (subBackStack.lastOrNull() != WorkflowRoute.DslEditor) {
+            subBackStack.add(WorkflowRoute.DslEditor)
+        }
+    }
+
+    fun openRuntimeConfig(
+        config: WorkflowRuntimeConfig?,
+        editable: Boolean,
+        loadDefaults: (suspend () -> Result<RuntimeDefaultsSnapshot>)?,
+        onApply: ((WorkflowRuntimeConfig) -> Unit)?,
+    ) {
+        runtimeWorking = config
+        runtimeEditable = editable
+        runtimeLoading = false
+        runtimeLoadError = null
+        runtimeFormRevision = 0
+        runtimeLoadDefaults = loadDefaults
+        runtimeOnApply = onApply
+        subBackStack.add(WorkflowRoute.RuntimeConfig(RuntimeConfigRoute.Overview))
+    }
+
+    fun popSubRoute() {
+        if (subBackStack.size <= 1) return
+        val popped = subBackStack.removeAt(subBackStack.lastIndex)
+        when (popped) {
+            WorkflowRoute.RunDetail -> vm.selectRun(null)
+            WorkflowRoute.DslEditor -> {
+                vm.clearError()
+                editorTarget = null
+                editorRuntimeConfig = null
+            }
+            is WorkflowRoute.RuntimeConfig -> {
+                if (popped.route is RuntimeConfigRoute.Overview) {
+                    runtimeLoadDefaults = null
+                    runtimeOnApply = null
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(state.selectedRun) {
+        if (state.selectedRun != null) {
+            if (WorkflowRoute.RunDetail !in subBackStack) {
+                subBackStack.add(WorkflowRoute.RunDetail)
+            }
+        } else {
+            subBackStack.removeAll { it == WorkflowRoute.RunDetail || it is WorkflowRoute.RuntimeConfig && WorkflowRoute.DslEditor !in subBackStack }
+        }
+    }
+
+    LaunchedEffect(state.session == null) {
+        if (state.session == null && subBackStack.size > 1) {
+            subBackStack.clear()
+            subBackStack.add(WorkflowRoute.Home)
+            editorTarget = null
+            editorRuntimeConfig = null
+            runtimeLoadDefaults = null
+            runtimeOnApply = null
+        }
+    }
 
     val activeRefreshing = when (activeTab) {
         WorkflowNavTab.RUNS -> state.isRefreshing
@@ -97,6 +201,26 @@ fun WorkflowPage(
         WorkflowNavTab.FILES -> filesState.isRefreshing
         WorkflowNavTab.CONVERTER -> converterState.isRefreshingJobs
     }
+
+    NavDisplay(
+        backStack = subBackStack,
+        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        modifier = Modifier.fillMaxSize(),
+        onBack = ::popSubRoute,
+        transitionSpec = {
+            slideInHorizontally { it } togetherWith
+                slideOutHorizontally { -it / 2 } + scaleOut(targetScale = 0.7f) + fadeOut()
+        },
+        popTransitionSpec = {
+            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
+                slideOutHorizontally { it }
+        },
+        predictivePopTransitionSpec = {
+            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
+                slideOutHorizontally { it }
+        },
+        entryProvider = entryProvider {
+            entry<WorkflowRoute.Home> {
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -139,7 +263,11 @@ fun WorkflowPage(
                             }
                         }
                         FilledTonalIconButton(
-                            onClick = { showSettingsDialog = true },
+                            onClick = {
+                                if (subBackStack.lastOrNull() != WorkflowRoute.Settings) {
+                                    subBackStack.add(WorkflowRoute.Settings)
+                                }
+                            },
                             shapes = IconButtonDefaults.shapes(),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = CustomColors.listItemColors.containerColor,
@@ -182,7 +310,7 @@ fun WorkflowPage(
                 when (activeTab) {
                     WorkflowNavTab.RUNS, WorkflowNavTab.SCHEDULES -> {
                         FloatingActionButton(
-                            onClick = { editorTarget = RunEditorTarget.Create },
+                            onClick = { openEditor(RunEditorTarget.Create) },
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         ) {
@@ -219,7 +347,8 @@ fun WorkflowPage(
             ConnectWorkflowView(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
                 initialBaseUrl = state.baseUrl.ifEmpty { DEFAULT_POCKETBASE_URL },
                 isLoading = state.isLoggingIn,
                 errorMessage = state.loginError,
@@ -255,15 +384,15 @@ fun WorkflowPage(
                     onSearchChange = vm::setSearchInput,
                     onPageChange = vm::setPage,
                     onSelectRun = vm::selectRun,
-                    onEditDraft = { run -> editorTarget = RunEditorTarget.EditDraft(run) },
-                    onEditAsNewVersion = { run -> editorTarget = RunEditorTarget.EditedRerun(run) },
+                    onEditDraft = { run -> openEditor(RunEditorTarget.EditDraft(run)) },
+                    onEditAsNewVersion = { run -> openEditor(RunEditorTarget.EditedRerun(run)) },
                     onCommandRun = vm::commandRun,
                     onCloneRun = vm::cloneRun,
                     onToggleFavorite = libraryVm::toggleFavoriteRun,
                     onSaveAsTemplate = libraryVm::saveRunAsTemplate,
                     onRequestDelete = { deleteTarget = it },
                     onClearError = vm::clearError,
-                    onOpenCreate = { editorTarget = RunEditorTarget.Create },
+                    onOpenCreate = { openEditor(RunEditorTarget.Create) },
                 )
 
                 WorkflowNavTab.SCHEDULES -> WorkflowSchedulesTab(
@@ -275,7 +404,7 @@ fun WorkflowPage(
                     onToggle = schedulesVm::toggle,
                     onDelete = schedulesVm::delete,
                     onOpenRun = vm::openRunById,
-                    onOpenCreateRun = { editorTarget = RunEditorTarget.Create },
+                    onOpenCreateRun = { openEditor(RunEditorTarget.Create) },
                     onClearError = schedulesVm::clearError,
                 )
 
@@ -294,9 +423,11 @@ fun WorkflowPage(
                     onMoveFavorite = libraryVm::moveFavorite,
                     onDeleteFavorite = libraryVm::deleteFavorite,
                     onUseTemplate = { tpl ->
-                        editorTarget = RunEditorTarget.FromTemplate(
-                            title = tpl.title,
-                            planText = tpl.planText,
+                        openEditor(
+                            RunEditorTarget.FromTemplate(
+                                title = tpl.title,
+                                planText = tpl.planText,
+                            ),
                         )
                     },
                     onCreateTemplate = libraryVm::createTemplate,
@@ -345,7 +476,7 @@ fun WorkflowPage(
                             appendLine("  }")
                             appendLine("}")
                         }
-                        editorTarget = RunEditorTarget.FromTemplate(baseTitle, plan)
+                        openEditor(RunEditorTarget.FromTemplate(baseTitle, plan))
                     },
                     onClearError = filesVm::clearError,
                     onClearNotice = filesVm::clearNotice,
@@ -374,103 +505,197 @@ fun WorkflowPage(
             }
         }
     }
+            }
 
-    state.selectedRun?.let { run ->
-        WorkflowRunDetailDialog(
-            run = run,
-            detail = state.detail,
-            isMutating = state.isMutating,
-            onDismiss = { vm.selectRun(null) },
-            onRefresh = vm::refreshSelectedRunDetail,
-            onSelectVersion = vm::selectRun,
-            onEditDraft = { targetRun ->
-                editorTarget = RunEditorTarget.EditDraft(targetRun)
-            },
-            onEditAsNewVersion = { targetRun ->
-                editorTarget = RunEditorTarget.EditedRerun(targetRun)
-            },
-            onCommand = { action -> vm.commandRun(run, action) },
-            onClone = { status -> vm.cloneRun(run, status) },
-            onDelete = {
-                vm.selectRun(null)
-                deleteTarget = run
-            },
-            onLoadEvents = { taskId -> vm.loadEventsForTask(taskId) },
-            onLoadActs = { event -> vm.loadActsForEvent(event) },
-            onLoadMessages = { actId, page -> vm.loadMessagesForAct(actId, page) },
-            onOpenMessage = vm::openMessageDetail,
-            onRetryMessage = vm::retryMessageDetail,
-            onCloseMessage = vm::closeMessageDetail,
-        )
-    }
-
-    editorTarget?.takeIf { state.session != null }?.let { target ->
-        WorkflowDslEditorDialog(
-            target = target,
-            isMutating = state.isMutating,
-            errorMessage = state.errorMessage,
-            onClearError = vm::clearError,
-            loadRuntimeDefaults = settingsVm::loadRuntimeDefaults,
-            startLinks = settingsState.preferences.startLinks,
-            onDismiss = {
-                vm.clearError()
-                editorTarget = null
-            },
-            onSubmit = { title, planText, status, recurrence, runtimeConfig ->
-                val onDone: (WorkflowRun) -> Unit = {
-                    editorTarget = null
-                    if (recurrence != null) {
-                        schedulesVm.refresh()
-                    }
-                }
-                when (target) {
-                    RunEditorTarget.Create, is RunEditorTarget.FromTemplate ->
-                        vm.createRun(title, planText, status, recurrence, runtimeConfig, onDone)
-                    is RunEditorTarget.EditDraft -> vm.updateDraft(
-                        runId = target.run.id,
-                        title = title,
-                        planText = planText,
-                        publish = status == DispatchStatus.QUEUED,
-                        recurrence = recurrence,
-                        runtimeConfig = runtimeConfig,
-                        onSuccess = onDone,
-                    )
-                    is RunEditorTarget.EditedRerun -> vm.createEditedRun(
-                        sourceId = target.source.id,
-                        title = title,
-                        planText = planText,
-                        status = status,
-                        recurrence = recurrence,
-                        runtimeConfig = runtimeConfig,
-                        onSuccess = onDone,
+            entry<WorkflowRoute.RunDetail> {
+                val run = state.selectedRun
+                if (run != null) {
+                    WorkflowRunDetailPage(
+                        run = run,
+                        detail = state.detail,
+                        isMutating = state.isMutating,
+                        onDismiss = ::popSubRoute,
+                        onRefresh = vm::refreshSelectedRunDetail,
+                        onSelectVersion = vm::selectRun,
+                        onEditDraft = { targetRun -> openEditor(RunEditorTarget.EditDraft(targetRun)) },
+                        onEditAsNewVersion = { targetRun -> openEditor(RunEditorTarget.EditedRerun(targetRun)) },
+                        onCommand = { action -> vm.commandRun(run, action) },
+                        onClone = { status -> vm.cloneRun(run, status) },
+                        onDelete = {
+                            vm.selectRun(null)
+                            deleteTarget = run
+                        },
+                        onOpenRuntimeConfig = { config ->
+                            openRuntimeConfig(
+                                config = config,
+                                editable = false,
+                                loadDefaults = null,
+                                onApply = null,
+                            )
+                        },
+                        onLoadEvents = { taskId -> vm.loadEventsForTask(taskId) },
+                        onLoadActs = { event -> vm.loadActsForEvent(event) },
+                        onLoadMessages = { actId, page -> vm.loadMessagesForAct(actId, page) },
+                        onOpenMessage = vm::openMessageDetail,
+                        onRetryMessage = vm::retryMessageDetail,
+                        onCloseMessage = vm::closeMessageDetail,
                     )
                 }
-            },
-        )
-    }
+            }
 
-    if (showSettingsDialog && state.session != null) {
-        WorkflowSettingsDialog(
-            session = state.session!!,
-            state = settingsState,
-            onDismiss = { showSettingsDialog = false },
-            onRefresh = settingsVm::refreshAll,
-            onDisconnect = {
-                showSettingsDialog = false
-                vm.logout()
-            },
-            onAddStartLink = settingsVm::addStartLink,
-            onUpdateStartLink = settingsVm::updateStartLink,
-            onDeleteStartLink = settingsVm::deleteStartLink,
-            onResetStartLinks = settingsVm::resetStartLinks,
-            onAddSavedModel = settingsVm::addSavedModel,
-            onRemoveSavedModel = settingsVm::removeSavedModel,
-            onRefreshCatalog = settingsVm::refreshModelCatalog,
-            onSaveRuntimeDefaults = settingsVm::saveRuntimeDefaults,
-            onClearError = settingsVm::clearError,
-            onClearNotice = settingsVm::clearNotice,
-        )
-    }
+            entry<WorkflowRoute.DslEditor> {
+                val target = editorTarget
+                if (target != null && state.session != null) {
+                    WorkflowDslEditorPage(
+                        target = target,
+                        isMutating = state.isMutating,
+                        errorMessage = state.errorMessage,
+                        onClearError = vm::clearError,
+                        onDismiss = ::popSubRoute,
+                        loadRuntimeDefaults = settingsVm::loadRuntimeDefaults,
+                        runtimeConfig = editorRuntimeConfig,
+                        onRuntimeConfigChange = { editorRuntimeConfig = it },
+                        onOpenRuntimeConfig = { config, editable, onApply ->
+                            openRuntimeConfig(
+                                config = config,
+                                editable = editable,
+                                loadDefaults = if (editable) settingsVm::loadRuntimeDefaults else null,
+                                onApply = onApply,
+                            )
+                        },
+                        onSubmit = { title, planText, status, recurrence, runtimeConfig ->
+                            val onDone: (WorkflowRun) -> Unit = {
+                                popSubRoute()
+                                if (recurrence != null) {
+                                    schedulesVm.refresh()
+                                }
+                            }
+                            when (target) {
+                                RunEditorTarget.Create, is RunEditorTarget.FromTemplate ->
+                                    vm.createRun(title, planText, status, recurrence, runtimeConfig, onDone)
+                                is RunEditorTarget.EditDraft -> vm.updateDraft(
+                                    runId = target.run.id,
+                                    title = title,
+                                    planText = planText,
+                                    publish = status == DispatchStatus.QUEUED,
+                                    recurrence = recurrence,
+                                    runtimeConfig = runtimeConfig,
+                                    onSuccess = onDone,
+                                )
+                                is RunEditorTarget.EditedRerun -> vm.createEditedRun(
+                                    sourceId = target.source.id,
+                                    title = title,
+                                    planText = planText,
+                                    status = status,
+                                    recurrence = recurrence,
+                                    runtimeConfig = runtimeConfig,
+                                    onSuccess = onDone,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+
+            entry<WorkflowRoute.Settings> {
+                state.session?.let { session ->
+                    WorkflowSettingsPage(
+                        session = session,
+                        state = settingsState,
+                        onBack = ::popSubRoute,
+                        onRefresh = settingsVm::refreshAll,
+                        onDisconnect = {
+                            subBackStack.clear()
+                            subBackStack.add(WorkflowRoute.Home)
+                            vm.logout()
+                        },
+                        onOpenStartLinks = { subBackStack.add(WorkflowRoute.SettingsStartLinks) },
+                        onOpenModels = { subBackStack.add(WorkflowRoute.SettingsModels) },
+                        onOpenRuntime = { subBackStack.add(WorkflowRoute.SettingsRuntime) },
+                        onClearError = settingsVm::clearError,
+                        onClearNotice = settingsVm::clearNotice,
+                    )
+                }
+            }
+
+            entry<WorkflowRoute.SettingsStartLinks> {
+                WorkflowSettingsStartLinksPage(
+                    state = settingsState,
+                    onBack = ::popSubRoute,
+                    onRefresh = settingsVm::refreshAll,
+                    onAdd = settingsVm::addStartLink,
+                    onUpdate = settingsVm::updateStartLink,
+                    onDelete = settingsVm::deleteStartLink,
+                    onReset = settingsVm::resetStartLinks,
+                    onClearError = settingsVm::clearError,
+                    onClearNotice = settingsVm::clearNotice,
+                )
+            }
+
+            entry<WorkflowRoute.SettingsModels> {
+                WorkflowSettingsModelsPage(
+                    state = settingsState,
+                    onBack = ::popSubRoute,
+                    onRefreshCatalog = settingsVm::refreshModelCatalog,
+                    onAddSavedModel = settingsVm::addSavedModel,
+                    onRemoveSavedModel = settingsVm::removeSavedModel,
+                    onClearError = settingsVm::clearError,
+                    onClearNotice = settingsVm::clearNotice,
+                )
+            }
+
+            entry<WorkflowRoute.SettingsRuntime> {
+                WorkflowSettingsRuntimePage(
+                    state = settingsState,
+                    onBack = ::popSubRoute,
+                    onRefresh = settingsVm::refreshAll,
+                    onSaveRuntimeDefaults = settingsVm::saveRuntimeDefaults,
+                    onClearError = settingsVm::clearError,
+                    onClearNotice = settingsVm::clearNotice,
+                )
+            }
+
+            entry<WorkflowRoute.RuntimeConfig> { entry ->
+                WorkflowRuntimeConfigSubPage(
+                    route = entry.route,
+                    working = runtimeWorking,
+                    editable = runtimeEditable,
+                    startLinks = settingsState.preferences.startLinks,
+                    loading = runtimeLoading,
+                    loadError = runtimeLoadError,
+                    formRevision = runtimeFormRevision,
+                    onClearError = { runtimeLoadError = null },
+                    onReloadDefaults = runtimeLoadDefaults?.let { loader ->
+                        {
+                            runtimeLoading = true
+                            runtimeLoadError = null
+                            scope.launch {
+                                try {
+                                    loader().onSuccess {
+                                        runtimeWorking = it.config
+                                        runtimeFormRevision++
+                                    }.onFailure {
+                                        runtimeLoadError = it.message ?: "读取默认配置失败"
+                                    }
+                                } finally {
+                                    runtimeLoading = false
+                                }
+                            }
+                        }
+                    },
+                    onUpdateWorking = { runtimeWorking = it },
+                    onPushRoute = { next -> subBackStack.add(WorkflowRoute.RuntimeConfig(next)) },
+                    onPopRoute = ::popSubRoute,
+                    onApply = runtimeOnApply?.let { apply ->
+                        { next ->
+                            apply(next)
+                            popSubRoute()
+                        }
+                    },
+                )
+            }
+        },
+    )
 
     deleteTarget?.let { target ->
         RikkaConfirmDialog(

@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,8 +70,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -244,7 +251,26 @@ private fun PocketBaseConnectScreen(
     var apiToken by rememberSaveable { mutableStateOf("") }
     var showSecret by rememberSaveable { mutableStateOf(false) }
 
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val urlFocus = remember { FocusRequester() }
+    val identityFocus = remember { FocusRequester() }
+    val passwordFocus = remember { FocusRequester() }
+    val tokenFocus = remember { FocusRequester() }
+    val nameFocus = remember { FocusRequester() }
+
+    fun submit() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        if (authMode == PocketBaseAuthMode.SUPERUSER_PASSWORD) {
+            onLoginPassword(baseUrl, connectionName, identity, password)
+        } else {
+            onConnectToken(baseUrl, connectionName, apiToken)
+        }
+    }
+
     Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -257,6 +283,9 @@ private fun PocketBaseConnectScreen(
                     }
                 },
                 title = { Text("PocketBase 控制台") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = CustomColors.topBarColors.containerColor,
+                ),
             )
         },
     ) { padding ->
@@ -264,48 +293,46 @@ private fun PocketBaseConnectScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Hero Banner
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth(),
+            // Compact expressive header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(52.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = HugeIcons.Database02,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "连接 PocketBase 实例",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "原生管理表结构、数据记录、实时 SSE、系统日志、SQL 控制台与备份任务",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = HugeIcons.Database02,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "连接 PocketBase 实例",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "管理表结构、数据记录、实时 SSE 与 SQL 控制台",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -366,34 +393,39 @@ private fun PocketBaseConnectScreen(
 
             // Form Card
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(26.dp),
+                color = CustomColors.listItemColors.containerColor,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    OutlinedTextField(
-                        value = connectionName,
-                        onValueChange = { connectionName = it },
-                        label = { Text("连接名称") },
-                        placeholder = { Text("例如：pb.any1.tech 生产库") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                     OutlinedTextField(
                         value = baseUrl,
                         onValueChange = { baseUrl = it },
-                        label = { Text("PocketBase 服务地址") },
+                        label = { Text("服务地址") },
                         placeholder = { Text("https://pb.any1.tech") },
-                        leadingIcon = { Icon(HugeIcons.Link01, contentDescription = null) },
+                        leadingIcon = { Icon(HugeIcons.Link01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Next,
+                            autoCorrectEnabled = false,
                         ),
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                if (authMode == PocketBaseAuthMode.SUPERUSER_PASSWORD) {
+                                    identityFocus.requestFocus()
+                                } else {
+                                    tokenFocus.requestFocus()
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(urlFocus),
                     )
 
                     if (authMode == PocketBaseAuthMode.SUPERUSER_PASSWORD) {
@@ -402,36 +434,49 @@ private fun PocketBaseConnectScreen(
                             onValueChange = { identity = it },
                             label = { Text("超级管理员邮箱") },
                             placeholder = { Text("admin@example.com") },
+                            leadingIcon = { Icon(HugeIcons.CloudServer, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Next,
+                                autoCorrectEnabled = false,
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            keyboardActions = KeyboardActions(
+                                onNext = { passwordFocus.requestFocus() },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(identityFocus),
                         )
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
                             label = { Text("超级管理员密码") },
-                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null) },
+                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             trailingIcon = {
                                 IconButton(onClick = { showSecret = !showSecret }) {
                                     Icon(
                                         imageVector = if (showSecret) HugeIcons.ViewOff else HugeIcons.View,
-                                        contentDescription = null,
+                                        contentDescription = if (showSecret) "隐藏密码" else "显示密码",
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             },
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done,
+                                autoCorrectEnabled = false,
                             ),
                             keyboardActions = KeyboardActions(
-                                onDone = { onLoginPassword(baseUrl, connectionName, identity, password) },
+                                onDone = { submit() },
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(passwordFocus),
                         )
                     } else {
                         OutlinedTextField(
@@ -439,24 +484,54 @@ private fun PocketBaseConnectScreen(
                             onValueChange = { apiToken = it },
                             label = { Text("超级管理员 Token") },
                             placeholder = { Text("eyJhbGciOiJIUzI1NiIs...") },
-                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null) },
+                            leadingIcon = { Icon(HugeIcons.Key01, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             trailingIcon = {
                                 IconButton(onClick = { showSecret = !showSecret }) {
                                     Icon(
                                         imageVector = if (showSecret) HugeIcons.ViewOff else HugeIcons.View,
-                                        contentDescription = null,
+                                        contentDescription = if (showSecret) "隐藏 Token" else "显示 Token",
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             },
                             visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done,
+                                autoCorrectEnabled = false,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { submit() },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(tokenFocus),
                         )
                     }
 
+                    OutlinedTextField(
+                        value = connectionName,
+                        onValueChange = { connectionName = it },
+                        label = { Text("连接备注名称（可选）") },
+                        placeholder = { Text("例如：pb.any1.tech 生产库") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { submit() },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(nameFocus),
+                    )
+
                     AnimatedVisibility(visible = state.authError != null) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -481,18 +556,12 @@ private fun PocketBaseConnectScreen(
                     }
 
                     Button(
-                        onClick = {
-                            if (authMode == PocketBaseAuthMode.SUPERUSER_PASSWORD) {
-                                onLoginPassword(baseUrl, connectionName, identity, password)
-                            } else {
-                                onConnectToken(baseUrl, connectionName, apiToken)
-                            }
-                        },
+                        onClick = { submit() },
                         enabled = !state.isConnecting,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .height(52.dp),
+                        shape = CircleShape,
                     ) {
                         if (state.isConnecting) {
                             CircularProgressIndicator(

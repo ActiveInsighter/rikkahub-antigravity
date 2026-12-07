@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,13 +54,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.AiBrain01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.CloudServer
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Edit03
@@ -77,150 +75,201 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.theme.CustomColors
 
-private enum class SettingsSubPage {
-    NONE,
-    START_LINKS,
-    MODELS,
-    RUNTIME,
+@Composable
+private fun SettingsSubPageScaffold(
+    title: String,
+    state: WorkflowSettingsUiState,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit,
+    onClearError: () -> Unit,
+    onClearNotice: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = { WorkflowBackButton(onClick = onBack) },
+                actions = { actions() },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = CustomColors.topBarColors.containerColor,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+        ) {
+            if (!state.errorMessage.isNullOrBlank()) {
+                WorkflowErrorBanner(
+                    message = state.errorMessage,
+                    onDismiss = onClearError,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (!state.noticeMessage.isNullOrBlank()) {
+                WorkflowNoticeBanner(
+                    message = state.noticeMessage,
+                    onDismiss = onClearNotice,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            content()
+        }
+    }
 }
 
 @Composable
-internal fun WorkflowSettingsDialog(
+internal fun WorkflowSettingsPage(
     session: WorkflowSession,
     state: WorkflowSettingsUiState,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
-    onAddStartLink: (label: String, url: String) -> Unit,
-    onUpdateStartLink: (StartLink, label: String, url: String) -> Unit,
-    onDeleteStartLink: (StartLink) -> Unit,
-    onResetStartLinks: () -> Unit,
+    onOpenStartLinks: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenRuntime: () -> Unit,
+    onClearError: () -> Unit,
+    onClearNotice: () -> Unit,
+) {
+    SettingsSubPageScaffold(
+        title = "工作流设置",
+        state = state,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                if (state.isLoading) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(HugeIcons.Refresh03, contentDescription = "刷新")
+                }
+            }
+        },
+        onClearError = onClearError,
+        onClearNotice = onClearNotice,
+    ) {
+        SettingsDirectoryContent(
+            session = session,
+            state = state,
+            onOpenStartLinks = onOpenStartLinks,
+            onOpenModels = onOpenModels,
+            onOpenRuntime = onOpenRuntime,
+            onDisconnect = onDisconnect,
+        )
+    }
+}
+
+@Composable
+internal fun WorkflowSettingsStartLinksPage(
+    state: WorkflowSettingsUiState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onAdd: (label: String, url: String) -> Unit,
+    onUpdate: (StartLink, label: String, url: String) -> Unit,
+    onDelete: (StartLink) -> Unit,
+    onReset: () -> Unit,
+    onClearError: () -> Unit,
+    onClearNotice: () -> Unit,
+) {
+    SettingsSubPageScaffold(
+        title = "快捷链接",
+        state = state,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                if (state.isLoading) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(HugeIcons.Refresh03, contentDescription = "刷新")
+                }
+            }
+        },
+        onClearError = onClearError,
+        onClearNotice = onClearNotice,
+    ) {
+        StartLinksSettingsContent(
+            state = state,
+            onAdd = onAdd,
+            onUpdate = onUpdate,
+            onDelete = onDelete,
+            onReset = onReset,
+        )
+    }
+}
+
+@Composable
+internal fun WorkflowSettingsModelsPage(
+    state: WorkflowSettingsUiState,
+    onBack: () -> Unit,
+    onRefreshCatalog: () -> Unit,
     onAddSavedModel: (modelId: String, name: String?) -> Unit,
     onRemoveSavedModel: (SavedAiModel) -> Unit,
-    onRefreshCatalog: () -> Unit,
+    onClearError: () -> Unit,
+    onClearNotice: () -> Unit,
+) {
+    SettingsSubPageScaffold(
+        title = "模型库",
+        state = state,
+        onBack = onBack,
+        actions = {
+            IconButton(
+                onClick = onRefreshCatalog,
+                enabled = !state.isRefreshingCatalog,
+            ) {
+                if (state.isRefreshingCatalog) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(HugeIcons.Refresh03, contentDescription = "刷新目录")
+                }
+            }
+        },
+        onClearError = onClearError,
+        onClearNotice = onClearNotice,
+    ) {
+        ModelsSettingsContent(
+            state = state,
+            onAddSavedModel = onAddSavedModel,
+            onRemoveSavedModel = onRemoveSavedModel,
+        )
+    }
+}
+
+@Composable
+internal fun WorkflowSettingsRuntimePage(
+    state: WorkflowSettingsUiState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
     onSaveRuntimeDefaults: (RuntimeDefaultsSnapshot, () -> Unit) -> Unit,
     onClearError: () -> Unit,
     onClearNotice: () -> Unit,
 ) {
-    var activeSubPage by remember { mutableStateOf(SettingsSubPage.NONE) }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
-        ) {
-            Scaffold(
-                containerColor = CustomColors.topBarColors.containerColor,
-                topBar = {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                when (activeSubPage) {
-                                    SettingsSubPage.NONE -> "工作流设置"
-                                    SettingsSubPage.START_LINKS -> "快捷链接"
-                                    SettingsSubPage.MODELS -> "模型库"
-                                    SettingsSubPage.RUNTIME -> "运行配置"
-                                }
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = {
-                                    if (activeSubPage != SettingsSubPage.NONE) {
-                                        activeSubPage = SettingsSubPage.NONE
-                                    } else {
-                                        onDismiss()
-                                    }
-                                },
-                            ) {
-                                Icon(HugeIcons.Cancel01, contentDescription = "关闭")
-                            }
-                        },
-                        actions = {
-                            if (activeSubPage == SettingsSubPage.MODELS) {
-                                IconButton(
-                                    onClick = onRefreshCatalog,
-                                    enabled = !state.isRefreshingCatalog,
-                                ) {
-                                    if (state.isRefreshingCatalog) {
-                                        LoadingIndicator(modifier = Modifier.size(18.dp))
-                                    } else {
-                                        Icon(HugeIcons.Refresh03, contentDescription = "刷新目录")
-                                    }
-                                }
-                            } else {
-                                IconButton(onClick = onRefresh, enabled = !state.isLoading) {
-                                    if (state.isLoading) {
-                                        LoadingIndicator(modifier = Modifier.size(18.dp))
-                                    } else {
-                                        Icon(HugeIcons.Refresh03, contentDescription = "刷新")
-                                    }
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
-                        ),
-                    )
-                },
-            ) { innerPadding ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    if (!state.errorMessage.isNullOrBlank()) {
-                        WorkflowErrorBanner(
-                            message = state.errorMessage,
-                            onDismiss = onClearError,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                    if (!state.noticeMessage.isNullOrBlank()) {
-                        WorkflowNoticeBanner(
-                            message = state.noticeMessage,
-                            onDismiss = onClearNotice,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    when (activeSubPage) {
-                        SettingsSubPage.NONE -> SettingsDirectoryContent(
-                            session = session,
-                            state = state,
-                            onOpenStartLinks = { activeSubPage = SettingsSubPage.START_LINKS },
-                            onOpenModels = { activeSubPage = SettingsSubPage.MODELS },
-                            onOpenRuntime = { activeSubPage = SettingsSubPage.RUNTIME },
-                            onDisconnect = onDisconnect,
-                        )
-                        SettingsSubPage.START_LINKS -> StartLinksSettingsContent(
-                            state = state,
-                            onAdd = onAddStartLink,
-                            onUpdate = onUpdateStartLink,
-                            onDelete = onDeleteStartLink,
-                            onReset = onResetStartLinks,
-                        )
-                        SettingsSubPage.MODELS -> ModelsSettingsContent(
-                            state = state,
-                            onAddSavedModel = onAddSavedModel,
-                            onRemoveSavedModel = onRemoveSavedModel,
-                        )
-                        SettingsSubPage.RUNTIME -> RuntimeSettingsContent(
-                            state = state,
-                            onRetry = onRefresh,
-                            onSave = { snapshot ->
-                                onSaveRuntimeDefaults(snapshot) {
-                                    activeSubPage = SettingsSubPage.NONE
-                                }
-                            },
-                        )
-                    }
+    SettingsSubPageScaffold(
+        title = "运行配置",
+        state = state,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                if (state.isLoading) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(HugeIcons.Refresh03, contentDescription = "刷新")
                 }
             }
-        }
+        },
+        onClearError = onClearError,
+        onClearNotice = onClearNotice,
+    ) {
+        RuntimeSettingsContent(
+            state = state,
+            onRetry = onRefresh,
+            onSave = { snapshot ->
+                onSaveRuntimeDefaults(snapshot, onBack)
+            },
+        )
     }
 }
 
@@ -617,7 +666,6 @@ private fun CatalogPickerSheet(
 ) {
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        allowPartialExpand = true,
         title = "模型目录",
     ) {
         Column(

@@ -110,14 +110,16 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 @Composable
-fun WorkflowDslEditorDialog(
+fun WorkflowDslEditorPage(
     target: RunEditorTarget,
     isMutating: Boolean,
     errorMessage: String? = null,
     onClearError: () -> Unit = {},
     onDismiss: () -> Unit,
     loadRuntimeDefaults: suspend () -> Result<RuntimeDefaultsSnapshot>,
-    startLinks: List<StartLink>,
+    runtimeConfig: WorkflowRuntimeConfig?,
+    onRuntimeConfigChange: (WorkflowRuntimeConfig?) -> Unit,
+    onOpenRuntimeConfig: (WorkflowRuntimeConfig?, Boolean, ((WorkflowRuntimeConfig) -> Unit)?) -> Unit,
     onSubmit: (String, String, DispatchStatus, DailyRecurrence?, WorkflowRuntimeConfig?) -> Unit,
 ) {
     val source = when (target) {
@@ -127,11 +129,9 @@ fun WorkflowDslEditorDialog(
     }
     val runtimeLocked = target is RunEditorTarget.EditDraft &&
         (source?.origin == DispatchRunOrigin.RERUN || source?.origin == DispatchRunOrigin.RESUME)
-    var runtimeConfig by remember(target) { mutableStateOf(source?.runtimeConfig) }
     var runtimeLoadAttempt by remember(target) { mutableStateOf(0) }
-    var loadingRuntime by remember(target) { mutableStateOf(source == null) }
+    var loadingRuntime by remember(target) { mutableStateOf(source == null && runtimeConfig == null) }
     var runtimeLoadFailed by remember(target) { mutableStateOf(false) }
-    var showRuntimeSheet by remember(target) { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -143,9 +143,9 @@ fun WorkflowDslEditorDialog(
     }
 
     LaunchedEffect(target, runtimeLoadAttempt) {
-        if (source == null) {
+        if (source == null && runtimeConfig == null) {
             runtimeLoadFailed = false
-            loadRuntimeDefaults().onSuccess { runtimeConfig = it.config }
+            loadRuntimeDefaults().onSuccess { onRuntimeConfigChange(it.config) }
                 .onFailure { runtimeLoadFailed = true }
             loadingRuntime = false
         }
@@ -273,43 +273,30 @@ fun WorkflowDslEditorDialog(
         applyEdit(editorValue.copy(text = updated, selection = clampedSelection))
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
-        ) {
-            Scaffold(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding(),
-                containerColor = CustomColors.topBarColors.containerColor,
-                topBar = {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text(
-                                    text = when (target) {
-                                        RunEditorTarget.Create -> "新建工作流"
-                                        is RunEditorTarget.FromTemplate -> "从模板新建"
-                                        is RunEditorTarget.EditDraft -> "编辑草稿"
-                                        is RunEditorTarget.EditedRerun -> "基于 ${target.source.versionLabel} 编辑"
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(HugeIcons.Cancel01, contentDescription = "关闭")
-                            }
-                        },
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = when (target) {
+                                RunEditorTarget.Create -> "新建工作流"
+                                is RunEditorTarget.FromTemplate -> "从模板新建"
+                                is RunEditorTarget.EditDraft -> "编辑草稿"
+                                is RunEditorTarget.EditedRerun -> "基于 ${target.source.versionLabel} 编辑"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    WorkflowBackButton(onClick = onDismiss)
+                },
                         actions = {
                             IconButton(
                                 onClick = {
@@ -449,7 +436,14 @@ fun WorkflowDslEditorDialog(
                                     loadingRuntime = true
                                     runtimeLoadAttempt++
                                 } else {
-                                    showRuntimeSheet = true
+                                    onOpenRuntimeConfig(
+                                        runtimeConfig,
+                                        !runtimeLocked,
+                                        if (runtimeLocked) null else ({ next ->
+                                            onRuntimeConfigChange(next)
+                                            runtimeLoadFailed = false
+                                        }),
+                                    )
                                 }
                             },
                             enabled = !loadingRuntime && !isMutating,
@@ -602,21 +596,6 @@ fun WorkflowDslEditorDialog(
                     }
                 }
             }
-        }
-    }
-
-    if (showRuntimeSheet) {
-        WorkflowRuntimeConfigSheet(
-            config = runtimeConfig,
-            startLinks = startLinks,
-            onDismiss = { showRuntimeSheet = false },
-            loadDefaults = if (runtimeLocked) null else loadRuntimeDefaults,
-            onApply = if (runtimeLocked) null else ({ next ->
-                runtimeConfig = next
-                runtimeLoadFailed = false
-            }),
-        )
-    }
 
     if (showScheduleSheet) {
         RikkaBottomSheet(
@@ -718,7 +697,6 @@ fun WorkflowDslEditorDialog(
     if (showOutlineSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showOutlineSheet = false },
-            allowPartialExpand = true,
             title = "结构大纲",
             subtitle = if (inspection.outline.isNotEmpty()) "${inspection.outline.size} 项" else null,
         ) {
@@ -835,7 +813,6 @@ fun WorkflowDslEditorDialog(
     if (showHelpSheet) {
         RikkaBottomSheet(
             onDismissRequest = { showHelpSheet = false },
-            allowPartialExpand = true,
             title = "AnyWorkflow DSL 速查",
         ) {
             Column(

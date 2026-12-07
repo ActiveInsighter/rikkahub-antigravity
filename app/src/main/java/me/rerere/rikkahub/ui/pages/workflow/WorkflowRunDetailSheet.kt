@@ -59,14 +59,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Alert01
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowLeft01
 import me.rerere.hugeicons.stroke.ArrowRight01
-import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Delete01
@@ -88,6 +85,7 @@ import me.rerere.rikkahub.data.workflow.WorkflowEvent
 import me.rerere.rikkahub.data.workflow.WorkflowHistoryAct
 import me.rerere.rikkahub.data.workflow.WorkflowHistoryMessageSummary
 import me.rerere.rikkahub.data.workflow.WorkflowRun
+import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.WorkflowTask
 import me.rerere.rikkahub.data.workflow.highlightDsl
 import me.rerere.rikkahub.ui.components.richtext.MaterialMarkdown
@@ -102,7 +100,7 @@ private enum class RunDetailTab(val label: String) {
 }
 
 @Composable
-fun WorkflowRunDetailDialog(
+fun WorkflowRunDetailPage(
     run: WorkflowRun,
     detail: RunDetailUiState,
     isMutating: Boolean,
@@ -114,6 +112,7 @@ fun WorkflowRunDetailDialog(
     onCommand: (DispatchRequestedAction) -> Unit,
     onClone: (DispatchStatus) -> Unit,
     onDelete: () -> Unit,
+    onOpenRuntimeConfig: (WorkflowRuntimeConfig?) -> Unit,
     onLoadEvents: (taskId: String) -> Unit,
     onLoadActs: (event: WorkflowEvent) -> Unit,
     onLoadMessages: (actId: String, page: Int) -> Unit,
@@ -125,7 +124,6 @@ fun WorkflowRunDetailDialog(
         mutableStateOf(if (run.status == DispatchStatus.DRAFT) RunDetailTab.PLAN else RunDetailTab.EXECUTION)
     }
     var versionMenuExpanded by remember { mutableStateOf(false) }
-    var showRuntimeConfig by remember(run.id) { mutableStateOf(false) }
     var queueTextPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val expandedTasks = remember(run.id) { mutableStateMapOf<String, Boolean>() }
@@ -136,20 +134,9 @@ fun WorkflowRunDetailDialog(
     val toneColors = statusToneColors(statusMeta.tone)
     val clipboard = LocalClipboardManager.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
-        ) {
-            Scaffold(
-                containerColor = CustomColors.topBarColors.containerColor,
-                topBar = {
+    Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
                     TopAppBar(
                         title = {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -217,9 +204,7 @@ fun WorkflowRunDetailDialog(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = onDismiss) {
-                                Icon(HugeIcons.Cancel01, contentDescription = "关闭")
-                            }
+                            WorkflowBackButton(onClick = onDismiss)
                         },
                         actions = {
                             IconButton(onClick = onRefresh) {
@@ -1108,7 +1093,6 @@ private fun MessageDetailBottomSheet(
 
     RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        allowPartialExpand = true,
         title = "消息 $messageNumber",
         subtitle = actTitle,
         actions = {

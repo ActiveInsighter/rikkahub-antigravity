@@ -3,8 +3,9 @@ package me.rerere.rikkahub.ui.pages.workflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,15 +24,18 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,23 +45,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Refresh01
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.data.workflow.PageRuntimeConfig
-import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.RuntimeModelSelection
 import me.rerere.rikkahub.data.workflow.RuntimePage
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
-import me.rerere.rikkahub.ui.components.ui.rememberRikkaSheetNavigator
+import me.rerere.rikkahub.ui.theme.CustomColors
 
-private sealed interface RuntimeConfigRoute {
+internal sealed interface RuntimeConfigRoute {
     data object Overview : RuntimeConfigRoute
     data object StartLinkPicker : RuntimeConfigRoute
     data class PageDetail(val page: RuntimePage) : RuntimeConfigRoute
@@ -66,98 +67,130 @@ private sealed interface RuntimeConfigRoute {
 }
 
 @Composable
-internal fun WorkflowRuntimeConfigSheet(
-    config: WorkflowRuntimeConfig?,
+internal fun WorkflowRuntimeConfigSubPage(
+    route: RuntimeConfigRoute,
+    working: WorkflowRuntimeConfig?,
+    editable: Boolean,
     startLinks: List<StartLink>,
-    onDismiss: () -> Unit,
-    loadDefaults: (suspend () -> Result<RuntimeDefaultsSnapshot>)? = null,
-    onApply: ((WorkflowRuntimeConfig) -> Unit)? = null,
+    loading: Boolean,
+    loadError: String?,
+    formRevision: Int,
+    onClearError: () -> Unit,
+    onReloadDefaults: (() -> Unit)?,
+    onUpdateWorking: (WorkflowRuntimeConfig) -> Unit,
+    onPushRoute: (RuntimeConfigRoute) -> Unit,
+    onPopRoute: () -> Unit,
+    onApply: ((WorkflowRuntimeConfig) -> Unit)?,
 ) {
-    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    var working by remember(config) { mutableStateOf(config) }
-    var loading by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var formRevision by remember { mutableStateOf(0) }
-    val navigator = rememberRikkaSheetNavigator<RuntimeConfigRoute>(RuntimeConfigRoute.Overview)
 
     fun clearInputFocus() {
         focus.clearFocus(force = true)
         keyboard?.hide()
     }
 
-    fun close() {
-        clearInputFocus()
-        onDismiss()
+    val title = when (route) {
+        RuntimeConfigRoute.Overview -> "运行配置"
+        RuntimeConfigRoute.StartLinkPicker -> "默认开始链接"
+        is RuntimeConfigRoute.PageDetail -> route.page.label
+        is RuntimeConfigRoute.ModelPicker -> "选择模型"
+        is RuntimeConfigRoute.EffortPicker -> "推理强度"
+    }
+    val subtitle = when (route) {
+        RuntimeConfigRoute.Overview -> if (onApply == null) "此 Run 保存的配置" else "仅应用于此 Run"
+        RuntimeConfigRoute.StartLinkPicker -> "任务未填写开始链接时使用"
+        is RuntimeConfigRoute.PageDetail -> route.page.url
+        is RuntimeConfigRoute.ModelPicker -> route.page.label
+        is RuntimeConfigRoute.EffortPicker -> working?.page(route.page)?.modelSelection?.model ?: route.page.label
     }
 
-    RikkaMultiLevelBottomSheet(
-        navigator = navigator,
-        onDismissRequest = ::close,
-        allowPartialExpand = true,
-        title = { route ->
-            when (route) {
-                RuntimeConfigRoute.Overview -> "运行配置"
-                RuntimeConfigRoute.StartLinkPicker -> "默认开始链接"
-                is RuntimeConfigRoute.PageDetail -> route.page.label
-                is RuntimeConfigRoute.ModelPicker -> "选择模型"
-                is RuntimeConfigRoute.EffortPicker -> "推理强度"
-            }
-        },
-        subtitle = { route ->
-            when (route) {
-                RuntimeConfigRoute.Overview ->
-                    if (onApply == null) "此 Run 保存的配置" else "仅应用于此 Run"
-                RuntimeConfigRoute.StartLinkPicker -> "任务未填写开始链接时使用"
-                is RuntimeConfigRoute.PageDetail -> route.page.url
-                is RuntimeConfigRoute.ModelPicker -> route.page.label
-                is RuntimeConfigRoute.EffortPicker ->
-                    working?.page(route.page)?.modelSelection?.model ?: route.page.label
-            }
-        },
-        actions = { route ->
-            if (route is RuntimeConfigRoute.Overview && loadDefaults != null) {
-                IconButton(
-                    onClick = {
-                        clearInputFocus()
-                        loading = true
-                        loadError = null
-                        scope.launch {
-                            try {
-                                loadDefaults().onSuccess {
-                                    working = it.config
-                                    formRevision++
-                                }.onFailure {
-                                    loadError = it.message ?: "读取默认配置失败"
-                                }
-                            } finally {
-                                loading = false
-                            }
+    Scaffold(
+        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    WorkflowBackButton(
+                        onClick = {
+                            clearInputFocus()
+                            onPopRoute()
+                        },
+                    )
+                },
+                actions = {
+                    if (route is RuntimeConfigRoute.Overview && onReloadDefaults != null) {
+                        IconButton(
+                            onClick = {
+                                clearInputFocus()
+                                onReloadDefaults()
+                            },
+                            enabled = !loading,
+                        ) {
+                            Icon(HugeIcons.Refresh01, contentDescription = "恢复账号默认配置", modifier = Modifier.size(20.dp))
                         }
-                    },
-                    enabled = !loading,
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = CustomColors.topBarColors.containerColor,
+                ),
+            )
+        },
+        bottomBar = {
+            val current = working
+            if (onApply != null && editable && route is RuntimeConfigRoute.Overview) {
+                Surface(
+                    color = CustomColors.topBarColors.containerColor,
+                    tonalElevation = 0.dp,
                 ) {
-                    Icon(HugeIcons.Refresh01, contentDescription = "恢复账号默认配置", modifier = Modifier.size(20.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                clearInputFocus()
+                                if (current != null) onApply(current)
+                            },
+                            enabled = !loading && (current == null || current.isValid()),
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("应用配置")
+                        }
+                    }
                 }
             }
         },
-    ) { route ->
+    ) { innerPadding ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 640.dp)
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             loadError?.let {
-                WorkflowErrorBanner(message = it, onDismiss = { loadError = null })
+                WorkflowErrorBanner(message = it, onDismiss = onClearError)
             }
 
             val current = working
@@ -169,7 +202,7 @@ internal fun WorkflowRuntimeConfigSheet(
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             } else {
-                val editable = onApply != null && !loading
+                val canEdit = editable && !loading
                 val startLinkOptions = remember(current.defaultStartUrl, startLinks) {
                     (startLinks.map { it.url to it.label } +
                         RuntimePage.entries.map { it.url to it.label } +
@@ -179,8 +212,16 @@ internal fun WorkflowRuntimeConfigSheet(
                 key(formRevision, route) {
                     Column(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 12.dp)
+                            .let {
+                                if (onApply == null || !editable || route !is RuntimeConfigRoute.Overview) {
+                                    it.navigationBarsPadding()
+                                } else {
+                                    it
+                                }
+                            },
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         when (route) {
@@ -190,10 +231,10 @@ internal fun WorkflowRuntimeConfigSheet(
                                     ?.second ?: current.defaultStartUrl
                                 CardGroup {
                                     item(
-                                        onClick = if (editable) {
+                                        onClick = if (canEdit) {
                                             {
                                                 clearInputFocus()
-                                                navigator.push(RuntimeConfigRoute.StartLinkPicker)
+                                                onPushRoute(RuntimeConfigRoute.StartLinkPicker)
                                             }
                                         } else {
                                             null
@@ -206,7 +247,7 @@ internal fun WorkflowRuntimeConfigSheet(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         },
-                                        trailingContent = if (editable) {
+                                        trailingContent = if (canEdit) {
                                             { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
                                         } else {
                                             null
@@ -222,7 +263,7 @@ internal fun WorkflowRuntimeConfigSheet(
                                         item(
                                             onClick = {
                                                 clearInputFocus()
-                                                navigator.push(RuntimeConfigRoute.PageDetail(option))
+                                                onPushRoute(RuntimeConfigRoute.PageDetail(option))
                                             },
                                             headlineContent = { Text(option.label) },
                                             supportingContent = {
@@ -246,8 +287,8 @@ internal fun WorkflowRuntimeConfigSheet(
                                         val selected = url == current.defaultStartUrl
                                         item(
                                             onClick = {
-                                                working = current.withStartUrl(url)
-                                                navigator.pop()
+                                                onUpdateWorking(current.withStartUrl(url))
+                                                onPopRoute()
                                             },
                                             headlineContent = { Text(label) },
                                             supportingContent = {
@@ -273,19 +314,19 @@ internal fun WorkflowRuntimeConfigSheet(
                                 PageRuntimeFields(
                                     page = route.page,
                                     value = current.page(route.page),
-                                    onChange = if (editable) ({ working = current.withPage(route.page, it) }) else null,
-                                    onPickModel = if (editable) {
+                                    onChange = if (canEdit) ({ onUpdateWorking(current.withPage(route.page, it)) }) else null,
+                                    onPickModel = if (canEdit) {
                                         {
                                             clearInputFocus()
-                                            navigator.push(RuntimeConfigRoute.ModelPicker(route.page))
+                                            onPushRoute(RuntimeConfigRoute.ModelPicker(route.page))
                                         }
                                     } else {
                                         null
                                     },
-                                    onPickEffort = if (editable) {
+                                    onPickEffort = if (canEdit) {
                                         {
                                             clearInputFocus()
-                                            navigator.push(RuntimeConfigRoute.EffortPicker(route.page))
+                                            onPushRoute(RuntimeConfigRoute.EffortPicker(route.page))
                                         }
                                     } else {
                                         null
@@ -312,11 +353,13 @@ internal fun WorkflowRuntimeConfigSheet(
                                                         it in model?.let(models::get).orEmpty()
                                                     },
                                                 )
-                                                working = current.withPage(
-                                                    route.page,
-                                                    pageValue.copy(modelSelection = nextSelection),
+                                                onUpdateWorking(
+                                                    current.withPage(
+                                                        route.page,
+                                                        pageValue.copy(modelSelection = nextSelection),
+                                                    ),
                                                 )
-                                                navigator.pop()
+                                                onPopRoute()
                                             },
                                             headlineContent = { Text(label) },
                                             trailingContent = if (selected) {
@@ -350,13 +393,15 @@ internal fun WorkflowRuntimeConfigSheet(
                                         val selected = selection.reasoningEffort == effort
                                         item(
                                             onClick = {
-                                                working = current.withPage(
-                                                    route.page,
-                                                    pageValue.copy(
-                                                        modelSelection = selection.copy(reasoningEffort = effort),
+                                                onUpdateWorking(
+                                                    current.withPage(
+                                                        route.page,
+                                                        pageValue.copy(
+                                                            modelSelection = selection.copy(reasoningEffort = effort),
+                                                        ),
                                                     ),
                                                 )
-                                                navigator.pop()
+                                                onPopRoute()
                                             },
                                             headlineContent = { Text(label) },
                                             trailingContent = if (selected) {
@@ -376,20 +421,6 @@ internal fun WorkflowRuntimeConfigSheet(
                             }
                         }
                     }
-                }
-            }
-
-            if (onApply != null && route is RuntimeConfigRoute.Overview) {
-                Button(
-                    onClick = {
-                        if (current != null) onApply.invoke(current)
-                        close()
-                    },
-                    enabled = !loading && (current == null || current.isValid()),
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("应用配置")
                 }
             }
         }
