@@ -66,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -105,6 +104,7 @@ import me.rerere.rikkahub.data.examdocs.formattedExamDocsBlankAnswer
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.pages.examdocs.LocalCompactMathBlock
+import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.rikkahub.ui.pages.examdocs.LocalDocsReadingProgress
 
 private enum class QuestionKind(val label: String, val icon: ImageVector) {
@@ -679,8 +679,7 @@ private fun QuestionChoice(
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val (container, content) = when (feedback) {
-        ChoiceFeedback.Correct, ChoiceFeedback.Answer ->
-            scheme.primaryContainer to scheme.onPrimaryContainer
+        ChoiceFeedback.Correct, ChoiceFeedback.Answer -> correctAnswerColors()
         ChoiceFeedback.Missed -> missedAnswerColors()
         ChoiceFeedback.Selected -> scheme.secondaryContainer to scheme.onSecondaryContainer
         ChoiceFeedback.Incorrect -> incorrectAnswerColors()
@@ -860,8 +859,8 @@ private val referenceFeedbackGrades = setOf(GradeResult.Partial, GradeResult.Mis
 private fun QuestionResultPanel(result: QuestionResult, supportingContent: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val (container, content) = when (result.grade) {
-        GradeResult.Correct -> scheme.primaryContainer to scheme.onPrimaryContainer
-        GradeResult.Partial -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        GradeResult.Correct -> correctAnswerColors()
+        GradeResult.Partial -> missedAnswerColors()
         GradeResult.Missed -> missedAnswerColors()
         GradeResult.Incorrect -> incorrectAnswerColors()
         GradeResult.Recorded -> scheme.surfaceContainerHighest to scheme.onSurface
@@ -890,16 +889,16 @@ private fun QuestionResultPanel(result: QuestionResult, supportingContent: @Comp
 }
 
 @Composable
-private fun incorrectAnswerColors(): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    return lerp(scheme.errorContainer, scheme.surfaceContainerHigh, 0.35f) to scheme.onErrorContainer
-}
+private fun correctAnswerColors(): Pair<Color, Color> =
+    MaterialTheme.extendColors.green2 to MaterialTheme.extendColors.green8
 
 @Composable
-private fun missedAnswerColors(): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    return lerp(scheme.tertiaryContainer, scheme.surfaceContainerHigh, 0.25f) to scheme.onTertiaryContainer
-}
+private fun incorrectAnswerColors(): Pair<Color, Color> =
+    MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+
+@Composable
+private fun missedAnswerColors(): Pair<Color, Color> =
+    MaterialTheme.extendColors.orange2 to MaterialTheme.extendColors.orange8
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

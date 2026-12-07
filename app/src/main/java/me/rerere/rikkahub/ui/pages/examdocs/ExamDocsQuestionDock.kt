@@ -75,7 +75,7 @@ import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.ui.components.ai.chatInputHaze
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.extendColors
 import kotlin.math.roundToInt
 
 internal enum class DocQuestionStatus(val label: String) {
@@ -299,13 +299,13 @@ private fun formatDuration(ms: Long): String {
 
 @Composable
 private fun statusAccentColor(status: DocQuestionStatus): Color {
-    val dark = LocalDarkMode.current
     val scheme = MaterialTheme.colorScheme
+    val tones = MaterialTheme.extendColors
     return when (status) {
         DocQuestionStatus.Idle -> scheme.outlineVariant.copy(alpha = 0.5f)
         DocQuestionStatus.Draft -> scheme.secondary.copy(alpha = 0.75f)
-        DocQuestionStatus.Correct -> if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-        DocQuestionStatus.Partial -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        DocQuestionStatus.Correct -> tones.green8
+        DocQuestionStatus.Partial -> tones.orange8
         DocQuestionStatus.Incorrect -> scheme.error
         DocQuestionStatus.Recorded -> scheme.primary
     }
@@ -442,18 +442,7 @@ private fun DockStatusRing(
     modifier: Modifier = Modifier,
 ) {
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-    val dark = LocalDarkMode.current
-    val scheme = MaterialTheme.colorScheme
-    val colorByStatus = remember(dark, scheme) {
-        mapOf(
-            DocQuestionStatus.Idle to scheme.outlineVariant.copy(alpha = 0.5f),
-            DocQuestionStatus.Draft to scheme.secondary.copy(alpha = 0.75f),
-            DocQuestionStatus.Correct to if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A),
-            DocQuestionStatus.Partial to if (dark) Color(0xFFFBBF24) else Color(0xFFD97706),
-            DocQuestionStatus.Incorrect to scheme.error,
-            DocQuestionStatus.Recorded to scheme.primary,
-        )
-    }
+    val colorByStatus = DocQuestionStatus.entries.map { status -> statusAccentColor(status) }
 
     Canvas(modifier = modifier) {
         val strokePx = 3.2.dp.toPx()
@@ -468,7 +457,7 @@ private fun DockStatusRing(
         val gap = if (count > 1) minOf(8f, step * 0.28f) else 0f
         val sweep = (step - gap).coerceAtLeast(1f)
         items.forEachIndexed { index, item ->
-            val color = colorByStatus.getValue(item.status)
+            val color = colorByStatus[item.status.ordinal]
             val startAngle = -90f + index * step + gap / 2f
             drawArc(
                 color = color,
