@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.ui.pages.examdocs
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,10 +23,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +70,9 @@ import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
 import me.rerere.rikkahub.data.examdocs.prepareExamDocsDocument
 import me.rerere.rikkahub.ui.components.richtext.SvgPreview
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
+import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
 import me.rerere.rikkahub.ui.components.ui.rememberRikkaBottomSheetState
+import me.rerere.rikkahub.ui.components.ui.rememberRikkaSheetNavigator
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import org.junit.Assert.assertEquals
@@ -297,6 +304,55 @@ class ExamDocsReaderTest {
             }
         }
         body.assertDoesNotExist()
+    }
+
+    @Test
+    fun sheetPopsInternalPageBeforePreviewingDismissalFromTheRoot() {
+        var open by mutableStateOf(true)
+        lateinit var dispatcher: OnBackPressedDispatcher
+        compose.setContent {
+            MaterialExpressiveTheme {
+                if (open) {
+                    val navigator = rememberRikkaSheetNavigator("Solution")
+                    RikkaMultiLevelBottomSheet(
+                        navigator = navigator,
+                        onDismissRequest = { open = false },
+                    ) { page ->
+                        val owner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
+                        SideEffect { dispatcher = owner.onBackPressedDispatcher }
+                        Text(page)
+                        if (page == "Solution") {
+                            TextButton(onClick = { navigator.push("Details") }) {
+                                Text("Open details")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText("Open details").performClick()
+        compose.onNodeWithText("Details").assertIsDisplayed()
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.onNodeWithText("Details").assertDoesNotExist()
+        val root = compose.onNodeWithText("Solution").assertIsDisplayed()
+        val restingLeft = root.fetchSemanticsNode().boundsInRoot.left
+
+        val start = BackEventCompat(0f, 100f, 0f, BackEventCompat.EDGE_LEFT)
+        val progress = BackEventCompat(100f, 100f, 0.75f, BackEventCompat.EDGE_LEFT)
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
+        assertTrue(
+            "The sheet should shrink before the gesture is committed",
+            root.fetchSemanticsNode().boundsInRoot.left > restingLeft,
+        )
+
+        compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        assertEquals(restingLeft, root.fetchSemanticsNode().boundsInRoot.left, 0.5f)
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        root.assertDoesNotExist()
     }
 
     @Test

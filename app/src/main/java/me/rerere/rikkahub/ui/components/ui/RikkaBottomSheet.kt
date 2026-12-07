@@ -156,6 +156,7 @@ fun RikkaBottomSheet(
     val scope = rememberCoroutineScope()
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     var isDismissing by remember { mutableStateOf(false) }
+    val navigateBack = onNavigateBack.takeIf { canNavigateBack }
 
     val dismissWithAnimation: () -> Unit = {
         if (!isDismissing) {
@@ -190,12 +191,9 @@ fun RikkaBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
-        BackHandler(enabled = properties.shouldDismissOnBackPress) {
-            if (canNavigateBack && onNavigateBack != null) {
-                onNavigateBack()
-            } else {
-                dismissWithAnimation()
-            }
+        // Let Material 3 handle predictive dismissal when there is no in-sheet destination to pop.
+        BackHandler(enabled = properties.shouldDismissOnBackPress && navigateBack != null) {
+            navigateBack?.invoke()
         }
         if (showDragHandle) {
             RikkaBottomSheetDragHandle()
@@ -206,13 +204,7 @@ fun RikkaBottomSheet(
                 subtitle = subtitle,
                 canNavigateBack = canNavigateBack,
                 showNavigationButton = showNavigationButton,
-                onNavigationClick = {
-                    if (canNavigateBack && onNavigateBack != null) {
-                        onNavigateBack()
-                    } else {
-                        dismissWithAnimation()
-                    }
-                },
+                onNavigationClick = navigateBack ?: dismissWithAnimation,
                 actions = actions,
             )
         }
@@ -475,10 +467,6 @@ fun <T : Any> RikkaBottomSheetStack(
     modifier: Modifier = Modifier,
     content: @Composable (destination: T) -> Unit,
 ) {
-    BackHandler(enabled = navigator.canGoBack) {
-        navigator.pop()
-    }
-
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val directionMultiplier = if (isRtl) -1 else 1
 
