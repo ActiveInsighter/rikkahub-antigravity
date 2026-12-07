@@ -277,7 +277,7 @@ fun WorkflowDslEditorPage(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             TopAppBar(
                 title = {
@@ -337,7 +337,7 @@ fun WorkflowDslEditorPage(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
+                            containerColor = CustomColors.pageBackground,
                         ),
                     )
                 },

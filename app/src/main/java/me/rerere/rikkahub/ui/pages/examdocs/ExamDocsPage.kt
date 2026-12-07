@@ -41,7 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -119,6 +118,7 @@ import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocWordCardsState
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberWordPalettes
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
+import me.rerere.rikkahub.ui.theme.CustomColors
 import org.koin.core.parameter.parametersOf
 
 private val externalLinkSchemes = setOf("https", "http", "mailto", "tel")
@@ -295,7 +295,7 @@ fun ExamDocsPage(
                 containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                        colors = CustomColors.topBarColors,
                         navigationIcon = {
                             if (!isBigScreen) {
                                 ChatTopBarCapsule(

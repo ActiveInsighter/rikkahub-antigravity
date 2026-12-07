@@ -82,7 +82,7 @@ fun LogPage() {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { contentPadding ->
         UnifiedLogList(
             logs = logs,

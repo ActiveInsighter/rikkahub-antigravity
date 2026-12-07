@@ -65,7 +65,7 @@ internal fun ExamDocsStatsPage(vm: ExamDocsStatsVM = koinViewModel()) {
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { padding ->
         if (state.isLoading) {
             Box(

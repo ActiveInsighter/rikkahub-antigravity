@@ -131,7 +131,7 @@ fun WorkspaceFileEditorPage(
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         when {
             loading -> Box(

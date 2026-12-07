@@ -203,11 +203,11 @@ private fun BeszelLoginScreen(
                 title = { Text("服务器状况") },
                 navigationIcon = { BackButton() },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CustomColors.topBarColors.containerColor,
+                    containerColor = CustomColors.pageBackground,
                 ),
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { padding ->
         Column(
             modifier = Modifier
@@ -572,7 +572,7 @@ private fun BeszelDashboardScreen(
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { padding ->
         if (state.isLoadingSystems) {
             Box(

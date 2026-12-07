@@ -271,7 +271,7 @@ private fun PocketBaseConnectScreen(
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -285,7 +285,7 @@ private fun PocketBaseConnectScreen(
                 },
                 title = { Text("PocketBase 控制台") },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CustomColors.topBarColors.containerColor,
+                    containerColor = CustomColors.pageBackground,
                 ),
             )
         },

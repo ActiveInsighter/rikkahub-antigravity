@@ -46,7 +46,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -57,10 +56,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import me.rerere.bettertext.highlight.HighlightTextColorPalette
-import me.rerere.bettertext.highlight.buildHighlightText
 import me.rerere.bettertext.highlight.CodeHighlighter
-import me.rerere.bettertext.highlight.rememberHighlightedCode
+import me.rerere.bettertext.highlight.LocalCodeHighlighter
 import me.rerere.bettertext.text.BetterText
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
@@ -75,10 +72,11 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.modifier.onClick
-import me.rerere.rikkahub.ui.theme.LocalClaudeAndroidTheme
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
+import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
-import me.rerere.rikkahub.ui.theme.currentCodePalette
+import me.rerere.rikkahub.ui.theme.codeLineNumberColor
+import me.rerere.rikkahub.ui.theme.highlightClaudeCode
 import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.webview.WebView
 import me.rerere.ui.webview.WebViewContentCache
@@ -90,17 +88,7 @@ private const val COLLAPSE_LINES = 10
 internal val CodeBlockShape = RoundedCornerShape(14.dp)
 
 @Composable
-internal fun codeBlockBackground(): Color =
-    when {
-        LocalClaudeAndroidTheme.current -> if (LocalDarkMode.current) Color(0xFF111111) else Color(0xFFF3F3F0)
-        LocalDarkMode.current -> Color(0xFF1E1F22)
-        else -> Color(0xFFF1F3F5)
-    }
-
-@Composable
-private fun codeLineNumberColor(palette: HighlightTextColorPalette): Color =
-    if (LocalClaudeAndroidTheme.current) palette.comment
-    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+internal fun codeBlockBackground(): Color = CustomColors.codeBackground
 
 internal fun codeBlockTextStyle(ratio: Float = 1f): TextStyle =
     TextStyle(fontFamily = JetbrainsMono, fontSize = 14.sp * ratio, lineHeight = 21.sp * ratio)
@@ -114,7 +102,6 @@ fun HighlightCodeBlock(
     svgPreviewByDefault: Boolean = false,
     showContainer: Boolean = true,
 ) {
-    val colorPalette = currentCodePalette()
     val scrollState = rememberScrollState()
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -163,6 +150,7 @@ fun HighlightCodeBlock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (showContainer) Modifier.background(CustomColors.codeHeader) else Modifier)
                 .padding(horizontal = codePadding, vertical = if (showContainer) 9.dp else 6.dp)
         ) {
             HighlightCodeActions(
@@ -221,27 +209,27 @@ fun HighlightCodeBlock(
                 else -> {
                     val textStyle = LocalTextStyle.current.merge(codeBlockTextStyle(settings.displaySetting.fontSizeRatio))
                     val codeLines = remember(code) { code.lines() }
-                    val collapsedCode = remember(codeLines) { codeLines.take(COLLAPSE_LINES).joinToString("\n") }
-                    val displayCode = if (isExpanded) code else collapsedCode
-                    val displayLines = remember(displayCode) { displayCode.lines() }
+                    val displayLines = if (isExpanded) codeLines else codeLines.take(COLLAPSE_LINES)
+                    val displayCode = remember(displayLines) { displayLines.joinToString("\n") }
+                    val highlightedCode = rememberClaudeHighlightedCode(displayCode, language)
+                    val lineColor = codeLineNumberColor(LocalDarkMode.current)
 
-                    // 如果显示行号且自动换行，需要逐行渲染以保持对齐
+                    // Slice the highlighted text after lexing to preserve multiline syntax.
                     when {
                         showLineNumbers && autoWrap -> {
                             CodeBlockWithLineNumbersWrapped(
                                 displayLines = displayLines,
-                                language = language,
+                                highlightedCode = highlightedCode,
                                 textStyle = textStyle,
-                                colorPalette = colorPalette,
+                                lineColor = lineColor,
                             )
                         }
                         else -> {
                             CodeBlockDefault(
-                                displayCode = displayCode,
-                                displayLines = displayLines,
-                                language = language,
+                                highlightedCode = highlightedCode,
+                                lineCount = displayLines.size,
                                 textStyle = textStyle,
-                                colorPalette = colorPalette,
+                                lineColor = lineColor,
                                 autoWrap = autoWrap,
                                 showLineNumbers = showLineNumbers,
                                 scrollState = scrollState,
@@ -299,18 +287,25 @@ fun HighlightCodeBlock(
 @Composable
 private fun CodeBlockWithLineNumbersWrapped(
     displayLines: List<String>,
-    language: String,
+    highlightedCode: AnnotatedString,
     textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
+    lineColor: Color,
 ) {
     val lineNumberWidth = remember(displayLines.size) {
         displayLines.size.toString().length
     }
     val codeStyle = codeTextStyle(textStyle)
+    val highlightedLines = remember(displayLines, highlightedCode) {
+        var start = 0
+        displayLines.map { line ->
+            val end = start + line.length
+            highlightedCode.subSequence(start, end).also { start = end + 1 }
+        }
+    }
     // 行号用普通的 Text，不参与选择；每行代码是一个 BetterText，选中多行时以换行连接
     SelectableContent {
         Column {
-            displayLines.forEachIndexed { index, line ->
+            highlightedLines.forEachIndexed { index, line ->
                 Row(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -319,12 +314,12 @@ private fun CodeBlockWithLineNumbersWrapped(
                         fontSize = textStyle.fontSize,
                         lineHeight = textStyle.lineHeight,
                         fontFamily = JetbrainsMono,
-                        color = codeLineNumberColor(colorPalette),
+                        color = lineColor,
                         softWrap = false,
                         modifier = Modifier.padding(end = 8.dp)
                     )
                     BetterText(
-                        text = rememberHighlightedCode(line, language, colorPalette),
+                        text = line,
                         style = codeStyle,
                         modifier = Modifier.weight(1f)
                     )
@@ -336,11 +331,10 @@ private fun CodeBlockWithLineNumbersWrapped(
 
 @Composable
 private fun CodeBlockDefault(
-    displayCode: String,
-    displayLines: List<String>,
-    language: String,
+    highlightedCode: AnnotatedString,
+    lineCount: Int,
     textStyle: TextStyle,
-    colorPalette: HighlightTextColorPalette,
+    lineColor: Color,
     autoWrap: Boolean,
     showLineNumbers: Boolean,
     scrollState: ScrollState,
@@ -356,19 +350,19 @@ private fun CodeBlockDefault(
     ) {
         // 行号列
         if (showLineNumbers) {
-            val lineNumberWidth = remember(displayLines.size) {
-                displayLines.size.toString().length
+            val lineNumberWidth = remember(lineCount) {
+                lineCount.toString().length
             }
             Column(
                 modifier = Modifier.padding(end = 8.dp)
             ) {
-                displayLines.forEachIndexed { index, _ ->
+                repeat(lineCount) { index ->
                     Text(
                         text = (index + 1).toString().padStart(lineNumberWidth, ' '),
                         fontSize = textStyle.fontSize,
                         lineHeight = textStyle.lineHeight,
                         fontFamily = JetbrainsMono,
-                        color = codeLineNumberColor(colorPalette),
+                        color = lineColor,
                         softWrap = false,
                     )
                 }
@@ -378,7 +372,7 @@ private fun CodeBlockDefault(
         // 代码列：在横向滚动里宽度不受限，不会折行；自动换行时按可用宽度折行
         SelectableContent {
             BetterText(
-                text = rememberHighlightedCode(displayCode, language, colorPalette),
+                text = highlightedCode,
                 modifier = Modifier.animateContentSize(),
                 style = codeTextStyle(textStyle),
             )
@@ -540,23 +534,23 @@ private fun HtmlCodePreview(
     )
 }
 
+@Composable
+internal fun rememberClaudeHighlightedCode(code: String, language: String): AnnotatedString {
+    val highlighter = LocalCodeHighlighter.current
+    val darkMode = LocalDarkMode.current
+    return remember(highlighter, code, language, darkMode) {
+        highlightClaudeCode(highlighter, code, language, darkMode)
+    }
+}
+
 class HighlightCodeVisualTransformation(
     val language: String,
     val highlighter: CodeHighlighter,
-    private val colorPalette: HighlightTextColorPalette,
+    private val darkMode: Boolean,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val annotatedString = try {
-            if (text.text.isEmpty()) {
-                AnnotatedString("")
-            } else {
-                val tokens = highlighter.highlight(text.text, language)
-                buildAnnotatedString {
-                    tokens.forEach { token ->
-                        buildHighlightText(token, colorPalette)
-                    }
-                }
-            }
+            highlightClaudeCode(highlighter, text.text, language, darkMode)
         } catch (e: Exception) {
             AnnotatedString(text.text)
         }

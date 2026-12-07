@@ -124,7 +124,6 @@ import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNotificationPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesGeneralPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNetworkPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesUIPage
-import me.rerere.rikkahub.ui.pages.setting.SettingThemePage
 import me.rerere.rikkahub.ui.pages.setting.SettingDonatePage
 import me.rerere.rikkahub.ui.pages.setting.SettingFilesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingMcpDetailPage
@@ -485,7 +484,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.SettingTheme> {
-                                SettingThemePage()
+                                SettingPreferencesThemePage()
                             }
 
                             entry<Screen.SettingPreferences> {
@@ -718,7 +717,7 @@ class RouteActivity : ComponentActivity() {
                                 .align(Alignment.TopCenter)
                                 .padding(top = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     AnimatedVisibility(

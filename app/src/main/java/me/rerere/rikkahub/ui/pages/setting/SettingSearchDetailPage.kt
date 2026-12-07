@@ -53,7 +53,7 @@ import me.rerere.rikkahub.ui.components.richtext.HighlightCodeVisualTransformati
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
-import me.rerere.rikkahub.ui.theme.currentCodePalette
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.utils.plus
 import me.rerere.search.DoubaoSearchMode
 import me.rerere.search.SearchCommonOptions
@@ -115,7 +115,7 @@ fun SettingSearchDetailPage(
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor
+        containerColor = CustomColors.pageBackground
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -1026,7 +1026,7 @@ internal fun CustomJsOptions(
             visualTransformation = HighlightCodeVisualTransformation(
                 language = "javascript",
                 highlighter = highlighter,
-                colorPalette = currentCodePalette(),
+                darkMode = LocalDarkMode.current,
             ),
             textStyle = MaterialTheme.typography.bodySmall.merge(fontFamily = JetbrainsMono),
         )
@@ -1058,7 +1058,7 @@ internal fun CustomJsOptions(
             visualTransformation = HighlightCodeVisualTransformation(
                 language = "javascript",
                 highlighter = highlighter,
-                colorPalette = currentCodePalette(),
+                darkMode = LocalDarkMode.current,
             ),
             textStyle = MaterialTheme.typography.bodySmall.merge(fontFamily = JetbrainsMono),
         )

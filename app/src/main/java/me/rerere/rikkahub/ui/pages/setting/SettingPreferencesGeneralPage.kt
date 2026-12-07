@@ -68,7 +68,7 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor
+        containerColor = CustomColors.pageBackground
     ) { contentPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

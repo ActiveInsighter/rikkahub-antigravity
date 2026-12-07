@@ -87,7 +87,7 @@ fun AssistantBasicPage(id: String) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         AssistantBasicContent(
             innerPadding = innerPadding,

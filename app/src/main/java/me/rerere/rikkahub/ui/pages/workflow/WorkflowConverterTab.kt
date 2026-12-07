@@ -1040,10 +1040,10 @@ private fun ConversionConfigDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
+            color = CustomColors.pageBackground,
         ) {
             Scaffold(
-                containerColor = CustomColors.topBarColors.containerColor,
+                containerColor = CustomColors.pageBackground,
                 topBar = {
                     TopAppBar(
                         title = { Text("转换参数配置（v${config.revision}）") },
@@ -1072,7 +1072,7 @@ private fun ConversionConfigDialog(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
+                            containerColor = CustomColors.pageBackground,
                         ),
                     )
                 },

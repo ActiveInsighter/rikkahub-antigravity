@@ -210,7 +210,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -1551,7 +1551,7 @@ private fun ProviderOverrideSettings(
                 sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
                 title = stringResource(R.string.setting_provider_page_configure_provider_override),
                 // 和服务商详情页同一个底色，里面的分段表单才分得开
-                containerColor = CustomColors.topBarColors.containerColor,
+                containerColor = CustomColors.pageBackground,
             ) {
                 var internalProvider by remember(editingProvider) { mutableStateOf(editingProvider!!) }
 

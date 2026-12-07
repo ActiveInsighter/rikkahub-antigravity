@@ -104,6 +104,7 @@ jobs:
           --tests 'me.rerere.rikkahub.data.examdocs.*'
           --tests 'me.rerere.rikkahub.data.update.*'
           --tests me.rerere.rikkahub.ui.components.message.tools.ServerToolFormatterTest
+          --tests me.rerere.rikkahub.ui.theme.ClaudeCodeColorsTest
           :app:assembleGithubDebug
           --no-daemon --max-workers=2
           '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8'

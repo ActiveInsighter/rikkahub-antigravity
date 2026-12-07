@@ -137,7 +137,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) {
         Column(
             modifier = Modifier

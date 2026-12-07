@@ -921,10 +921,10 @@ private fun MarkdownPreviewDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
+            color = CustomColors.pageBackground,
         ) {
             Scaffold(
-                containerColor = CustomColors.topBarColors.containerColor,
+                containerColor = CustomColors.pageBackground,
                 topBar = {
                     TopAppBar(
                         title = {
@@ -947,7 +947,7 @@ private fun MarkdownPreviewDialog(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
+                            containerColor = CustomColors.pageBackground,
                         ),
                     )
                 },

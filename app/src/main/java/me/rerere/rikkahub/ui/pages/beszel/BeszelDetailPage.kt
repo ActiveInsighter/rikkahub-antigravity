@@ -172,7 +172,7 @@ fun BeszelDetailPage(
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { padding ->
         if (state.isLoading) {
             Box(

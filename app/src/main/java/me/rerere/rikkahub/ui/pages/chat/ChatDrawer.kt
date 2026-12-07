@@ -102,6 +102,7 @@ import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.components.Tooltip
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import me.rerere.rikkahub.ui.theme.CustomColors
 import kotlin.uuid.Uuid
 
 @Composable
@@ -300,6 +301,7 @@ fun ChatDrawerContent(
     }
 
     ModalDrawerSheet(
+        drawerContainerColor = CustomColors.drawerBackground,
         modifier = Modifier.width(300.dp)
     ) {
         Column(

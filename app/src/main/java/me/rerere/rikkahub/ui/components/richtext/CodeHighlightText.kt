@@ -11,8 +11,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import me.rerere.bettertext.highlight.CODE_FONT_FEATURES
-import me.rerere.bettertext.highlight.HighlightTextColorPalette
-import me.rerere.bettertext.highlight.rememberHighlightedCode
 
 /** 用 Material 的 [Text] 显示高亮后的代码，用在不需要和正文一起选择的地方（如工具调用的预览） */
 @Composable
@@ -20,7 +18,6 @@ fun CodeHighlightText(
     code: String,
     language: String,
     modifier: Modifier = Modifier,
-    colors: HighlightTextColorPalette = HighlightTextColorPalette.Default,
     fontSize: TextUnit = 12.sp,
     fontFamily: FontFamily = FontFamily.Monospace,
     fontStyle: FontStyle = FontStyle.Normal,
@@ -33,7 +30,7 @@ fun CodeHighlightText(
 ) {
     Text(
         modifier = modifier,
-        text = rememberHighlightedCode(code, language, colors),
+        text = rememberClaudeHighlightedCode(code, language),
         style = LocalTextStyle.current.copy(fontFeatureSettings = CODE_FONT_FEATURES),
         fontSize = fontSize,
         fontFamily = fontFamily,

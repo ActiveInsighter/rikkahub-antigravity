@@ -997,13 +997,13 @@ private fun TemplateEditorDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = CustomColors.topBarColors.containerColor,
+            color = CustomColors.pageBackground,
         ) {
             Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding(),
-                containerColor = CustomColors.topBarColors.containerColor,
+                containerColor = CustomColors.pageBackground,
                 topBar = {
                     TopAppBar(
                         title = { Text(if (template == null) "新建模板" else "编辑模板") },
@@ -1028,7 +1028,7 @@ private fun TemplateEditorDialog(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
+                            containerColor = CustomColors.pageBackground,
                         ),
                     )
                 },

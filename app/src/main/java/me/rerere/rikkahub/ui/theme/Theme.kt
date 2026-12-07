@@ -1,13 +1,10 @@
 package me.rerere.rikkahub.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -16,22 +13,16 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.ui.hooks.rememberAmoledDarkMode
 import me.rerere.rikkahub.ui.hooks.rememberCurrentColorMode
-import me.rerere.rikkahub.ui.hooks.rememberUserSettingsState
-import me.rerere.rikkahub.ui.theme.presets.CLAUDE_ANDROID_THEME_ID
 import me.rerere.rikkahub.utils.getActivity
 
-private val ExtendLightColors = lightExtendColors()
-private val ExtendDarkColors = darkExtendColors()
-val LocalExtendColors = compositionLocalOf { ExtendLightColors }
+internal val LocalExtendColors = compositionLocalOf { ClaudeAndroidLightExtendColors }
 
 val LocalDarkMode = compositionLocalOf { false }
-internal val LocalClaudeAndroidTheme = compositionLocalOf { false }
 
 private val AMOLED_DARK_BACKGROUND = Color(0xFF000000)
 
@@ -47,8 +38,6 @@ fun RikkahubTheme(
     colorMode: ColorMode = rememberCurrentColorMode(),
     content: @Composable () -> Unit
 ) {
-    val settings by rememberUserSettingsState()
-
     val darkTheme = when (colorMode) {
         ColorMode.SYSTEM -> isSystemInDarkTheme()
         ColorMode.LIGHT -> false
@@ -56,19 +45,7 @@ fun RikkahubTheme(
     }
     val amoledDarkMode by rememberAmoledDarkMode()
 
-    val useDynamicColor = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val useClaudeAndroid = !useDynamicColor && settings.themeId == CLAUDE_ANDROID_THEME_ID
-    val colorScheme = when {
-        useDynamicColor -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        else -> {
-            val theme = findThemeById(settings.themeId, settings.customThemes)
-                ?: findPresetTheme(settings.themeId)
-            theme.getColorScheme(dark = darkTheme)
-        }
-    }
+    val colorScheme = if (darkTheme) ClaudeDarkScheme else ClaudeLightScheme
     val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
         if (darkTheme && amoledDarkMode) {
             colorScheme.copy(
@@ -79,11 +56,7 @@ fun RikkahubTheme(
             colorScheme
         }
     }
-    val extendColors = when {
-        useClaudeAndroid -> if (darkTheme) ClaudeAndroidDarkExtendColors else ClaudeAndroidLightExtendColors
-        darkTheme -> ExtendDarkColors
-        else -> ExtendLightColors
-    }
+    val extendColors = if (darkTheme) ClaudeAndroidDarkExtendColors else ClaudeAndroidLightExtendColors
 
     // 更新状态栏图标颜色
     val view = LocalView.current
@@ -109,7 +82,6 @@ fun RikkahubTheme(
 
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
-        LocalClaudeAndroidTheme provides useClaudeAndroid,
         LocalExtendColors provides extendColors,
         LocalOverscrollFactory provides null,
     ) {

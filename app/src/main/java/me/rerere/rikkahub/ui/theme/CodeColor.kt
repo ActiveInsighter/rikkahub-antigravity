@@ -1,90 +1,88 @@
 package me.rerere.rikkahub.ui.theme
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import me.rerere.bettertext.highlight.HighlightTextColorPalette
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import me.rerere.bettertext.highlight.CodeHighlighter
+import me.rerere.bettertext.highlight.HighlightToken
 
-// Atom One Dark Theme Colors
-val AtomOneDarkPalette = HighlightTextColorPalette(
-    keyword = Color(0xFFc678dd), // 紫色
-    string = Color(0xFF98c379), // 绿色
-    number = Color(0xFFd19a66), // 橙色
-    comment = Color(0xFF5c6370), // 灰色
-    function = Color(0xFF61afef), // 蓝色
-    operator = Color(0xFF56b6c2), // 青色
-    punctuation = Color(0xFFabb2bf), // 浅灰色
-    className = Color(0xFFe5c07b), // 黄色
-    property = Color(0xFFe06c75), // 红色
-    boolean = Color(0xFFd19a66), // 橙色
-    variable = Color(0xFFe06c75), // 红色
-    tag = Color(0xFFe06c75), // 红色
-    attrName = Color(0xFFd19a66), // 橙色
-    attrValue = Color(0xFF98c379), // 绿色
-    fallback = Color(0xFFabb2bf) // 浅灰色
+private data class CodeColors(
+    val ink: Color,
+    val comment: Color,
+    val keyword: Color,
+    val string: Color,
+    val number: Color,
+    val type: Color,
+    val title: Color,
+    val property: Color,
+    val attr: Color,
+    val punctuation: Color,
+    val regexp: Color,
 )
 
-// Atom One Light Theme Colors
-val AtomOneLightPalette = HighlightTextColorPalette(
-    keyword = Color(0xFFa626a4), // 紫色
-    string = Color(0xFF50a14f), // 绿色
-    number = Color(0xFFc18401), // 橙色
-    comment = Color(0xFF9ca0a4), // 灰色
-    function = Color(0xFF4078f2), // 蓝色
-    operator = Color(0xFF0184bc), // 青色
-    punctuation = Color(0xFF383a42), // 深灰色
-    className = Color(0xFFc18401), // 黄色
-    property = Color(0xFFe45649), // 红色
-    boolean = Color(0xFFc18401), // 橙色
-    variable = Color(0xFFe45649), // 红色
-    tag = Color(0xFFe45649), // 红色
-    attrName = Color(0xFFc18401), // 橙色
-    attrValue = Color(0xFF50a14f), // 绿色
-    fallback = Color(0xFF383a42) // 深灰色
-)
-
-private val ClaudeAndroidLightCodePalette = HighlightTextColorPalette(
+private val light = CodeColors(
+    ink = Color(0xFF14181F),
+    comment = Color(0xFF636A79),
     keyword = Color(0xFF8100C2),
     string = Color(0xFF007A00),
     number = Color(0xFF007575),
-    comment = Color(0xFF636A79),
-    function = Color(0xFF0051C2),
-    operator = Color(0xFF14181F),
-    punctuation = Color(0xFF2B303B),
-    className = Color(0xFFAD4800),
+    type = Color(0xFFAD4800),
+    title = Color(0xFF0051C2),
     property = Color(0xFFB80A18),
-    boolean = Color(0xFF007575),
-    variable = Color(0xFFAD4800),
-    tag = Color(0xFFB80A18),
-    attrName = Color(0xFFBD0F1E),
-    attrValue = Color(0xFF007A00),
-    fallback = Color(0xFF14181F),
+    attr = Color(0xFFBD0F1E),
+    punctuation = Color(0xFF2B303B),
+    regexp = Color(0xFF067906),
 )
 
-private val ClaudeAndroidDarkCodePalette = HighlightTextColorPalette(
+private val dark = CodeColors(
+    ink = Color(0xFFEAECF0),
+    comment = Color(0xFF949BA8),
     keyword = Color(0xFFCC7BF4),
     string = Color(0xFF9BE963),
     number = Color(0xFF5EEDED),
-    comment = Color(0xFF949BA8),
-    function = Color(0xFF70B8FF),
-    operator = Color(0xFFEAECF0),
-    punctuation = Color(0xFFD3D7DE),
-    className = Color(0xFFFBAD60),
+    type = Color(0xFFFBAD60),
+    title = Color(0xFF70B8FF),
     property = Color(0xFFF47B85),
-    boolean = Color(0xFF5EEDED),
-    variable = Color(0xFFFBAD60),
-    tag = Color(0xFFF47B85),
-    attrName = Color(0xFFF07580),
-    attrValue = Color(0xFF9BE963),
-    fallback = Color(0xFFEAECF0),
+    attr = Color(0xFFF07580),
+    punctuation = Color(0xFFD3D7DE),
+    regexp = Color(0xFF96E35F),
 )
 
+internal fun codeLineNumberColor(darkMode: Boolean): Color = (if (darkMode) dark else light).comment
 
-@Composable
-internal fun currentCodePalette(): HighlightTextColorPalette {
-    val dark = LocalDarkMode.current
-    return when {
-        LocalClaudeAndroidTheme.current -> if (dark) ClaudeAndroidDarkCodePalette else ClaudeAndroidLightCodePalette
-        dark -> AtomOneDarkPalette
-        else -> AtomOneLightPalette
+private val declarationKeywords = setOf("class", "interface", "type", "enum", "record", "struct")
+
+internal fun highlightClaudeCode(
+    highlighter: CodeHighlighter,
+    code: String,
+    language: String,
+    darkMode: Boolean,
+): AnnotatedString {
+    val colors = if (darkMode) dark else light
+    val tokens = highlighter.highlight(code, language)
+    return buildAnnotatedString {
+        var previous: HighlightToken? = null
+        for (token in tokens) {
+            val color = when ((token as? HighlightToken.Styled)?.type) {
+                "keyword", "meta", "doctag" -> colors.keyword
+                "variable.language" -> if (token.content == "console") colors.type else colors.keyword
+                "comment" -> colors.comment
+                "string", "subst", "addition" -> colors.string
+                "number", "literal", "symbol", "char.escape", "link" -> colors.number
+                "built_in", "type", "variable" -> colors.type
+                // BetterText uses title.class both for declarations and bare type names.
+                "title.class" -> if (previous?.content?.let(declarationKeywords::contains) == true) colors.title else colors.type
+                "title", "title.function" -> colors.title
+                "attr", "selector-id", "selector-class", "selector-attr", "selector-pseudo" -> colors.attr
+                "attribute", "property", "name", "selector-tag", "deletion" -> colors.property
+                "punctuation", "tag", "template-tag", "bullet" -> colors.punctuation
+                "regexp" -> colors.regexp
+                else -> colors.ink
+            }
+            withStyle(SpanStyle(color = color)) { append(token.content) }
+            if (token.content.isNotBlank()) previous = token
+        }
     }
 }

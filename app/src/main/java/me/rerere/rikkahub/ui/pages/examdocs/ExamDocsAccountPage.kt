@@ -115,7 +115,7 @@ fun ExamDocsAccountPage() {
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { insets ->
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current

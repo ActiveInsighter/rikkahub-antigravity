@@ -224,7 +224,7 @@ fun WorkflowPage(
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             LargeFlexibleTopAppBar(
                 title = {

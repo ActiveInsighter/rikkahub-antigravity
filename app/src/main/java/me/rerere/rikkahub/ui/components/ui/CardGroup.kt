@@ -366,7 +366,7 @@ private fun CardGroupPreview() {
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         Column(
             modifier = Modifier

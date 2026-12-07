@@ -86,14 +86,14 @@ private fun SettingsSubPageScaffold(
     content: @Composable () -> Unit,
 ) {
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = { WorkflowBackButton(onClick = onBack) },
                 actions = { actions() },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CustomColors.topBarColors.containerColor,
+                    containerColor = CustomColors.pageBackground,
                 ),
             )
         },

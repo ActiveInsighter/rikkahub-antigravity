@@ -107,7 +107,7 @@ fun WorkspaceSshEditorPage(id: String?) {
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier

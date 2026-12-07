@@ -55,7 +55,7 @@ fun QuickStartPage(vm: QuickStartVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { contentPadding ->
         Column(
             modifier = Modifier

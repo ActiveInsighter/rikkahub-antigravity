@@ -6,6 +6,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -133,7 +136,15 @@ fun HomePage() {
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        topBar = {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(CustomColors.chromeBackground)
+            )
+        },
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -420,7 +431,7 @@ private fun HomeHeader(
             Text(
                 text = "RikkaHub",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -520,8 +531,8 @@ private fun AgentSpotlightCard(
     Surface(
         onClick = onNewTask,
         shape = shape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape),
@@ -539,14 +550,14 @@ private fun AgentSpotlightCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = HugeIcons.Sparkles,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = CustomColors.brandAccent,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -586,12 +597,12 @@ private fun AgentSpotlightCard(
                     text = "云端 Agent",
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "异步执行任务，实时同步推理步骤、工具调用与产物",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

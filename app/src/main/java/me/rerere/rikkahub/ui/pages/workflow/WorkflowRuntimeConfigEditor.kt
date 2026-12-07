@@ -106,7 +106,7 @@ internal fun WorkflowRuntimeConfigSubPage(
     }
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
             TopAppBar(
                 title = {
@@ -143,7 +143,7 @@ internal fun WorkflowRuntimeConfigSubPage(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CustomColors.topBarColors.containerColor,
+                    containerColor = CustomColors.pageBackground,
                 ),
             )
         },
@@ -151,7 +151,7 @@ internal fun WorkflowRuntimeConfigSubPage(
             val current = working
             if (onApply != null && editable && route is RuntimeConfigRoute.Overview) {
                 Surface(
-                    color = CustomColors.topBarColors.containerColor,
+                    color = CustomColors.pageBackground,
                     tonalElevation = 0.dp,
                 ) {
                     Box(

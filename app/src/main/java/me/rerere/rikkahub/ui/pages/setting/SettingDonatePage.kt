@@ -62,7 +62,7 @@ fun SettingDonatePage() {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { paddings ->
         Column(
             modifier = Modifier

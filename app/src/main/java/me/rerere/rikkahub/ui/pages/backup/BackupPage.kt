@@ -73,7 +73,7 @@ fun BackupPage(vm: BackupVM = koinViewModel()) {
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor
+        containerColor = CustomColors.pageBackground
     ) { contentPadding ->
         Column(
             modifier = Modifier

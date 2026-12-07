@@ -135,7 +135,7 @@ fun WorkflowRunDetailPage(
     val clipboard = LocalClipboardManager.current
 
     Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
         topBar = {
                     TopAppBar(
                         title = {
@@ -212,7 +212,7 @@ fun WorkflowRunDetailPage(
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
+                            containerColor = CustomColors.pageBackground,
                         ),
                     )
                 },

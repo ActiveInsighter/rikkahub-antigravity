@@ -116,7 +116,7 @@ fun SkillDetailPage(skillName: String) {
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { innerPadding ->
         Column(
             modifier = Modifier

@@ -103,7 +103,7 @@ fun StatsPage(vm: StatsVM = koinViewModel()) {
                 colors = CustomColors.topBarColors,
             )
         },
-        containerColor = CustomColors.topBarColors.containerColor,
+        containerColor = CustomColors.pageBackground,
     ) { padding ->
         if (stats.isLoading) {
             Box(
