@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -263,6 +264,10 @@ fun HighlightCodeBlock(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+        if (showContainer) {
+            // 头部与正文底色在浅色模式下非常接近，靠一条细分隔线让两段分明
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         }
         Column(
             modifier = Modifier.padding(
