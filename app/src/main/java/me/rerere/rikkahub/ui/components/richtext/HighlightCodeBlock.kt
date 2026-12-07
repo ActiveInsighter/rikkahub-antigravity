@@ -91,7 +91,7 @@ internal val CodeBlockShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun codeBlockBackground(): Color =
-    if (LocalDarkMode.current) Color(0xFF1E1F22) else Color(0xFFF1F3F5)
+    MaterialTheme.colorScheme.surfaceContainerLow
 
 internal fun codeBlockTextStyle(ratio: Float = 1f): TextStyle =
     TextStyle(fontFamily = JetbrainsMono, fontSize = 14.sp * ratio, lineHeight = 21.sp * ratio)

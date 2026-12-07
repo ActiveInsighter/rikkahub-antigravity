@@ -23,18 +23,18 @@ data class PresetTheme(
 
 val PresetThemes by lazy {
     listOf(
+        ClaudeThemePreset,
         SakuraThemePreset,
         OceanThemePreset,
         SpringThemePreset,
         AutumnThemePreset,
         BlackThemePreset,
         MinimalThemePreset,
-        ClaudeThemePreset,
     )
 }
 
 fun findPresetTheme(id: String): PresetTheme {
-    return PresetThemes.find { it.id == id } ?: SakuraThemePreset
+    return PresetThemes.find { it.id == id } ?: ClaudeThemePreset
 }
 
 fun findThemeById(id: String, customThemes: List<CustomTheme>): PresetTheme? {

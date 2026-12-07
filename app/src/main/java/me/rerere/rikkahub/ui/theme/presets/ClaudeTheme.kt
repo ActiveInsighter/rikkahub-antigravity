@@ -7,10 +7,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.theme.PresetTheme
+import me.rerere.rikkahub.ui.theme.RikkaDesignTokens
 
 /**
- * Claude 风格：象牙白/米色的暖中性底色，赤陶橙作为强调色，
- * 牛皮棕与马尼拉黄作为点缀色。
+ * Claude 风格主题：
+ * - 浅色模式：暖米白页面画布 (#F4F3EE) + 柔和象牙白阅读底色 (#F8F7F3) + 纯白抬升卡片 (#FFFFFF)，消除刺眼纯白。
+ * - 深色模式：暖深炭黑 (#151514 / #181816) + 暖灰石卡片 (#222220)，低眩光高可读。
+ * - 强调色：陶土橙 (#D97757) 作主品牌色，暖灰石作中性容器，沉稳交互蓝 (#256ABF / #6DA7EC) 作辅助交互点缀。
  */
 val ClaudeThemePreset by lazy {
     PresetTheme(
@@ -23,150 +26,92 @@ val ClaudeThemePreset by lazy {
     )
 }
 
-private val primaryLight = Color(0xFFC96442)
-private val onPrimaryLight = Color(0xFFFFFFFF)
-private val primaryContainerLight = Color(0xFFF7E3D9)
-private val onPrimaryContainerLight = Color(0xFF8A3E23)
-private val secondaryLight = Color(0xFF6F675C)
-private val onSecondaryLight = Color(0xFFFFFFFF)
-private val secondaryContainerLight = Color(0xFFE9E6DC)
-private val onSecondaryContainerLight = Color(0xFF3D3929)
-private val tertiaryLight = Color(0xFF9A6C3E)
-private val onTertiaryLight = Color(0xFFFFFFFF)
-private val tertiaryContainerLight = Color(0xFFEBDBBC)
-private val onTertiaryContainerLight = Color(0xFF5A4526)
-private val errorLight = Color(0xFFB03D2E)
-private val onErrorLight = Color(0xFFFFFFFF)
-private val errorContainerLight = Color(0xFFF8E1DC)
-private val onErrorContainerLight = Color(0xFF7E2418)
-private val backgroundLight = Color(0xFFFAF9F5)
-private val onBackgroundLight = Color(0xFF262624)
-private val surfaceLight = Color(0xFFFAF9F5)
-private val onSurfaceLight = Color(0xFF262624)
-private val surfaceVariantLight = Color(0xFFEDEAE0)
-private val onSurfaceVariantLight = Color(0xFF6F675C)
-private val outlineLight = Color(0xFFBDB7A9)
-private val outlineVariantLight = Color(0xFFE5E1D6)
-private val scrimLight = Color(0xFF000000)
-private val inverseSurfaceLight = Color(0xFF33312C)
-private val inverseOnSurfaceLight = Color(0xFFF7F5EF)
-private val inversePrimaryLight = Color(0xFFFFB59B)
-private val surfaceDimLight = Color(0xFFE7E3D8)
-private val surfaceBrightLight = Color(0xFFFFFFFF)
-private val surfaceContainerLowestLight = Color(0xFFFFFFFF)
-private val surfaceContainerLowLight = Color(0xFFF7F5EF)
-private val surfaceContainerLight = Color(0xFFF2F0E8)
-private val surfaceContainerHighLight = Color(0xFFEDEAE0)
-private val surfaceContainerHighestLight = Color(0xFFE7E3D8)
-
-private val primaryDark = Color(0xFFE4906E)
-private val onPrimaryDark = Color(0xFF4A1B0B)
-private val primaryContainerDark = Color(0xFF7A3620)
-private val onPrimaryContainerDark = Color(0xFFFFDBCE)
-private val secondaryDark = Color(0xFFD3CCBF)
-private val onSecondaryDark = Color(0xFF383429)
-private val secondaryContainerDark = Color(0xFF4A453A)
-private val onSecondaryContainerDark = Color(0xFFEDE7DA)
-private val tertiaryDark = Color(0xFFE0BE8C)
-private val onTertiaryDark = Color(0xFF422C0C)
-private val tertiaryContainerDark = Color(0xFF5C4525)
-private val onTertiaryContainerDark = Color(0xFFFFDDB0)
-private val errorDark = Color(0xFFFFB4A6)
-private val onErrorDark = Color(0xFF5F1508)
-private val errorContainerDark = Color(0xFF82271A)
-private val onErrorContainerDark = Color(0xFFFFDAD3)
-private val backgroundDark = Color(0xFF1F1E1D)
-private val onBackgroundDark = Color(0xFFEDEAE3)
-private val surfaceDark = Color(0xFF1F1E1D)
-private val onSurfaceDark = Color(0xFFEDEAE3)
-private val surfaceVariantDark = Color(0xFF3A372F)
-private val onSurfaceVariantDark = Color(0xFFCBC5B8)
-private val outlineDark = Color(0xFF5A564C)
-private val outlineVariantDark = Color(0xFF3A372F)
-private val scrimDark = Color(0xFF000000)
-private val inverseSurfaceDark = Color(0xFFEDEAE3)
-private val inverseOnSurfaceDark = Color(0xFF33312C)
-private val inversePrimaryDark = Color(0xFFC96442)
-private val surfaceDimDark = Color(0xFF1F1E1D)
-private val surfaceBrightDark = Color(0xFF44423E)
-private val surfaceContainerLowestDark = Color(0xFF171614)
-private val surfaceContainerLowDark = Color(0xFF262624)
-private val surfaceContainerDark = Color(0xFF2B2A27)
-private val surfaceContainerHighDark = Color(0xFF343230)
-private val surfaceContainerHighestDark = Color(0xFF3E3C37)
-
 private val lightScheme = lightColorScheme(
-    primary = primaryLight,
-    onPrimary = onPrimaryLight,
-    primaryContainer = primaryContainerLight,
-    onPrimaryContainer = onPrimaryContainerLight,
-    secondary = secondaryLight,
-    onSecondary = onSecondaryLight,
-    secondaryContainer = secondaryContainerLight,
-    onSecondaryContainer = onSecondaryContainerLight,
-    tertiary = tertiaryLight,
-    onTertiary = onTertiaryLight,
-    tertiaryContainer = tertiaryContainerLight,
-    onTertiaryContainer = onTertiaryContainerLight,
-    error = errorLight,
-    onError = onErrorLight,
-    errorContainer = errorContainerLight,
-    onErrorContainer = onErrorContainerLight,
-    background = backgroundLight,
-    onBackground = onBackgroundLight,
-    surface = surfaceLight,
-    onSurface = onSurfaceLight,
-    surfaceVariant = surfaceVariantLight,
-    onSurfaceVariant = onSurfaceVariantLight,
-    outline = outlineLight,
-    outlineVariant = outlineVariantLight,
-    scrim = scrimLight,
-    inverseSurface = inverseSurfaceLight,
-    inverseOnSurface = inverseOnSurfaceLight,
-    inversePrimary = inversePrimaryLight,
-    surfaceDim = surfaceDimLight,
-    surfaceBright = surfaceBrightLight,
-    surfaceContainerLowest = surfaceContainerLowestLight,
-    surfaceContainerLow = surfaceContainerLowLight,
-    surfaceContainer = surfaceContainerLight,
-    surfaceContainerHigh = surfaceContainerHighLight,
-    surfaceContainerHighest = surfaceContainerHighestLight,
+    primary = RikkaDesignTokens.Brand.Terracotta,
+    onPrimary = Color.White,
+    primaryContainer = RikkaDesignTokens.Brand.TerracottaContainerLight,
+    onPrimaryContainer = RikkaDesignTokens.Brand.OnTerracottaContainerLight,
+
+    secondary = RikkaDesignTokens.Brand.WarmSlateLight,
+    onSecondary = Color.White,
+    secondaryContainer = RikkaDesignTokens.Brand.WarmSlateContainerLight,
+    onSecondaryContainer = RikkaDesignTokens.Brand.OnWarmSlateContainerLight,
+
+    tertiary = RikkaDesignTokens.Brand.InteractiveBlueLight,
+    onTertiary = Color.White,
+    tertiaryContainer = RikkaDesignTokens.Brand.InteractiveBlueContainerLight,
+    onTertiaryContainer = RikkaDesignTokens.Brand.OnInteractiveBlueContainerLight,
+
+    error = RikkaDesignTokens.Semantic.ErrorLight,
+    onError = Color.White,
+    errorContainer = RikkaDesignTokens.Semantic.ErrorContainerLight,
+    onErrorContainer = RikkaDesignTokens.Semantic.OnErrorContainerLight,
+
+    background = RikkaDesignTokens.Neutral.LightSurface,
+    onBackground = RikkaDesignTokens.Neutral.LightTextPrimary,
+    surface = RikkaDesignTokens.Neutral.LightSurface,
+    onSurface = RikkaDesignTokens.Neutral.LightTextPrimary,
+    surfaceVariant = RikkaDesignTokens.Neutral.LightContainerHigh,
+    onSurfaceVariant = RikkaDesignTokens.Neutral.LightTextSecondary,
+
+    outline = RikkaDesignTokens.Neutral.LightOutline,
+    outlineVariant = RikkaDesignTokens.Neutral.LightOutlineVariant,
+    scrim = Color.Black,
+
+    inverseSurface = Color(0xFF2B2A27),
+    inverseOnSurface = Color(0xFFF4F3EE),
+    inversePrimary = RikkaDesignTokens.Brand.TerracottaDark,
+
+    surfaceDim = RikkaDesignTokens.Neutral.LightSurfaceDim,
+    surfaceBright = RikkaDesignTokens.Neutral.LightCard,
+    surfaceContainerLowest = RikkaDesignTokens.Neutral.LightContainerLowest,
+    surfaceContainerLow = RikkaDesignTokens.Neutral.LightContainerLow,
+    surfaceContainer = RikkaDesignTokens.Neutral.LightContainer,
+    surfaceContainerHigh = RikkaDesignTokens.Neutral.LightContainerHigh,
+    surfaceContainerHighest = RikkaDesignTokens.Neutral.LightContainerHighest,
 )
 
 private val darkScheme = darkColorScheme(
-    primary = primaryDark,
-    onPrimary = onPrimaryDark,
-    primaryContainer = primaryContainerDark,
-    onPrimaryContainer = onPrimaryContainerDark,
-    secondary = secondaryDark,
-    onSecondary = onSecondaryDark,
-    secondaryContainer = secondaryContainerDark,
-    onSecondaryContainer = onSecondaryContainerDark,
-    tertiary = tertiaryDark,
-    onTertiary = onTertiaryDark,
-    tertiaryContainer = tertiaryContainerDark,
-    onTertiaryContainer = onTertiaryContainerDark,
-    error = errorDark,
-    onError = onErrorDark,
-    errorContainer = errorContainerDark,
-    onErrorContainer = onErrorContainerDark,
-    background = backgroundDark,
-    onBackground = onBackgroundDark,
-    surface = surfaceDark,
-    onSurface = onSurfaceDark,
-    surfaceVariant = surfaceVariantDark,
-    onSurfaceVariant = onSurfaceVariantDark,
-    outline = outlineDark,
-    outlineVariant = outlineVariantDark,
-    scrim = scrimDark,
-    inverseSurface = inverseSurfaceDark,
-    inverseOnSurface = inverseOnSurfaceDark,
-    inversePrimary = inversePrimaryDark,
-    surfaceDim = surfaceDimDark,
-    surfaceBright = surfaceBrightDark,
-    surfaceContainerLowest = surfaceContainerLowestDark,
-    surfaceContainerLow = surfaceContainerLowDark,
-    surfaceContainer = surfaceContainerDark,
-    surfaceContainerHigh = surfaceContainerHighDark,
-    surfaceContainerHighest = surfaceContainerHighestDark,
+    primary = RikkaDesignTokens.Brand.TerracottaDark,
+    onPrimary = RikkaDesignTokens.Brand.OnTerracottaDark,
+    primaryContainer = RikkaDesignTokens.Brand.TerracottaContainerDark,
+    onPrimaryContainer = RikkaDesignTokens.Brand.OnTerracottaContainerDark,
+
+    secondary = RikkaDesignTokens.Brand.WarmSlateDark,
+    onSecondary = RikkaDesignTokens.Brand.OnWarmSlateDark,
+    secondaryContainer = RikkaDesignTokens.Brand.WarmSlateContainerDark,
+    onSecondaryContainer = RikkaDesignTokens.Brand.OnWarmSlateContainerDark,
+
+    tertiary = RikkaDesignTokens.Brand.InteractiveBlueDark,
+    onTertiary = RikkaDesignTokens.Brand.OnInteractiveBlueDark,
+    tertiaryContainer = RikkaDesignTokens.Brand.InteractiveBlueContainerDark,
+    onTertiaryContainer = RikkaDesignTokens.Brand.OnInteractiveBlueContainerDark,
+
+    error = RikkaDesignTokens.Semantic.ErrorDark,
+    onError = RikkaDesignTokens.Semantic.OnErrorDark,
+    errorContainer = RikkaDesignTokens.Semantic.ErrorContainerDark,
+    onErrorContainer = RikkaDesignTokens.Semantic.OnErrorContainerDark,
+
+    background = RikkaDesignTokens.Neutral.DarkSurface,
+    onBackground = RikkaDesignTokens.Neutral.DarkTextPrimary,
+    surface = RikkaDesignTokens.Neutral.DarkSurface,
+    onSurface = RikkaDesignTokens.Neutral.DarkTextPrimary,
+    surfaceVariant = RikkaDesignTokens.Neutral.DarkContainerHigh,
+    onSurfaceVariant = RikkaDesignTokens.Neutral.DarkTextSecondary,
+
+    outline = RikkaDesignTokens.Neutral.DarkOutline,
+    outlineVariant = RikkaDesignTokens.Neutral.DarkOutlineVariant,
+    scrim = Color.Black,
+
+    inverseSurface = Color(0xFFF2F0EA),
+    inverseOnSurface = Color(0xFF262522),
+    inversePrimary = RikkaDesignTokens.Brand.Terracotta,
+
+    surfaceDim = RikkaDesignTokens.Neutral.DarkSurfaceDim,
+    surfaceBright = RikkaDesignTokens.Neutral.DarkCard,
+    surfaceContainerLowest = RikkaDesignTokens.Neutral.DarkContainerLowest,
+    surfaceContainerLow = RikkaDesignTokens.Neutral.DarkContainerLow,
+    surfaceContainer = RikkaDesignTokens.Neutral.DarkContainer,
+    surfaceContainerHigh = RikkaDesignTokens.Neutral.DarkContainerHigh,
+    surfaceContainerHighest = RikkaDesignTokens.Neutral.DarkContainerHighest,
 )
