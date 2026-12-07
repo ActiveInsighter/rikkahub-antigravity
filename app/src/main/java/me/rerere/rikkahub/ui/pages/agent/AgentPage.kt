@@ -287,9 +287,24 @@ fun AgentPage(id: Uuid) {
     var insightsMessageId by remember(id) { mutableStateOf<Uuid?>(null) }
     var showLiveInsights by remember { mutableStateOf(false) }
 
-    fun navigateToAgentConversation(targetId: Uuid) {
-        navController.navigate(Screen.Agent(targetId.toString())) {
-            popUpTo(Screen.Home)
+    val tabShellController = LocalMainTabShellController.current
+    val tabBarBottomPadding = LocalTabBarBottomPadding.current
+    val isDrawerVisible = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open
+    LaunchedEffect(tabShellController, isDrawerVisible) {
+        tabShellController?.reportDrawerOpen(MainTab.AGENT, isDrawerVisible)
+    }
+    val hasMessages = conversation.messageNodes.isNotEmpty()
+    LaunchedEffect(tabShellController, hasMessages) {
+        tabShellController?.reportDetailActive(MainTab.AGENT, hasMessages)
+    }
+
+    fun navigateToAgentConversation(targetId: Uuid, isNewSession: Boolean = false) {
+        if (tabShellController != null && (isNewSession || !baseSettings.displaySetting.agentFullscreen)) {
+            tabShellController.openAgentInTab(targetId)
+        } else {
+            navController.navigate(Screen.Agent(targetId.toString())) {
+                popUpTo(Screen.Home)
+            }
         }
     }
 
@@ -301,11 +316,11 @@ fun AgentPage(id: Uuid) {
                     currentConversation = conversation,
                     onSelectConversation = { targetId ->
                         if (targetId != id) {
-                            navigateToAgentConversation(targetId)
+                            navigateToAgentConversation(targetId, isNewSession = false)
                         }
                     },
                     onNewConversation = {
-                        navigateToAgentConversation(Uuid.random())
+                        navigateToAgentConversation(Uuid.random(), isNewSession = true)
                     },
                     onCloseDrawer = {
                         scope.launch { drawerState.close() }
