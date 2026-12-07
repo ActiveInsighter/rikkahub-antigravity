@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.ui.hooks.rememberAmoledDarkMode
 import me.rerere.rikkahub.ui.hooks.rememberCurrentColorMode
 import me.rerere.rikkahub.ui.hooks.rememberUserSettingsState
+import me.rerere.rikkahub.ui.theme.presets.CLAUDE_ANDROID_THEME_ID
 import me.rerere.rikkahub.utils.getActivity
 
 private val ExtendLightColors = lightExtendColors()
@@ -30,6 +31,7 @@ private val ExtendDarkColors = darkExtendColors()
 val LocalExtendColors = compositionLocalOf { ExtendLightColors }
 
 val LocalDarkMode = compositionLocalOf { false }
+internal val LocalClaudeAndroidTheme = compositionLocalOf { false }
 
 private val AMOLED_DARK_BACKGROUND = Color(0xFF000000)
 
@@ -54,8 +56,10 @@ fun RikkahubTheme(
     }
     val amoledDarkMode by rememberAmoledDarkMode()
 
+    val useDynamicColor = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val useClaudeAndroid = !useDynamicColor && settings.themeId == CLAUDE_ANDROID_THEME_ID
     val colorScheme = when {
-        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamicColor -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -75,7 +79,11 @@ fun RikkahubTheme(
             colorScheme
         }
     }
-    val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
+    val extendColors = when {
+        useClaudeAndroid -> if (darkTheme) ClaudeAndroidDarkExtendColors else ClaudeAndroidLightExtendColors
+        darkTheme -> ExtendDarkColors
+        else -> ExtendLightColors
+    }
 
     // 更新状态栏图标颜色
     val view = LocalView.current
@@ -101,6 +109,7 @@ fun RikkahubTheme(
 
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
+        LocalClaudeAndroidTheme provides useClaudeAndroid,
         LocalExtendColors provides extendColors,
         LocalOverscrollFactory provides null,
     ) {

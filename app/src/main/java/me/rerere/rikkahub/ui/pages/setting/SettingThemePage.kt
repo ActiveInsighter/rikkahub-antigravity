@@ -141,34 +141,34 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            if (!settings.dynamicColor) {
-                item("presetThemes") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 8.dp),
+            item("presetThemes") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setting_theme_page_preset_themes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceBright)
                     ) {
-                        Text(
-                            text = stringResource(R.string.setting_theme_page_preset_themes),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp)
+                        PresetThemeButtonGroup(
+                            themeId = settings.themeId.takeUnless { settings.dynamicColor }.orEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            onChangeTheme = {
+                                vm.updateSettings { latest -> latest.copy(themeId = it, dynamicColor = false) }
+                            }
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceBright)
-                        ) {
-                            PresetThemeButtonGroup(
-                                themeId = settings.themeId,
-                                modifier = Modifier.fillMaxWidth(),
-                                onChangeTheme = {
-                                    vm.updateSettings { latest -> latest.copy(themeId = it) }
-                                }
-                            )
-                        }
                     }
                 }
+            }
 
+            if (!settings.dynamicColor) {
                 item("customThemesHeader") {
                     Row(
                         modifier = Modifier

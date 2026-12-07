@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import me.rerere.rikkahub.ui.theme.LocalClaudeAndroidTheme
 import me.rerere.rikkahub.ui.theme.extendColors
 
 enum class TagType {
@@ -42,7 +43,11 @@ fun Tag(
         else -> MaterialTheme.colorScheme.tertiaryContainer
     }
     val textColor = when (type) {
-        TagType.SUCCESS -> MaterialTheme.extendColors.gray8
+        TagType.SUCCESS -> if (LocalClaudeAndroidTheme.current) {
+            MaterialTheme.extendColors.green8
+        } else {
+            MaterialTheme.extendColors.gray8
+        }
         TagType.ERROR -> MaterialTheme.extendColors.red8
         TagType.WARNING -> MaterialTheme.extendColors.orange8
         TagType.INFO -> MaterialTheme.extendColors.blue8

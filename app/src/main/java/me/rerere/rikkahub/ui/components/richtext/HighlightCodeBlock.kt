@@ -75,10 +75,10 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.modifier.onClick
-import me.rerere.rikkahub.ui.theme.AtomOneDarkPalette
-import me.rerere.rikkahub.ui.theme.AtomOneLightPalette
+import me.rerere.rikkahub.ui.theme.LocalClaudeAndroidTheme
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.currentCodePalette
 import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.webview.WebView
 import me.rerere.ui.webview.WebViewContentCache
@@ -91,7 +91,16 @@ internal val CodeBlockShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun codeBlockBackground(): Color =
-    if (LocalDarkMode.current) Color(0xFF1E1F22) else Color(0xFFF1F3F5)
+    when {
+        LocalClaudeAndroidTheme.current -> if (LocalDarkMode.current) Color(0xFF111111) else Color(0xFFF3F3F0)
+        LocalDarkMode.current -> Color(0xFF1E1F22)
+        else -> Color(0xFFF1F3F5)
+    }
+
+@Composable
+private fun codeLineNumberColor(palette: HighlightTextColorPalette): Color =
+    if (LocalClaudeAndroidTheme.current) palette.comment
+    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
 
 internal fun codeBlockTextStyle(ratio: Float = 1f): TextStyle =
     TextStyle(fontFamily = JetbrainsMono, fontSize = 14.sp * ratio, lineHeight = 21.sp * ratio)
@@ -105,8 +114,7 @@ fun HighlightCodeBlock(
     svgPreviewByDefault: Boolean = false,
     showContainer: Boolean = true,
 ) {
-    val darkMode = LocalDarkMode.current
-    val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
+    val colorPalette = currentCodePalette()
     val scrollState = rememberScrollState()
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -311,7 +319,7 @@ private fun CodeBlockWithLineNumbersWrapped(
                         fontSize = textStyle.fontSize,
                         lineHeight = textStyle.lineHeight,
                         fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        color = codeLineNumberColor(colorPalette),
                         softWrap = false,
                         modifier = Modifier.padding(end = 8.dp)
                     )
@@ -360,7 +368,7 @@ private fun CodeBlockDefault(
                         fontSize = textStyle.fontSize,
                         lineHeight = textStyle.lineHeight,
                         fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        color = codeLineNumberColor(colorPalette),
                         softWrap = false,
                     )
                 }
@@ -535,11 +543,10 @@ private fun HtmlCodePreview(
 class HighlightCodeVisualTransformation(
     val language: String,
     val highlighter: CodeHighlighter,
-    val darkMode: Boolean
+    private val colorPalette: HighlightTextColorPalette,
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val annotatedString = try {
-            val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
             if (text.text.isEmpty()) {
                 AnnotatedString("")
             } else {

@@ -31,7 +31,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.richtext.HighlightCodeVisualTransformation
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.currentCodePalette
 import me.rerere.ui.components.SelectTextField
 
 private val jsonLenient = Json {
@@ -219,7 +219,7 @@ fun CustomBodies(customBodies: List<CustomBody>, onUpdate: (List<CustomBody>) ->
                                 visualTransformation = HighlightCodeVisualTransformation(
                                     language = "json",
                                     highlighter = LocalCodeHighlighter.current,
-                                    darkMode = LocalDarkMode.current
+                                    colorPalette = currentCodePalette(),
                                 ),
                                 textStyle = LocalTextStyle.current.merge(fontFamily = JetbrainsMono),
                             )
