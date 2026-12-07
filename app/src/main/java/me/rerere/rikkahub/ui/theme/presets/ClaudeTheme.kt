@@ -22,6 +22,7 @@ val ClaudeThemePreset by lazy {
 }
 
 private val ink = Color(0xFF282520)
+// Match the window backgrounds in values/themes.xml and values-night/themes.xml.
 private val paper = Color(0xFFF3F0EA)
 private val charcoal = Color(0xFF1A1917)
 private val chalk = Color(0xFFF1ECE4)
