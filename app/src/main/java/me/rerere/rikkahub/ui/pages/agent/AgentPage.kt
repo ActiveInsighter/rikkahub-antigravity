@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -328,7 +329,9 @@ fun AgentPage(id: Uuid) {
                     containerColor = Color.Transparent,
                     topBar = {
                         TopAppBar(
-                            colors = CustomColors.topBarColors,
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                            ),
                             navigationIcon = {
                                 ChatTopBarCapsule(
                                     hazeState = hazeState,

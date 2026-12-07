@@ -120,6 +120,7 @@ import me.rerere.rikkahub.ui.pages.search.SearchPage
 import me.rerere.rikkahub.ui.pages.setting.SettingAboutPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesThemePage
+import me.rerere.rikkahub.ui.pages.setting.SettingThemePage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNotificationPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesGeneralPage
 import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesNetworkPage
@@ -484,7 +485,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.SettingTheme> {
-                                SettingPreferencesThemePage()
+                                SettingThemePage()
                             }
 
                             entry<Screen.SettingPreferences> {

@@ -41,6 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowDpSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -295,7 +296,7 @@ fun ExamDocsPage(
                 containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
-                        colors = CustomColors.topBarColors,
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                         navigationIcon = {
                             if (!isBigScreen) {
                                 ChatTopBarCapsule(
