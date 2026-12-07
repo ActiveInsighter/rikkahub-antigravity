@@ -27,6 +27,7 @@ import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.rememberAmoledDarkMode
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.supportsDynamicColor
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
@@ -61,7 +62,8 @@ fun SettingPreferencesThemePage(vm: SettingVM = koinViewModel()) {
             item {
                 CardGroup {
                     switchItem(
-                        checked = settings.dynamicColor,
+                        checked = supportsDynamicColor && settings.dynamicColor,
+                        enabled = supportsDynamicColor,
                         onCheckedChange = { vm.updateSettings { latest -> latest.copy(dynamicColor = it) } },
                         supportingContent = { Text(stringResource(R.string.setting_page_dynamic_color_desc)) },
                         headlineContent = { Text(stringResource(R.string.setting_page_dynamic_color)) },

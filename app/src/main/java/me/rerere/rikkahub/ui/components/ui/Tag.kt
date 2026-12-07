@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.ui
 
+import me.rerere.rikkahub.ui.theme.semanticColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import me.rerere.rikkahub.ui.theme.extendColors
 
 enum class TagType {
     DEFAULT,
@@ -34,20 +34,16 @@ fun Tag(
     onClick: (() -> Unit)? = null,
     children: @Composable RowScope.() -> Unit
 ) {
-    val background = when (type) {
-        TagType.SUCCESS -> MaterialTheme.extendColors.green2
-        TagType.ERROR -> MaterialTheme.extendColors.red2
-        TagType.WARNING -> MaterialTheme.extendColors.orange2
-        TagType.INFO -> MaterialTheme.extendColors.blue2
-        else -> MaterialTheme.colorScheme.tertiaryContainer
+    val colors = MaterialTheme.semanticColors
+    val tone = when (type) {
+        TagType.SUCCESS -> colors.success
+        TagType.ERROR -> colors.danger
+        TagType.WARNING -> colors.warning
+        TagType.INFO -> colors.info
+        TagType.DEFAULT -> null
     }
-    val textColor = when (type) {
-        TagType.SUCCESS -> MaterialTheme.extendColors.gray8
-        TagType.ERROR -> MaterialTheme.extendColors.red8
-        TagType.WARNING -> MaterialTheme.extendColors.orange8
-        TagType.INFO -> MaterialTheme.extendColors.blue8
-        else -> MaterialTheme.colorScheme.onTertiaryContainer
-    }
+    val background = tone?.container ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val textColor = tone?.content ?: MaterialTheme.colorScheme.onSurfaceVariant
     ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = textColor)) {
         Row(
             modifier = modifier

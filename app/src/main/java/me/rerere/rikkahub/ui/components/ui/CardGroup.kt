@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -159,7 +158,7 @@ fun CardGroupScope.switchItem(
     supportingContent = supportingContent,
     leadingContent = leadingContent,
     trailingContent = {
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        RikkaSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     },
     headlineContent = headlineContent,
 )

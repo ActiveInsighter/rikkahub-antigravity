@@ -34,7 +34,7 @@ import me.rerere.hugeicons.stroke.CheckmarkCircle02
 import me.rerere.hugeicons.stroke.Idea
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
-import me.rerere.rikkahub.ui.theme.extendColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 
 private data class CalloutStyle(
     val accent: Color,
@@ -48,16 +48,16 @@ internal fun DocCallout(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val extendColors = MaterialTheme.extendColors
+    val tones = MaterialTheme.semanticColors
     val dark = LocalDarkMode.current
     val style = when (block.type) {
-        "warn", "warning", "caution" -> CalloutStyle(extendColors.orange6, HugeIcons.Alert02)
-        "danger", "error" -> CalloutStyle(extendColors.red6, HugeIcons.Alert01)
-        "success" -> CalloutStyle(extendColors.green6, HugeIcons.CheckmarkCircle02)
-        "idea" -> CalloutStyle(extendColors.orange5, HugeIcons.Idea)
-        "tip" -> CalloutStyle(extendColors.blue6, HugeIcons.Idea)
-        "note" -> CalloutStyle(extendColors.gray6, HugeIcons.Book02)
-        else -> CalloutStyle(extendColors.blue6, HugeIcons.AlertCircle)
+        "warn", "warning", "caution" -> CalloutStyle(tones.warning.accent, HugeIcons.Alert02)
+        "danger", "error" -> CalloutStyle(tones.danger.content, HugeIcons.Alert01)
+        "success" -> CalloutStyle(tones.success.accent, HugeIcons.CheckmarkCircle02)
+        "idea" -> CalloutStyle(tones.warning.accent, HugeIcons.Idea)
+        "tip" -> CalloutStyle(tones.info.accent, HugeIcons.Idea)
+        "note" -> CalloutStyle(colors.onSurfaceVariant, HugeIcons.Book02)
+        else -> CalloutStyle(tones.info.accent, HugeIcons.AlertCircle)
     }
     val title = block.title
     Surface(

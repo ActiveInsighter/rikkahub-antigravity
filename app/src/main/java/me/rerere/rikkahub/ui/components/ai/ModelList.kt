@@ -92,7 +92,6 @@ import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.hooks.rememberSharedPreferenceString
-import me.rerere.rikkahub.ui.theme.extendColors
 import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.icons.HeartIcon
 import org.koin.compose.koinInject
@@ -554,7 +553,7 @@ private fun ColumnScope.ModelList(
                 Text(
                     text = stringResource(R.string.model_list_no_providers),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.extendColors.gray6,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(8.dp)
                 )
             }

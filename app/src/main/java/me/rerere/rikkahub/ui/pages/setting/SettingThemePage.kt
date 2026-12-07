@@ -60,6 +60,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.rerere.rikkahub.ui.theme.presets.DefaultThemeId
+import me.rerere.rikkahub.ui.theme.supportsDynamicColor
 import me.rerere.ui.toast.ToastType
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -124,7 +126,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
             contentPadding = innerPadding + PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (settings.dynamicColor) {
+            if (settings.dynamicColor && supportsDynamicColor) {
                 item("dynamicColorHint") {
                     Box(
                         modifier = Modifier
@@ -141,7 +143,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                 }
             }
 
-            if (!settings.dynamicColor) {
+            if (!settings.dynamicColor || !supportsDynamicColor) {
                 item("presetThemes") {
                     Column(
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -296,7 +298,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
         onConfirm = {
             deletingTheme?.let { theme ->
                 val newThemes = settings.customThemes.filter { it.id != theme.id }
-                val newThemeId = if (settings.themeId == theme.id) "sakura" else settings.themeId
+                val newThemeId = if (settings.themeId == theme.id) DefaultThemeId else settings.themeId
                 vm.updateSettings { it.copy(customThemes = newThemes, themeId = newThemeId) }
             }
             deletingTheme = null
@@ -354,7 +356,7 @@ private fun CustomThemeItem(
                     Icon(
                         HugeIcons.Tick01,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = scheme.onPrimary,
                         modifier = Modifier.size(16.dp)
                     )
                 }

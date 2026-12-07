@@ -35,7 +35,6 @@ import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -107,6 +106,7 @@ import me.rerere.rikkahub.data.workflow.insertVariableDeclSnippet
 import me.rerere.rikkahub.data.workflow.insertWaitSnippet
 import me.rerere.rikkahub.data.workflow.inspectWorkflowDsl
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 @Composable
@@ -622,7 +622,7 @@ fun WorkflowDslEditorPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(
+                    RikkaSwitch(
                         checked = recurrenceEnabled,
                         onCheckedChange = { recurrenceEnabled = it },
                     )

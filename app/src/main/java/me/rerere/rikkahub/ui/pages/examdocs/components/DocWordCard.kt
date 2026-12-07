@@ -88,7 +88,7 @@ import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Translate
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.ui.theme.GoogleSansFlex
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.semanticColors
 import kotlin.math.sin
 
 internal enum class WordStudyMode(val label: String) {
@@ -136,16 +136,6 @@ internal data class WordCard(
 @Immutable
 internal data class WordPalette(val surface: Color, val accent: Color, val ink: Color)
 
-// Study Docs vocabulary tones, used in the same order in the Android deck.
-private val palettes = listOf(
-    WordPalette(Color(0xFFE0EBD9), Color(0xFF4D6B4B), Color(0xFF233522)),
-    WordPalette(Color(0xFFF2E3DA), Color(0xFF815E48), Color(0xFF432F22)),
-    WordPalette(Color(0xFFF1E0E6), Color(0xFF80586B), Color(0xFF432C38)),
-    WordPalette(Color(0xFFDFEBF5), Color(0xFF4C657D), Color(0xFF25394A)),
-    WordPalette(Color(0xFFEAE3F4), Color(0xFF6F5A87), Color(0xFF3B2C4C)),
-    WordPalette(Color(0xFFF0E8D6), Color(0xFF796237), Color(0xFF3F341E)),
-    WordPalette(Color(0xFFDBEBE4), Color(0xFF406B61), Color(0xFF233C36)),
-)
 private val wordCardJson = Json { ignoreUnknownKeys = true }
 private const val PAGE_SIZE = 20
 
@@ -397,20 +387,10 @@ private fun WordStudyModeTabs(
 
 @Composable
 internal fun rememberWordPalettes(): List<WordPalette> {
-    val dark = LocalDarkMode.current
-    val scheme = MaterialTheme.colorScheme
-    return remember(dark, scheme) {
-        palettes.map { tone ->
-            if (dark) {
-                WordPalette(
-                    surface = lerp(scheme.surfaceContainerHigh, tone.accent, 0.27f),
-                    accent = lerp(tone.accent, tone.surface, 0.78f),
-                    ink = lerp(scheme.onSurface, tone.surface, 0.2f),
-                )
-            } else {
-                tone.copy(surface = lerp(tone.surface, scheme.surfaceContainerLowest, 0.2f))
-            }
-        }
+    val colors = MaterialTheme.semanticColors
+    return remember(colors) {
+        listOf(colors.olive, colors.terracotta, colors.rose, colors.info, colors.violet, colors.warning, colors.success)
+            .map { WordPalette(surface = it.container, accent = it.accent, ink = it.content) }
     }
 }
 

@@ -24,7 +24,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import me.rerere.rikkahub.data.model.normalizeStorageMountPath
 import me.rerere.rikkahub.data.model.sharedStorageRoot
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import java.io.File
 
 @Composable
@@ -241,7 +241,7 @@ private fun StorageMountDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = writable, onCheckedChange = { writable = it })
+                    RikkaSwitch(checked = writable, onCheckedChange = { writable = it })
                 }
             }
         },

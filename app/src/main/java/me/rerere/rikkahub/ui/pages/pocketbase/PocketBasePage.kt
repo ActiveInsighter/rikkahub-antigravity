@@ -54,7 +54,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -128,10 +127,11 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.JsonTree
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
-import me.rerere.rikkahub.ui.theme.LocalExtendColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.JsonInstantPretty
 import org.koin.androidx.compose.koinViewModel
 
@@ -611,7 +611,7 @@ private fun PocketBaseConsoleScaffold(
     onReloadOps: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val extendColors = LocalExtendColors.current
+    val tones = MaterialTheme.semanticColors
     val isHealthy = state.health?.code == 200
 
     Scaffold(
@@ -636,7 +636,7 @@ private fun PocketBaseConsoleScaffold(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (isHealthy) extendColors.green6 else MaterialTheme.colorScheme.outline),
+                                    .background(if (isHealthy) tones.success.accent else MaterialTheme.colorScheme.outline),
                             )
                         }
                         Text(
@@ -740,7 +740,7 @@ private fun OverviewTab(
     onOpenOps: () -> Unit,
     onCollectionClick: (PbCollection) -> Unit,
 ) {
-    val extendColors = LocalExtendColors.current
+    val tones = MaterialTheme.semanticColors
     val nonSystemCollections = remember(state.collections) {
         state.collections.filterNot { it.system || it.name.startsWith("_") }
     }
@@ -775,14 +775,14 @@ private fun OverviewTab(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (health?.code == 200) extendColors.green2 else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                color = if (health?.code == 200) tones.success.container else MaterialTheme.colorScheme.surfaceContainerHighest,
                                 modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = HugeIcons.CheckmarkCircle02,
                                         contentDescription = null,
-                                        tint = if (health?.code == 200) extendColors.green7 else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (health?.code == 200) tones.success.content else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
@@ -1264,19 +1264,19 @@ private fun LogEntryCard(
     log: PbLogEntry,
     onClick: () -> Unit,
 ) {
-    val extendColors = LocalExtendColors.current
+    val tones = MaterialTheme.semanticColors
     val status = log.status
     val statusContainer = when {
         status == null -> MaterialTheme.colorScheme.surfaceContainerHighest
         status >= 500 -> MaterialTheme.colorScheme.errorContainer
-        status >= 400 -> extendColors.orange2
-        else -> extendColors.green2
+        status >= 400 -> tones.warning.container
+        else -> tones.success.container
     }
     val statusContent = when {
         status == null -> MaterialTheme.colorScheme.onSurfaceVariant
         status >= 500 -> MaterialTheme.colorScheme.onErrorContainer
-        status >= 400 -> extendColors.orange7
-        else -> extendColors.green7
+        status >= 400 -> tones.warning.content
+        else -> tones.success.content
     }
 
     Card(
@@ -1980,7 +1980,7 @@ private fun PocketBaseConnectionSheet(
                             Text("自动刷新 (15s)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text("定时拉取概览、日志与表列表", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = autoRefreshEnabled, onCheckedChange = { onToggleAutoRefresh() })
+                        RikkaSwitch(checked = autoRefreshEnabled, onCheckedChange = { onToggleAutoRefresh() })
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1991,7 +1991,7 @@ private fun PocketBaseConnectionSheet(
                             Text("实时 SSE 订阅", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text("进入数据表时自动订阅 /api/realtime", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Switch(checked = realtimeEnabled, onCheckedChange = { onToggleRealtime() })
+                        RikkaSwitch(checked = realtimeEnabled, onCheckedChange = { onToggleRealtime() })
                     }
                 }
             }

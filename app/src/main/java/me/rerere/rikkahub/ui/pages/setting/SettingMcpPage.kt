@@ -80,7 +80,7 @@ import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
-import me.rerere.rikkahub.ui.theme.extendColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.writeClipboardText
 import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
@@ -295,7 +295,7 @@ private fun McpServerItem(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     val dotColor =
-                        if (item.commonOptions.enable) MaterialTheme.extendColors.green6 else MaterialTheme.extendColors.red6
+                        if (item.commonOptions.enable) MaterialTheme.semanticColors.success.accent else MaterialTheme.semanticColors.danger.content
                     Box(
                         modifier = Modifier
                             .size(8.dp)

@@ -101,6 +101,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 
@@ -615,8 +616,8 @@ private fun BeszelDashboardScreen(
                         SummaryStatChip(
                             label = "在线",
                             value = onlineCount.toString(),
-                            containerColor = Color(0xFF16A34A).copy(alpha = 0.14f),
-                            contentColor = Color(0xFF15803D),
+                            containerColor = MaterialTheme.semanticColors.success.container,
+                            contentColor = MaterialTheme.semanticColors.success.content,
                             modifier = Modifier.weight(1f),
                         )
                         SummaryStatChip(
@@ -691,7 +692,7 @@ private fun BeszelDashboardScreen(
                                             .clip(CircleShape)
                                             .background(
                                                 if (state.autoRefreshEnabled) {
-                                                    Color(0xFF16A34A)
+                                                    MaterialTheme.semanticColors.success.accent
                                                 } else {
                                                     MaterialTheme.colorScheme.outline
                                                 },
@@ -827,9 +828,9 @@ private fun BeszelSystemCard(
     onClick: () -> Unit,
 ) {
     val statusColor = when (system.status) {
-        "up" -> Color(0xFF16A34A)
+        "up" -> MaterialTheme.semanticColors.success.accent
         "down" -> MaterialTheme.colorScheme.error
-        "paused" -> Color(0xFFD97706)
+        "paused" -> MaterialTheme.semanticColors.warning.accent
         else -> MaterialTheme.colorScheme.outline
     }
 
@@ -967,7 +968,7 @@ private fun MetricProgressRow(
     val clamped = (percent / 100.0).toFloat().coerceIn(0f, 1f)
     val effectiveColor = when {
         percent >= 90.0 -> MaterialTheme.colorScheme.error
-        percent >= 75.0 -> Color(0xFFD97706)
+        percent >= 75.0 -> MaterialTheme.semanticColors.warning.accent
         else -> barColor
     }
     Row(
@@ -1082,7 +1083,7 @@ private fun BeszelAlertsSheet(
                         Icon(
                             imageVector = HugeIcons.CheckmarkCircle02,
                             contentDescription = null,
-                            tint = Color(0xFF16A34A),
+                            tint = MaterialTheme.semanticColors.success.accent,
                         )
                         Text(
                             text = "暂无告警记录，所有服务运行正常",
@@ -1114,7 +1115,7 @@ private fun BeszelAlertsSheet(
                                 Icon(
                                     imageVector = if (event.isActive) HugeIcons.Alert01 else HugeIcons.CheckmarkCircle02,
                                     contentDescription = null,
-                                    tint = if (event.isActive) MaterialTheme.colorScheme.error else Color(0xFF16A34A),
+                                    tint = if (event.isActive) MaterialTheme.colorScheme.error else MaterialTheme.semanticColors.success.accent,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

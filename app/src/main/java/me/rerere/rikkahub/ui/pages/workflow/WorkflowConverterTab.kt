@@ -45,7 +45,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,6 +91,7 @@ import me.rerere.rikkahub.data.workflow.PdfConversionProvider
 import me.rerere.rikkahub.data.workflow.PdfJob
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 private enum class PdfSourceMode(val label: String) {
@@ -467,7 +467,7 @@ internal fun WorkflowConverterTab(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Switch(
+                                    RikkaSwitch(
                                         checked = adjacentPages,
                                         onCheckedChange = { adjacentPages = it },
                                     )
@@ -1223,7 +1223,7 @@ private fun ConversionConfigDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(checked = svgEnabled, onCheckedChange = { svgEnabled = it })
+                        RikkaSwitch(checked = svgEnabled, onCheckedChange = { svgEnabled = it })
                     }
 
                     if (svgEnabled) {

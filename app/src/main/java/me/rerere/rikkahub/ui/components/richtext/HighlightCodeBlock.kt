@@ -75,10 +75,9 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.modifier.onClick
-import me.rerere.rikkahub.ui.theme.AtomOneDarkPalette
-import me.rerere.rikkahub.ui.theme.AtomOneLightPalette
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.codePalette
 import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.webview.WebView
 import me.rerere.ui.webview.WebViewContentCache
@@ -91,7 +90,7 @@ internal val CodeBlockShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun codeBlockBackground(): Color =
-    if (LocalDarkMode.current) Color(0xFF1E1F22) else Color(0xFFF1F3F5)
+    MaterialTheme.colorScheme.surfaceContainerHigh
 
 internal fun codeBlockTextStyle(ratio: Float = 1f): TextStyle =
     TextStyle(fontFamily = JetbrainsMono, fontSize = 14.sp * ratio, lineHeight = 21.sp * ratio)
@@ -106,7 +105,7 @@ fun HighlightCodeBlock(
     showContainer: Boolean = true,
 ) {
     val darkMode = LocalDarkMode.current
-    val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
+    val colorPalette = codePalette(darkMode)
     val scrollState = rememberScrollState()
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -539,7 +538,7 @@ class HighlightCodeVisualTransformation(
 ) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val annotatedString = try {
-            val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
+            val colorPalette = codePalette(darkMode)
             if (text.text.isEmpty()) {
                 AnnotatedString("")
             } else {

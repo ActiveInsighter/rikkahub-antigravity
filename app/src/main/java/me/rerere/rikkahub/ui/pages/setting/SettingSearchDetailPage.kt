@@ -27,7 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import me.rerere.bettertext.highlight.LocalCodeHighlighter
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.richtext.HighlightCodeVisualTransformation
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
@@ -403,7 +403,7 @@ internal fun TavilyOptions(
             Text("Let Tavily generate an answer summary alongside the search results")
         },
         tail = {
-            Switch(
+            RikkaSwitch(
                 checked = options.includeAnswer,
                 onCheckedChange = { checked ->
                     onUpdateOptions(options.copy(includeAnswer = checked))
@@ -852,7 +852,7 @@ internal fun BochaOptions(
             Text(stringResource(R.string.search_detail_summary_desc))
         },
         tail = {
-            Switch(
+            RikkaSwitch(
                 checked = options.summary,
                 onCheckedChange = { checked ->
                     onUpdateOptions(options.copy(summary = checked))

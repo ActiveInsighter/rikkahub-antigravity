@@ -87,6 +87,7 @@ import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.LocalWarmTheme
 import me.rerere.ui.components.FormItem
 import me.rerere.ui.components.RikkaConfirmDialog
 import me.rerere.ui.components.Switch
@@ -350,6 +351,8 @@ private fun McpCommonOptionsConfigure(
                 Spacer(Modifier.weight(1f))
                 Switch(
                     checked = config.commonOptions.enable,
+                    trackColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                    thumbColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary,
                     onCheckedChange = { enabled ->
                         update(
                             when (config) {
@@ -711,6 +714,8 @@ private fun McpToolCard(
                     )
                     Switch(
                         checked = tool.needsApproval,
+                        trackColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        thumbColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary,
                         onCheckedChange = onNeedsApprovalChange,
                         size = SwitchSize.Small
                     )
@@ -726,6 +731,8 @@ private fun McpToolCard(
                     )
                     Switch(
                         checked = tool.enable,
+                        trackColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        thumbColor = if (LocalWarmTheme.current) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary,
                         onCheckedChange = onEnableChange,
                         size = SwitchSize.Small
                     )

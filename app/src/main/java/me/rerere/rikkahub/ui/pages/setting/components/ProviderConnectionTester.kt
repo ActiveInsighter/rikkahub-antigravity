@@ -44,7 +44,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.ui.components.ai.ModelSelector
-import me.rerere.rikkahub.ui.theme.extendColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.UiState
 import org.koin.compose.koinInject
 
@@ -256,7 +256,7 @@ private fun TestResultItem(
                 Text(
                     text = "✓",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.extendColors.green6
+                    color = MaterialTheme.semanticColors.success.content
                 )
                 if (resultText.isNotBlank()) {
                     Text(
@@ -271,7 +271,7 @@ private fun TestResultItem(
             is UiState.Error -> Text(
                 text = state.error.message ?: "Error",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.extendColors.red6,
+                color = MaterialTheme.semanticColors.danger.content,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -302,7 +302,7 @@ private fun TestResultItem(
                 Text(
                     text = state.error.message ?: "Error",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.extendColors.red6
+                    color = MaterialTheme.semanticColors.danger.content
                 )
                 Text(
                     text = stackTrace,

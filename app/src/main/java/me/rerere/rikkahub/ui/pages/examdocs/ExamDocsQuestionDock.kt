@@ -75,7 +75,7 @@ import me.rerere.rikkahub.data.examdocs.DocsSavedAnswer
 import me.rerere.rikkahub.data.examdocs.ExamDocsDocument
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
 import me.rerere.rikkahub.ui.components.ai.chatInputHaze
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.semanticColors
 import kotlin.math.roundToInt
 
 internal enum class DocQuestionStatus(val label: String) {
@@ -299,13 +299,12 @@ private fun formatDuration(ms: Long): String {
 
 @Composable
 private fun statusAccentColor(status: DocQuestionStatus): Color {
-    val dark = LocalDarkMode.current
     val scheme = MaterialTheme.colorScheme
     return when (status) {
         DocQuestionStatus.Idle -> scheme.outlineVariant.copy(alpha = 0.5f)
         DocQuestionStatus.Draft -> scheme.secondary.copy(alpha = 0.75f)
-        DocQuestionStatus.Correct -> if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
-        DocQuestionStatus.Partial -> if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        DocQuestionStatus.Correct -> MaterialTheme.semanticColors.success.accent
+        DocQuestionStatus.Partial -> MaterialTheme.semanticColors.warning.accent
         DocQuestionStatus.Incorrect -> scheme.error
         DocQuestionStatus.Recorded -> scheme.primary
     }
@@ -442,17 +441,10 @@ private fun DockStatusRing(
     modifier: Modifier = Modifier,
 ) {
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-    val dark = LocalDarkMode.current
-    val scheme = MaterialTheme.colorScheme
-    val colorByStatus = remember(dark, scheme) {
-        mapOf(
-            DocQuestionStatus.Idle to scheme.outlineVariant.copy(alpha = 0.5f),
-            DocQuestionStatus.Draft to scheme.secondary.copy(alpha = 0.75f),
-            DocQuestionStatus.Correct to if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A),
-            DocQuestionStatus.Partial to if (dark) Color(0xFFFBBF24) else Color(0xFFD97706),
-            DocQuestionStatus.Incorrect to scheme.error,
-            DocQuestionStatus.Recorded to scheme.primary,
-        )
+    val colorByStatus = buildMap {
+        for (status in DocQuestionStatus.entries) {
+            put(status, statusAccentColor(status))
+        }
     }
 
     Canvas(modifier = modifier) {

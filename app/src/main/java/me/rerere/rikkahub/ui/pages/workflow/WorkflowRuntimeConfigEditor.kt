@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +55,7 @@ import me.rerere.rikkahub.data.workflow.RuntimePage
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 internal sealed interface RuntimeConfigRoute {
@@ -604,7 +604,7 @@ private fun PageRuntimeFields(
             item(
                 headlineContent = { Text("随机等待") },
                 trailingContent = {
-                    Switch(
+                    RikkaSwitch(
                         checked = wait.enabled,
                         onCheckedChange = if (editable) ({ enabled ->
                             val min = if (enabled) wait.minSeconds else wait.minSeconds.coerceIn(0, 86400)
@@ -645,7 +645,7 @@ private fun PageRuntimeFields(
                 headlineContent = { Text("异步回收") },
                 supportingContent = { Text("发送后由浏览器扩展在后台收集回复") },
                 trailingContent = {
-                    Switch(
+                    RikkaSwitch(
                         checked = deferred.enabled,
                         onCheckedChange = if (editable) ({ enabled ->
                             val next = deferred.copy(

@@ -3,14 +3,15 @@ package me.rerere.rikkahub.ui.theme
 import android.os.Build
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -18,16 +19,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.serialization.Serializable
 import me.rerere.rikkahub.ui.hooks.rememberAmoledDarkMode
 import me.rerere.rikkahub.ui.hooks.rememberCurrentColorMode
 import me.rerere.rikkahub.ui.hooks.rememberUserSettingsState
+import me.rerere.rikkahub.ui.theme.presets.DefaultThemeId
 import me.rerere.rikkahub.utils.getActivity
 
-private val ExtendLightColors = lightExtendColors()
-private val ExtendDarkColors = darkExtendColors()
-val LocalExtendColors = compositionLocalOf { ExtendLightColors }
+internal val LocalWarmTheme = compositionLocalOf { false }
+internal val supportsDynamicColor get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+private val warmShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp),
+)
 
 val LocalDarkMode = compositionLocalOf { false }
 
@@ -54,16 +64,18 @@ fun RikkahubTheme(
     }
     val amoledDarkMode by rememberAmoledDarkMode()
 
-    val colorScheme = when {
-        settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val dynamicColor = settings.dynamicColor && supportsDynamicColor
+    val preset = if (dynamicColor) null else {
+        remember(settings.themeId, settings.customThemes) {
+            findThemeById(settings.themeId, settings.customThemes) ?: findPresetTheme(settings.themeId)
         }
-        else -> {
-            val theme = findThemeById(settings.themeId, settings.customThemes)
-                ?: findPresetTheme(settings.themeId)
-            theme.getColorScheme(dark = darkTheme)
-        }
+    }
+    val warmTheme = preset?.id == DefaultThemeId
+    val colorScheme = if (preset != null) {
+        preset.getColorScheme(dark = darkTheme)
+    } else {
+        val context = LocalContext.current
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
     val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
         if (darkTheme && amoledDarkMode) {
@@ -75,7 +87,6 @@ fun RikkahubTheme(
             colorScheme
         }
     }
-    val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
 
     // 更新状态栏图标颜色
     val view = LocalView.current
@@ -101,19 +112,15 @@ fun RikkahubTheme(
 
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
-        LocalExtendColors provides extendColors,
+        LocalWarmTheme provides warmTheme,
         LocalOverscrollFactory provides null,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorSchemeConverted,
             typography = Typography,
+            shapes = if (warmTheme) warmShapes else MaterialTheme.shapes,
             content = content,
             motionScheme = MotionScheme.expressive()
         )
     }
 }
-
-val MaterialTheme.extendColors
-    @Composable
-    @ReadOnlyComposable
-    get() = LocalExtendColors.current

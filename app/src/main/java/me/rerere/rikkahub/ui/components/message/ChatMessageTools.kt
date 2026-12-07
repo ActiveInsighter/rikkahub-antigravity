@@ -83,9 +83,8 @@ import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.richtext.codeBlockBackground
 import me.rerere.rikkahub.ui.components.ui.ChainOfThoughtScope
 import me.rerere.rikkahub.ui.modifier.shimmer
-import me.rerere.rikkahub.ui.theme.AtomOneDarkPalette
-import me.rerere.rikkahub.ui.theme.AtomOneLightPalette
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.codePalette
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.ui.components.DotLoading
 import kotlin.time.Clock
@@ -165,7 +164,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
             {
                 val summaryCode = formatted.summaryCode
                 if (summaryCode != null) {
-                    val palette = if (LocalDarkMode.current) AtomOneDarkPalette else AtomOneLightPalette
+                    val palette = codePalette(LocalDarkMode.current)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

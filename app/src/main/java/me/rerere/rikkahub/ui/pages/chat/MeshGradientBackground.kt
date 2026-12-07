@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -17,16 +18,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.LocalWarmTheme
+import me.rerere.rikkahub.ui.theme.semanticColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Gemini 风格动态渐变背景。
+ * 随主题调整色调的动态渐变背景。
  *
  * 原理:
- *  1. 底层一个线性渐变(顶部偏蓝、底部偏白)。
+ *  1. 底层一个向页面底色渐变的线性渐变。
  *  2. 上面叠几个 radialGradient 光斑(中心有色 → 边缘透明),天生就是柔的。
  *  3. 每个光斑用一个独立周期的无限动画,沿正弦/余弦轨迹缓慢漂移。
  *
@@ -55,7 +59,16 @@ fun MeshGradientBackground(
     val p4 by phase(6_200, loops = 10, "p4") // 1.1  对应 10 圈 (总长 62秒)
 
     val dark = LocalDarkMode.current
-    val baseGradient = if (dark) {
+    val warm = LocalWarmTheme.current
+    val scheme = MaterialTheme.colorScheme
+    val tones = MaterialTheme.semanticColors
+    val baseGradient = if (warm) {
+        arrayOf(
+            0f to lerp(scheme.background, scheme.primaryContainer, 0.65f),
+            0.55f to scheme.background,
+            1f to scheme.background,
+        )
+    } else if (dark) {
         // 暗色:顶部深蓝,向下渐隐到接近纯黑
         arrayOf(
             0.0f to Color(0xFF1B2A45),
@@ -76,10 +89,10 @@ fun MeshGradientBackground(
     }
 
     // 光斑配色(蓝 / 青 / 淡蓝 / 暖色)及浓度,亮暗各一套
-    val blobBlue = if (dark) Color(0xFF3E6FB0) else Color(0xFF9EC5F0)
-    val blobTeal = if (dark) Color(0xFF2E7D74) else Color(0xFFA8E6E0)
-    val blobLightBlue = if (dark) Color(0xFF4A6E96) else Color(0xFFB6D7F2)
-    val blobWarm = if (dark) Color(0xFF7C5F9E) else Color(0xFFFFC8D2)
+    val blobBlue = if (warm) tones.info.container else if (dark) Color(0xFF3E6FB0) else Color(0xFF9EC5F0)
+    val blobTeal = if (warm) tones.olive.container else if (dark) Color(0xFF2E7D74) else Color(0xFFA8E6E0)
+    val blobLightBlue = if (warm) tones.terracotta.container else if (dark) Color(0xFF4A6E96) else Color(0xFFB6D7F2)
+    val blobWarm = if (warm) tones.warning.container else if (dark) Color(0xFF7C5F9E) else Color(0xFFFFC8D2)
     val alphaBlue = if (dark) 0.56f else 0.72f
     val alphaTeal = if (dark) 0.44f else 0.56f
     val alphaLightBlue = if (dark) 0.48f else 0.62f

@@ -45,7 +45,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -93,8 +92,9 @@ import me.rerere.rikkahub.data.pocketbase.PbField
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.JsonTree
+import me.rerere.rikkahub.ui.components.ui.RikkaSwitch
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
-import me.rerere.rikkahub.ui.theme.LocalExtendColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.JsonInstant
 import me.rerere.rikkahub.utils.JsonInstantPretty
 import org.koin.androidx.compose.koinViewModel
@@ -111,7 +111,7 @@ fun PocketBaseCollectionPage(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-    val extendColors = LocalExtendColors.current
+    val tones = MaterialTheme.semanticColors
 
     var selectedRecord by remember { mutableStateOf<JsonObject?>(null) }
     var editingRecord by remember { mutableStateOf<JsonObject?>(null) }
@@ -162,12 +162,12 @@ fun PocketBaseCollectionPage(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(extendColors.green6),
+                                        .background(tones.success.accent),
                                 )
                                 Text(
                                     text = state.lastRealtimeAction?.let { "SSE 实时 · $it" } ?: "SSE 实时监听中",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = extendColors.green7,
+                                    color = tones.success.content,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -873,7 +873,7 @@ private fun RecordEditorSheet(
                                     Text(field.name, style = MaterialTheme.typography.bodyMedium, fontFamily = JetbrainsMono)
                                     Text("bool", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(
+                                RikkaSwitch(
                                     checked = boolValues[field.name] == true,
                                     onCheckedChange = { boolValues[field.name] = it },
                                 )

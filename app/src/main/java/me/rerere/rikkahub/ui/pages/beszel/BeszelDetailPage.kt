@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -75,6 +74,7 @@ import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.theme.semanticColors
 import me.rerere.rikkahub.utils.writeClipboardText
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
@@ -104,9 +104,9 @@ fun BeszelDetailPage(
 
     val system = state.system
     val statusColor = when (system?.status) {
-        "up" -> Color(0xFF16A34A)
+        "up" -> MaterialTheme.semanticColors.success.accent
         "down" -> MaterialTheme.colorScheme.error
-        "paused" -> Color(0xFFD97706)
+        "paused" -> MaterialTheme.semanticColors.warning.accent
         else -> MaterialTheme.colorScheme.outline
     }
 
@@ -339,7 +339,7 @@ private fun OverviewTab(
                 series = listOf(
                     BeszelChartSeries(
                         label = "上传",
-                        color = Color(0xFF16A34A),
+                        color = MaterialTheme.semanticColors.success.accent,
                         values = state.stats.map { it.netSentBytesPerSec },
                     ),
                     BeszelChartSeries(
@@ -371,7 +371,7 @@ private fun OverviewTab(
                     ),
                     BeszelChartSeries(
                         label = "写入",
-                        color = Color(0xFFD97706),
+                        color = MaterialTheme.semanticColors.warning.accent,
                         values = state.stats.map { it.diskWriteBytesPerSec },
                     ),
                 ),
@@ -605,7 +605,7 @@ private fun ContainersTab(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            val badgeColor = if (container.isRunning) Color(0xFF16A34A) else MaterialTheme.colorScheme.outline
+                            val badgeColor = if (container.isRunning) MaterialTheme.semanticColors.success.accent else MaterialTheme.colorScheme.outline
                             Surface(
                                 shape = CircleShape,
                                 color = badgeColor.copy(alpha = 0.14f),
@@ -701,7 +701,7 @@ private fun ServicesTab(
             items(services, key = { it.id }) { svc ->
                 val stateColor = when {
                     svc.isFailed -> MaterialTheme.colorScheme.error
-                    svc.isActive -> Color(0xFF16A34A)
+                    svc.isActive -> MaterialTheme.semanticColors.success.accent
                     else -> MaterialTheme.colorScheme.outline
                 }
                 Surface(
@@ -804,7 +804,7 @@ private fun SmartDisksTab(
             items(devices, key = { it.id }) { dev ->
                 val healthColor = when {
                     dev.failed -> MaterialTheme.colorScheme.error
-                    dev.passed -> Color(0xFF16A34A)
+                    dev.passed -> MaterialTheme.semanticColors.success.accent
                     else -> MaterialTheme.colorScheme.outline
                 }
                 Surface(

@@ -52,6 +52,7 @@ import me.rerere.bettertext.markdown.rememberMarkdownDocument
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Image02
+import me.rerere.rikkahub.ui.theme.LocalWarmTheme
 import me.rerere.ui.table.DataTable
 import kotlin.math.max
 import me.rerere.bettertext.markdown.Markdown as BetterMarkdown
@@ -128,7 +129,8 @@ object MaterialMarkdownDefaults {
     fun theme(textStyle: TextStyle = LocalTextStyle.current): MarkdownTheme {
         val fontSize = LocalTextStyle.current.merge(textStyle).fontSize
         val colorScheme = MaterialTheme.colorScheme
-        return remember(fontSize, colorScheme) {
+        val linkColor = if (LocalWarmTheme.current) colorScheme.secondary else colorScheme.primary
+        return remember(fontSize, colorScheme, linkColor) {
             MarkdownTheme(
                 headings = HeadingScales.map { scale ->
                     if (fontSize.isSp) {
@@ -141,7 +143,7 @@ object MaterialMarkdownDefaults {
                         TextStyle(fontWeight = FontWeight.Bold)
                     }
                 },
-                link = SpanStyle(color = colorScheme.primary, textDecoration = TextDecoration.Underline),
+                link = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                 inlineCode = SpanStyle(
                     color = colorScheme.primary,
                     fontFamily = FontFamily.Monospace,

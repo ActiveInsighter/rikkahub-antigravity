@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.data.examdocs.ExamDocsSegment
-import me.rerere.rikkahub.ui.theme.extendColors
 
 private val StepNodeSize = 28.dp
 private val StepContentInset = 40.dp
@@ -36,13 +35,13 @@ internal fun DocSteps(
 ) {
     val isCardSteps = block.type == "cardsteps"
     val hasSteps = block.blocks.any { it is ExamDocsSegment.CustomBlock && it.isStep() }
-    val colors = MaterialTheme.extendColors
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth().drawBehind {
             if (hasSteps) {
                 val inset = StepNodeSize.toPx() / 2f
                 val x = if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset
-                drawLine(colors.gray3, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                drawLine(colors.outlineVariant, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
             }
         },
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -56,8 +55,8 @@ internal fun DocSteps(
                     Surface(
                         modifier = Modifier.size(StepNodeSize),
                         shape = CircleShape,
-                        color = colors.gray2,
-                        contentColor = colors.gray9,
+                        color = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurface,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
