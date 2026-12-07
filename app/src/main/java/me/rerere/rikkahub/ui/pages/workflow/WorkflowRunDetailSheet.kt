@@ -289,7 +289,7 @@ fun WorkflowRunDetailPage(
                         RunDetailTab.PLAN -> {
                             PlanOverviewTab(
                                 run = run,
-                                onViewRuntimeConfig = { showRuntimeConfig = true },
+                                onViewRuntimeConfig = { onOpenRuntimeConfig(run.runtimeConfig) },
                                 onCopyPlan = {
                                     clipboard.setText(AnnotatedString(run.planText))
                                 },
@@ -298,8 +298,6 @@ fun WorkflowRunDetailPage(
                     }
                 }
             }
-        }
-    }
 
     // 消息内容详情 BottomSheet
     detail.openedMessageSummary?.let { summary ->
@@ -316,19 +314,9 @@ fun WorkflowRunDetailPage(
         )
     }
 
-    // Event 执行内容预览弹窗
-    if (showRuntimeConfig) {
-        WorkflowRuntimeConfigSheet(
-            config = run.runtimeConfig,
-            startLinks = emptyList(),
-            onDismiss = { showRuntimeConfig = false },
-        )
-    }
-
     queueTextPreview?.let { (eventTitle, queueText) ->
         RikkaBottomSheet(
             onDismissRequest = { queueTextPreview = null },
-            allowPartialExpand = true,
             title = "执行内容",
             subtitle = eventTitle,
             actions = {
