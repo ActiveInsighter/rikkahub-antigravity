@@ -1,42 +1,30 @@
 package me.rerere.rikkahub.ui.pages.workflow
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -45,8 +33,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Refresh01
 import me.rerere.hugeicons.stroke.Tick01
@@ -56,9 +44,10 @@ import me.rerere.rikkahub.data.workflow.RuntimePage
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.theme.CustomColors
+import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
+import me.rerere.rikkahub.ui.components.ui.rememberRikkaSheetNavigator
 
-internal sealed interface RuntimeConfigRoute {
+private sealed interface RuntimeConfigRoute {
     data object Overview : RuntimeConfigRoute
     data object StartLinkPicker : RuntimeConfigRoute
     data class PageDetail(val page: RuntimePage) : RuntimeConfigRoute
@@ -67,432 +56,349 @@ internal sealed interface RuntimeConfigRoute {
 }
 
 @Composable
-internal fun WorkflowRuntimeConfigSubPage(
-    route: RuntimeConfigRoute,
-    working: WorkflowRuntimeConfig?,
-    editable: Boolean,
+internal fun WorkflowRuntimeConfigSheet(
+    initialConfig: WorkflowRuntimeConfig?,
     startLinks: List<StartLink>,
-    loading: Boolean,
-    loadError: String?,
-    formRevision: Int,
-    onClearError: () -> Unit,
-    onReloadDefaults: (() -> Unit)?,
-    onUpdateWorking: (WorkflowRuntimeConfig) -> Unit,
-    onPushRoute: (RuntimeConfigRoute) -> Unit,
-    onPopRoute: () -> Unit,
-    onApply: ((WorkflowRuntimeConfig) -> Unit)?,
+    subtitle: String,
+    onDismissRequest: () -> Unit,
+    onApply: ((WorkflowRuntimeConfig) -> Unit)? = null,
+    applyLabel: String = "应用配置",
+    requireChanges: Boolean = false,
+    loadDefaults: (suspend () -> Result<WorkflowRuntimeConfig>)? = null,
+    onRefresh: (() -> Unit)? = null,
+    busy: Boolean = false,
+    errorMessage: String? = null,
+    onClearError: () -> Unit = {},
 ) {
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
+    val navigator = rememberRikkaSheetNavigator<RuntimeConfigRoute>(RuntimeConfigRoute.Overview)
+    val scope = rememberCoroutineScope()
+    var working by remember(initialConfig) { mutableStateOf(initialConfig) }
+    var reloading by remember { mutableStateOf(false) }
+    var reloadError by remember { mutableStateOf<String?>(null) }
+    val current = working
+    val loading = busy || reloading
+    val canEdit = onApply != null && !loading
+    val scrollStates = remember(initialConfig) { mutableMapOf<RuntimeConfigRoute, ScrollState>() }
 
-    fun clearInputFocus() {
-        focus.clearFocus(force = true)
-        keyboard?.hide()
+    fun onUpdateWorking(config: WorkflowRuntimeConfig) {
+        working = config
     }
 
-    val title = when (route) {
-        RuntimeConfigRoute.Overview -> "运行配置"
-        RuntimeConfigRoute.StartLinkPicker -> "默认开始链接"
-        is RuntimeConfigRoute.PageDetail -> route.page.label
-        is RuntimeConfigRoute.ModelPicker -> "选择模型"
-        is RuntimeConfigRoute.EffortPicker -> "推理强度"
-    }
-    val subtitle = when (route) {
-        RuntimeConfigRoute.Overview -> if (onApply == null) "此 Run 保存的配置" else "仅应用于此 Run"
-        RuntimeConfigRoute.StartLinkPicker -> "任务未填写开始链接时使用"
-        is RuntimeConfigRoute.PageDetail -> route.page.url
-        is RuntimeConfigRoute.ModelPicker -> route.page.label
-        is RuntimeConfigRoute.EffortPicker -> working?.page(route.page)?.modelSelection?.model ?: route.page.label
-    }
-
-    Scaffold(
-        containerColor = CustomColors.topBarColors.containerColor,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    WorkflowBackButton(
-                        onClick = {
-                            clearInputFocus()
-                            onPopRoute()
-                        },
-                    )
-                },
-                actions = {
-                    if (route is RuntimeConfigRoute.Overview && onReloadDefaults != null) {
-                        IconButton(
-                            onClick = {
-                                clearInputFocus()
-                                onReloadDefaults()
-                            },
-                            enabled = !loading,
-                        ) {
-                            Icon(HugeIcons.Refresh01, contentDescription = "恢复账号默认配置", modifier = Modifier.size(20.dp))
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = CustomColors.topBarColors.containerColor,
-                ),
-            )
+    RikkaMultiLevelBottomSheet(
+        navigator = navigator,
+        onDismissRequest = onDismissRequest,
+        title = { route ->
+            when (route) {
+                RuntimeConfigRoute.Overview -> "运行配置"
+                RuntimeConfigRoute.StartLinkPicker -> "默认开始链接"
+                is RuntimeConfigRoute.PageDetail -> route.page.label
+                is RuntimeConfigRoute.ModelPicker -> "选择模型"
+                is RuntimeConfigRoute.EffortPicker -> "推理强度"
+            }
         },
-        bottomBar = {
-            val current = working
-            if (onApply != null && editable && route is RuntimeConfigRoute.Overview) {
-                Surface(
-                    color = CustomColors.topBarColors.containerColor,
-                    tonalElevation = 0.dp,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                clearInputFocus()
-                                if (current != null) onApply(current)
-                            },
-                            enabled = !loading && (current == null || current.isValid()),
-                            shape = CircleShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("应用配置")
+        subtitle = { route ->
+            when (route) {
+                RuntimeConfigRoute.Overview -> subtitle
+                RuntimeConfigRoute.StartLinkPicker -> "任务未填写开始链接时使用"
+                is RuntimeConfigRoute.PageDetail -> route.page.url
+                is RuntimeConfigRoute.ModelPicker -> route.page.label
+                is RuntimeConfigRoute.EffortPicker -> current?.page(route.page)?.modelSelection?.model
+                    ?: route.page.label
+            }
+        },
+        actions = { route ->
+            if (route == RuntimeConfigRoute.Overview && (loadDefaults != null || onRefresh != null)) {
+                IconButton(
+                    onClick = {
+                        if (loadDefaults == null) {
+                            onRefresh?.invoke()
+                        } else if (!reloading) {
+                            reloading = true
+                            reloadError = null
+                            scope.launch {
+                                try {
+                                    loadDefaults().onSuccess {
+                                        working = it
+                                        scrollStates.clear()
+                                    }.onFailure {
+                                        reloadError = it.message ?: "读取默认配置失败"
+                                    }
+                                } finally {
+                                    reloading = false
+                                }
+                            }
                         }
-                    }
+                    },
+                    enabled = !loading,
+                ) {
+                    Icon(
+                        HugeIcons.Refresh01,
+                        contentDescription = if (loadDefaults != null) "恢复账号默认配置" else "刷新",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         },
-    ) { innerPadding ->
+    ) { route ->
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+
+        fun clearInputFocus() {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding)
+                .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (loading) {
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            loadError?.let {
-                WorkflowErrorBanner(message = it, onDismiss = onClearError)
+            (reloadError ?: errorMessage)?.let {
+                WorkflowErrorBanner(
+                    message = it,
+                    onDismiss = if (reloadError != null) ({ reloadError = null }) else onClearError,
+                )
             }
 
-            val current = working
             if (current == null) {
-                Text(
-                    text = "此 Run 暂无配置快照。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
+                if (!loading) {
+                    Text(if (onRefresh != null) "暂时无法读取账号默认配置" else "此 Run 暂无配置快照。")
+                    if (onRefresh != null) {
+                        OutlinedButton(onClick = onRefresh) { Text("重试") }
+                    }
+                }
             } else {
-                val canEdit = editable && !loading
                 val startLinkOptions = remember(current.defaultStartUrl, startLinks) {
                     (startLinks.map { it.url to it.label } +
                         RuntimePage.entries.map { it.url to it.label } +
                         (current.defaultStartUrl to current.defaultStartUrl)).distinctBy { it.first }
                 }
-
-                key(formRevision, route) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp)
-                            .let {
-                                if (onApply == null || !editable || route !is RuntimeConfigRoute.Overview) {
-                                    it.navigationBarsPadding()
-                                } else {
-                                    it
-                                }
-                            },
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        when (route) {
-                            RuntimeConfigRoute.Overview -> {
-                                val currentStartLabel = startLinkOptions
-                                    .firstOrNull { it.first == current.defaultStartUrl }
-                                    ?.second ?: current.defaultStartUrl
-                                CardGroup {
-                                    item(
-                                        onClick = if (canEdit) {
-                                            {
-                                                clearInputFocus()
-                                                onPushRoute(RuntimeConfigRoute.StartLinkPicker)
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        headlineContent = { Text("默认开始链接") },
-                                        supportingContent = {
-                                            Text(
-                                                text = "$currentStartLabel · ${current.defaultStartUrl}",
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        trailingContent = if (canEdit) {
-                                            { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                }
-
-                                CardGroup(title = { Text("页面默认配置") }) {
-                                    RuntimePage.entries.forEach { option ->
-                                        val settings = current.page(option)
-                                        val model = settings.modelSelection.model ?: "保持当前模型"
-                                        val timeout = settings.browser.replyTimeoutMinutes
-                                        item(
-                                            onClick = {
-                                                clearInputFocus()
-                                                onPushRoute(RuntimeConfigRoute.PageDetail(option))
-                                            },
-                                            headlineContent = { Text(option.label) },
-                                            supportingContent = {
-                                                Text(
-                                                    text = "$timeout 分钟 · $model",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            },
-                                            trailingContent = {
-                                                Icon(HugeIcons.ArrowRight01, contentDescription = null)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            RuntimeConfigRoute.StartLinkPicker -> {
-                                CardGroup {
-                                    startLinkOptions.forEach { (url, label) ->
-                                        val selected = url == current.defaultStartUrl
-                                        item(
-                                            onClick = {
-                                                onUpdateWorking(current.withStartUrl(url))
-                                                onPopRoute()
-                                            },
-                                            headlineContent = { Text(label) },
-                                            supportingContent = {
-                                                Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            },
-                                            trailingContent = if (selected) {
-                                                {
-                                                    Icon(
-                                                        HugeIcons.Tick01,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            is RuntimeConfigRoute.PageDetail -> {
-                                PageRuntimeFields(
-                                    page = route.page,
-                                    value = current.page(route.page),
-                                    onChange = if (canEdit) ({ onUpdateWorking(current.withPage(route.page, it)) }) else null,
-                                    onPickModel = if (canEdit) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollStates.getOrPut(route) { ScrollState(0) })
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    when (route) {
+                        RuntimeConfigRoute.Overview -> {
+                            val currentStartLabel = startLinkOptions
+                                .firstOrNull { it.first == current.defaultStartUrl }
+                                ?.second ?: current.defaultStartUrl
+                            CardGroup {
+                                item(
+                                    onClick = if (canEdit) {
                                         {
                                             clearInputFocus()
-                                            onPushRoute(RuntimeConfigRoute.ModelPicker(route.page))
+                                            navigator.push(RuntimeConfigRoute.StartLinkPicker)
                                         }
                                     } else {
                                         null
                                     },
-                                    onPickEffort = if (canEdit) {
-                                        {
-                                            clearInputFocus()
-                                            onPushRoute(RuntimeConfigRoute.EffortPicker(route.page))
-                                        }
+                                    headlineContent = { Text("默认开始链接") },
+                                    supportingContent = {
+                                        Text(
+                                            text = "$currentStartLabel · ${current.defaultStartUrl}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingContent = if (canEdit) {
+                                        { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
                                     } else {
                                         null
                                     },
                                 )
                             }
 
-                            is RuntimeConfigRoute.ModelPicker -> {
-                                val pageValue = current.page(route.page)
-                                val models = runtimeModelOptions.getValue(route.page.surface)
-                                val selection = pageValue.modelSelection
-                                val options = (listOf(null to "保持当前模型") +
-                                    models.keys.map { it to it } +
-                                    listOfNotNull(selection.model?.let { it to it })).distinctBy { it.first }
-
-                                CardGroup {
-                                    options.forEach { (model, label) ->
-                                        val selected = selection.model == model
-                                        item(
-                                            onClick = {
-                                                val nextSelection = RuntimeModelSelection(
-                                                    model = model,
-                                                    reasoningEffort = selection.reasoningEffort?.takeIf {
-                                                        it in model?.let(models::get).orEmpty()
-                                                    },
-                                                )
-                                                onUpdateWorking(
-                                                    current.withPage(
-                                                        route.page,
-                                                        pageValue.copy(modelSelection = nextSelection),
-                                                    ),
-                                                )
-                                                onPopRoute()
-                                            },
-                                            headlineContent = { Text(label) },
-                                            trailingContent = if (selected) {
-                                                {
-                                                    Icon(
-                                                        HugeIcons.Tick01,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                        )
-                                    }
+                            CardGroup(title = { Text("页面默认配置") }) {
+                                RuntimePage.entries.forEach { option ->
+                                    val settings = current.page(option)
+                                    val model = settings.modelSelection.model ?: "保持当前模型"
+                                    val timeout = settings.browser.replyTimeoutMinutes
+                                    item(
+                                        onClick = {
+                                            clearInputFocus()
+                                            navigator.push(RuntimeConfigRoute.PageDetail(option))
+                                        },
+                                        headlineContent = { Text(option.label) },
+                                        supportingContent = {
+                                            Text(
+                                                text = "$timeout 分钟 · $model",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        trailingContent = {
+                                            Icon(HugeIcons.ArrowRight01, contentDescription = null)
+                                        },
+                                    )
                                 }
                             }
+                        }
 
-                            is RuntimeConfigRoute.EffortPicker -> {
-                                val pageValue = current.page(route.page)
-                                val models = runtimeModelOptions.getValue(route.page.surface)
-                                val selection = pageValue.modelSelection
-                                val efforts = selection.model?.let(models::get).orEmpty()
-                                val options = listOf(null to "保持当前设置") +
-                                    (efforts + listOfNotNull(selection.reasoningEffort)).distinct().map {
-                                        it to runtimeEffortLabels.getOrDefault(it, it)
-                                    }
-
-                                CardGroup {
-                                    options.forEach { (effort, label) ->
-                                        val selected = selection.reasoningEffort == effort
-                                        item(
-                                            onClick = {
-                                                onUpdateWorking(
-                                                    current.withPage(
-                                                        route.page,
-                                                        pageValue.copy(
-                                                            modelSelection = selection.copy(reasoningEffort = effort),
-                                                        ),
-                                                    ),
+                        RuntimeConfigRoute.StartLinkPicker -> {
+                            CardGroup {
+                                startLinkOptions.forEach { (url, label) ->
+                                    val selected = url == current.defaultStartUrl
+                                    item(
+                                        onClick = {
+                                            onUpdateWorking(current.withStartUrl(url))
+                                            navigator.pop()
+                                        },
+                                        headlineContent = { Text(label) },
+                                        supportingContent = {
+                                            Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        },
+                                        trailingContent = if (selected) {
+                                            {
+                                                Icon(
+                                                    HugeIcons.Tick01,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
                                                 )
-                                                onPopRoute()
-                                            },
-                                            headlineContent = { Text(label) },
-                                            trailingContent = if (selected) {
-                                                {
-                                                    Icon(
-                                                        HugeIcons.Tick01,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                        )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        is RuntimeConfigRoute.PageDetail -> {
+                            PageRuntimeFields(
+                                page = route.page,
+                                value = current.page(route.page),
+                                onChange = if (canEdit) ({ onUpdateWorking(current.withPage(route.page, it)) }) else null,
+                                onPickModel = if (canEdit) {
+                                    {
+                                        clearInputFocus()
+                                        navigator.push(RuntimeConfigRoute.ModelPicker(route.page))
                                     }
+                                } else {
+                                    null
+                                },
+                                onPickEffort = if (canEdit) {
+                                    {
+                                        clearInputFocus()
+                                        navigator.push(RuntimeConfigRoute.EffortPicker(route.page))
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+
+                        is RuntimeConfigRoute.ModelPicker -> {
+                            val pageValue = current.page(route.page)
+                            val models = runtimeModelOptions.getValue(route.page.surface)
+                            val selection = pageValue.modelSelection
+                            val options = (listOf(null to "保持当前模型") +
+                                models.keys.map { it to it } +
+                                listOfNotNull(selection.model?.let { it to it })).distinctBy { it.first }
+
+                            CardGroup {
+                                options.forEach { (model, label) ->
+                                    val selected = selection.model == model
+                                    item(
+                                        onClick = {
+                                            val nextSelection = RuntimeModelSelection(
+                                                model = model,
+                                                reasoningEffort = selection.reasoningEffort?.takeIf {
+                                                    it in model?.let(models::get).orEmpty()
+                                                },
+                                            )
+                                            onUpdateWorking(
+                                                current.withPage(
+                                                    route.page,
+                                                    pageValue.copy(modelSelection = nextSelection),
+                                                ),
+                                            )
+                                            navigator.pop()
+                                        },
+                                        headlineContent = { Text(label) },
+                                        trailingContent = if (selected) {
+                                            {
+                                                Icon(
+                                                    HugeIcons.Tick01,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        is RuntimeConfigRoute.EffortPicker -> {
+                            val pageValue = current.page(route.page)
+                            val models = runtimeModelOptions.getValue(route.page.surface)
+                            val selection = pageValue.modelSelection
+                            val efforts = selection.model?.let(models::get).orEmpty()
+                            val options = listOf(null to "保持当前设置") +
+                                (efforts + listOfNotNull(selection.reasoningEffort)).distinct().map {
+                                    it to runtimeEffortLabels.getOrDefault(it, it)
+                                }
+
+                            CardGroup {
+                                options.forEach { (effort, label) ->
+                                    val selected = selection.reasoningEffort == effort
+                                    item(
+                                        onClick = {
+                                            onUpdateWorking(
+                                                current.withPage(
+                                                    route.page,
+                                                    pageValue.copy(
+                                                        modelSelection = selection.copy(reasoningEffort = effort),
+                                                    ),
+                                                ),
+                                            )
+                                            navigator.pop()
+                                        },
+                                        headlineContent = { Text(label) },
+                                        trailingContent = if (selected) {
+                                            {
+                                                Icon(
+                                                    HugeIcons.Tick01,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-internal fun WorkflowRuntimeConfigFields(
-    config: WorkflowRuntimeConfig,
-    startLinks: List<StartLink>,
-    onChange: ((WorkflowRuntimeConfig) -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    var selectedPage by rememberSaveable { mutableStateOf<RuntimePage?>(null) }
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val page = selectedPage
-    val scrollState = key(page) { rememberScrollState() }
-
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (page == null) {
-            val links = remember(config.defaultStartUrl, startLinks) {
-                (startLinks.map { it.url to it.label } + RuntimePage.entries.map { it.url to it.label } +
-                    (config.defaultStartUrl to config.defaultStartUrl)).distinctBy { it.first }
-            }
-            CardGroup {
-                formItem(
-                    headlineContent = { Text("默认开始链接") },
-                    supportingContent = { Text("任务未填写开始链接时使用") },
+            if (route == RuntimeConfigRoute.Overview && onApply != null) {
+                Button(
+                    onClick = {
+                        clearInputFocus()
+                        current?.let(onApply)
+                    },
+                    enabled = canEdit && current?.isValid() == true &&
+                        (!requireChanges || current != initialConfig),
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    RuntimeChoice(
-                        value = config.defaultStartUrl,
-                        options = links,
-                        onSelect = onChange?.let { change -> { change(config.withStartUrl(it)) } },
-                    )
+                    Text(applyLabel)
                 }
             }
-            CardGroup(title = { Text("页面默认配置") }) {
-                RuntimePage.entries.forEach { option ->
-                    val settings = config.page(option)
-                    item(
-                        onClick = { selectedPage = option },
-                        headlineContent = { Text(option.label) },
-                        supportingContent = {
-                            val model = settings.modelSelection.model ?: "保持当前模型"
-                            val timeout = settings.browser.replyTimeoutMinutes
-                            Text(
-                                text = "$timeout 分钟 · $model",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
-                    )
-                }
-            }
-        } else {
-            TextButton(onClick = {
-                focus.clearFocus(force = true)
-                keyboard?.hide()
-                selectedPage = null
-            }) {
-                Text("返回页面列表")
-            }
-            PageRuntimeFields(
-                page = page,
-                value = config.page(page),
-                onChange = onChange?.let { change -> { change(config.withPage(page, it)) } },
-            )
         }
     }
 }
@@ -513,72 +419,29 @@ private fun PageRuntimeFields(
     val efforts = selection.model?.let(models::get).orEmpty()
     val editable = onChange != null
 
-    fun updateSelection(modelSelection: RuntimeModelSelection) {
-        onChange?.invoke(value.copy(modelSelection = modelSelection))
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CardGroup(title = { Text("模型与推理") }) {
-            if (onPickModel != null || !editable) {
-                item(
-                    onClick = onPickModel,
-                    headlineContent = { Text("模型") },
-                    supportingContent = { Text(selection.model ?: "保持当前模型") },
-                    trailingContent = if (onPickModel != null) {
-                        { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
-                    } else {
-                        null
-                    },
-                )
-            } else {
-                formItem(headlineContent = { Text("模型") }) {
-                    RuntimeChoice(
-                        value = selection.model,
-                        options = (listOf(null to "保持当前模型") + models.keys.map { it to it } +
-                            listOfNotNull(selection.model?.let { it to it })).distinctBy { it.first },
-                        onSelect = { model ->
-                            updateSelection(
-                                RuntimeModelSelection(
-                                    model = model,
-                                    reasoningEffort = selection.reasoningEffort?.takeIf {
-                                        it in model?.let(models::get).orEmpty()
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
+            item(
+                onClick = onPickModel,
+                headlineContent = { Text("模型") },
+                supportingContent = { Text(selection.model ?: "保持当前模型") },
+                trailingContent = onPickModel?.let {
+                    { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
+                },
+            )
 
             if (efforts.isNotEmpty() || selection.reasoningEffort != null) {
                 val effortLabel = selection.reasoningEffort?.let {
                     runtimeEffortLabels.getOrDefault(it, it)
                 } ?: "保持当前设置"
-                if (onPickEffort != null || !editable) {
-                    item(
-                        onClick = onPickEffort,
-                        headlineContent = { Text("推理强度") },
-                        supportingContent = { Text(effortLabel) },
-                        trailingContent = if (onPickEffort != null) {
-                            { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
-                        } else {
-                            null
-                        },
-                    )
-                } else {
-                    formItem(headlineContent = { Text("推理强度") }) {
-                        RuntimeChoice(
-                            value = selection.reasoningEffort,
-                            options = listOf(null to "保持当前设置") +
-                                (efforts + listOfNotNull(selection.reasoningEffort)).distinct().map {
-                                    it to runtimeEffortLabels.getOrDefault(it, it)
-                                },
-                            onSelect = { effort ->
-                                updateSelection(selection.copy(reasoningEffort = effort))
-                            },
-                        )
-                    }
-                }
+                item(
+                    onClick = onPickEffort,
+                    headlineContent = { Text("推理强度") },
+                    supportingContent = { Text(effortLabel) },
+                    trailingContent = onPickEffort?.let {
+                        { Icon(HugeIcons.ArrowRight01, contentDescription = null) }
+                    },
+                )
             }
         }
 
@@ -677,44 +540,6 @@ private fun PageRuntimeFields(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> RuntimeChoice(value: T, options: List<Pair<T, String>>, onSelect: ((T) -> Unit)?) {
-    var expanded by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val label = options.firstOrNull { it.first == value }?.second.orEmpty()
-    if (onSelect == null) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        return
-    }
-
-    Box {
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                focus.clearFocus(force = true)
-                keyboard?.hide()
-                expanded = true
-            },
-        ) {
-            Text(label, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(HugeIcons.ArrowDown01, contentDescription = null)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (option, title) ->
-                DropdownMenuItem(
-                    text = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = if (value == option) ({ Icon(HugeIcons.Tick01, contentDescription = null) }) else null,
-                    onClick = {
-                        expanded = false
-                        onSelect(option)
-                    },
-                )
             }
         }
     }

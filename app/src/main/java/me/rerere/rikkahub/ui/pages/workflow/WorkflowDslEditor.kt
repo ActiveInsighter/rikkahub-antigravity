@@ -91,6 +91,7 @@ import me.rerere.rikkahub.data.workflow.DslSyntaxVisualTransformation
 import me.rerere.rikkahub.data.workflow.RunEditorTarget
 import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.StartLink
+import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.createStarterPlan
 import me.rerere.rikkahub.data.workflow.defaultDailyRecurrence
@@ -119,7 +120,7 @@ fun WorkflowDslEditorPage(
     loadRuntimeDefaults: suspend () -> Result<RuntimeDefaultsSnapshot>,
     runtimeConfig: WorkflowRuntimeConfig?,
     onRuntimeConfigChange: (WorkflowRuntimeConfig?) -> Unit,
-    onOpenRuntimeConfig: (WorkflowRuntimeConfig?, Boolean, ((WorkflowRuntimeConfig) -> Unit)?) -> Unit,
+    startLinks: List<StartLink>,
     onSubmit: (String, String, DispatchStatus, DailyRecurrence?, WorkflowRuntimeConfig?) -> Unit,
 ) {
     val source = when (target) {
@@ -132,6 +133,7 @@ fun WorkflowDslEditorPage(
     var runtimeLoadAttempt by remember(target) { mutableStateOf(0) }
     var loadingRuntime by remember(target) { mutableStateOf(source == null && runtimeConfig == null) }
     var runtimeLoadFailed by remember(target) { mutableStateOf(false) }
+    var showRuntimeConfig by remember(target) { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var showEditorMenu by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -436,14 +438,7 @@ fun WorkflowDslEditorPage(
                                     loadingRuntime = true
                                     runtimeLoadAttempt++
                                 } else {
-                                    onOpenRuntimeConfig(
-                                        runtimeConfig,
-                                        !runtimeLocked,
-                                        if (runtimeLocked) null else ({ next ->
-                                            onRuntimeConfigChange(next)
-                                            runtimeLoadFailed = false
-                                        }),
-                                    )
+                                    showRuntimeConfig = true
                                 }
                             },
                             enabled = !loadingRuntime && !isMutating,
@@ -596,6 +591,21 @@ fun WorkflowDslEditorPage(
                     }
                 }
             }
+
+    if (showRuntimeConfig) {
+        WorkflowRuntimeConfigSheet(
+            initialConfig = runtimeConfig,
+            startLinks = startLinks,
+            subtitle = if (runtimeLocked) "此 Run 保存的配置" else "仅应用于此 Run",
+            onDismissRequest = { showRuntimeConfig = false },
+            onApply = if (runtimeLocked) null else ({ next ->
+                onRuntimeConfigChange(next)
+                runtimeLoadFailed = false
+                showRuntimeConfig = false
+            }),
+            loadDefaults = if (runtimeLocked) null else ({ loadRuntimeDefaults().map { it.config } }),
+        )
+    }
 
     if (showScheduleSheet) {
         RikkaBottomSheet(
