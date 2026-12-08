@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.json.jsonObject
+import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.JsonInstant
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -317,7 +318,8 @@ fun AgentPage(id: Uuid) {
             },
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.background,
+                color = CustomColors.readingBackground,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 AssistantBackground(

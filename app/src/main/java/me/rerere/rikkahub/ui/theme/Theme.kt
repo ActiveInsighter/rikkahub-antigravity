@@ -66,13 +66,13 @@ fun RikkahubTheme(
         }
     }
     val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {
-        if (darkTheme && amoledDarkMode) {
-            colorScheme.copy(
+        when {
+            !darkTheme -> colorScheme.copy(background = LightSystemBackground)
+            amoledDarkMode -> colorScheme.copy(
                 background = AMOLED_DARK_BACKGROUND,
                 surface = AMOLED_DARK_BACKGROUND,
             )
-        } else {
-            colorScheme
+            else -> colorScheme
         }
     }
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
