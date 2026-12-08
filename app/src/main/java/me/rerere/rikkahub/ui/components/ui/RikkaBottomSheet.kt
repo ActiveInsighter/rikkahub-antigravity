@@ -1,9 +1,11 @@
 package me.rerere.rikkahub.ui.components.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -60,6 +62,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,6 +77,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -157,6 +163,13 @@ fun RikkaBottomSheet(
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     var isDismissing by remember { mutableStateOf(false) }
     val navigateBack = onNavigateBack.takeIf { canNavigateBack }
+    val backProgress = remember { Animatable(0f) }
+    val backMotion = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val interceptExpandedBack =
+        properties.shouldDismissOnBackPress &&
+            navigateBack == null &&
+            sheetState.currentValue == SheetValue.Expanded &&
+            sheetState.hasPartiallyExpandedState
 
     val dismissWithAnimation: () -> Unit = {
         if (!isDismissing) {
@@ -164,8 +177,15 @@ fun RikkaBottomSheet(
             scope.launch {
                 try {
                     sheetState.hide()
-                    if (!sheetState.isVisible) currentOnDismissRequest()
+                    if (!sheetState.isVisible) {
+                        currentOnDismissRequest()
+                    } else {
+                        backProgress.animateTo(0f, backMotion)
+                    }
                 } finally {
+                    if (!sheetState.isVisible) {
+                        backProgress.snapTo(0f)
+                    }
                     isDismissing = false
                 }
             }
@@ -174,11 +194,21 @@ fun RikkaBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = currentOnDismissRequest,
-        modifier = modifier.composed {
-            // Reserve the top inset outside the draggable surface. Inside the sheet it is
-            // consumed as the offset changes, which can resize wrap-content sheets mid-drag.
-            Modifier.windowInsetsPadding(contentWindowInsets().only(WindowInsetsSides.Top))
-        },
+        modifier = modifier
+            .composed {
+                // Reserve the top inset outside the draggable surface. Inside the sheet it is
+                // consumed as the offset changes, which can resize wrap-content sheets mid-drag.
+                Modifier.windowInsetsPadding(contentWindowInsets().only(WindowInsetsSides.Top))
+            }
+            .graphicsLayer {
+                val progress = backProgress.value
+                if (progress > 0f) {
+                    val scale = 1f - 0.06f * progress
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+            },
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = sheetGesturesEnabled,
@@ -191,9 +221,28 @@ fun RikkaBottomSheet(
         contentWindowInsets = contentWindowInsets,
         properties = properties,
     ) {
-        // Let Material 3 handle predictive dismissal when there is no in-sheet destination to pop.
+        // Pop in-sheet destinations first; at root, let Material 3 handle predictive dismissal
+        // unless the sheet is Expanded with a PartiallyExpanded anchor (which M3 would collapse
+        // instead of dismissing).
         BackHandler(enabled = properties.shouldDismissOnBackPress && navigateBack != null) {
             navigateBack?.invoke()
+        }
+        PredictiveBackHandler(enabled = interceptExpandedBack) { events ->
+            try {
+                events.collect { event ->
+                    if (!isDismissing) {
+                        backProgress.snapTo(event.progress)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (!isDismissing) {
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        backProgress.animateTo(0f, backMotion)
+                    }
+                }
+                throw cancelled
+            }
+            dismissWithAnimation()
         }
         if (showDragHandle) {
             RikkaBottomSheetDragHandle()
