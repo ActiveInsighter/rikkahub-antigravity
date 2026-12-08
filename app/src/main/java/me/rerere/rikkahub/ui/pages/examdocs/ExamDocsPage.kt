@@ -117,6 +117,7 @@ import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsDetailSheet
 import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsHeader
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocWordCardsState
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberWordPalettes
+import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -287,7 +288,8 @@ fun ExamDocsPage(
 
     val pageContent: @Composable () -> Unit = {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = CustomColors.readingBackground,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.fillMaxSize(),
         ) {
             AssistantBackground(setting = settings, modifier = Modifier.hazeSource(hazeState))

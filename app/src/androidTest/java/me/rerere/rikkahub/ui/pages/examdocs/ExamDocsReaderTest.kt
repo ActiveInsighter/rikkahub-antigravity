@@ -63,11 +63,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
 import me.rerere.rikkahub.data.examdocs.builtInDocsSites
 import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
 import me.rerere.rikkahub.data.examdocs.prepareExamDocsDocument
+import me.rerere.rikkahub.ui.components.richtext.HighlightCodeBlock
 import me.rerere.rikkahub.ui.components.richtext.SvgPreview
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
@@ -86,6 +88,37 @@ import org.junit.runner.RunWith
 class ExamDocsReaderTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun codeViewerOpensAtHalfHeightAndCanExpandAndCollapse() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val title = resources.getString(R.string.code_block_viewer_title, "TypeScript")
+        val menu = resources.getString(R.string.more_options)
+        val fullScreen = resources.getString(R.string.code_block_viewer_full_screen)
+        val halfScreen = resources.getString(R.string.code_block_viewer_half_screen)
+
+        compose.setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(LocalSettings provides Settings()) {
+                    HighlightCodeBlock(code = "const answer = 42;", language = "ts")
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription(resources.getString(R.string.code_block_open_viewer)).performClick()
+        compose.onNodeWithText(title).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(menu).performClick()
+        compose.onNodeWithText(fullScreen).performClick()
+        compose.onNodeWithContentDescription(menu).performClick()
+        compose.onNodeWithText(halfScreen).performClick()
+
+        compose.onNodeWithContentDescription(menu).performClick()
+        compose.onNodeWithText(fullScreen).assertIsDisplayed()
+        compose.onNodeWithText(resources.getString(R.string.code_block_auto_wrap)).performClick()
+        compose.onNodeWithContentDescription(resources.getString(R.string.update_card_close)).performClick()
+        compose.onNodeWithText(title).assertDoesNotExist()
+    }
 
     @Test
     fun quickSwitchMarksOnlyTheMatchingUrlAndOpensTheSelectedEntry() {

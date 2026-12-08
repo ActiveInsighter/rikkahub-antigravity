@@ -79,6 +79,7 @@ import me.rerere.rikkahub.data.examdocs.DocsAccountRepository
 import me.rerere.rikkahub.data.examdocs.DocsProgressRepository
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsSite
+import me.rerere.rikkahub.ui.theme.CustomColors
 import org.koin.compose.koinInject
 
 @Composable
@@ -106,7 +107,7 @@ internal fun ExamDocsDirectoryDrawer(
     }
 
     ModalDrawerSheet(
-        drawerContainerColor = colors.surfaceContainerLow,
+        drawerContainerColor = CustomColors.drawerBackground(darkColor = colors.surfaceContainerLow),
         drawerContentColor = colors.onSurface,
         modifier = Modifier
             .fillMaxWidth(0.86f)

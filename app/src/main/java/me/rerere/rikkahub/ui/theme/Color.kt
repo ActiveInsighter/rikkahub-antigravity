@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.theme
 
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.FloatingToolbarColors
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.ListItemColors
@@ -171,14 +172,31 @@ fun darkExtendColors(): ExtendColors = ExtendColors(
     gray10 = Color(246, 246, 246),
 )
 
+internal val LightSystemBackground = Color(0xFFF0EFEB)
+private val LightReadingBackground = Color(0xFFF9FAF7)
+private val LightInsetBackground = Color(0xFFF3F4EF)
+
 object CustomColors {
+    val readingBackground: Color
+        @Composable get() = if (LocalDarkMode.current) colorScheme.background else LightReadingBackground
+
+    @Composable
+    fun drawerBackground(darkColor: Color = DrawerDefaults.modalContainerColor): Color =
+        if (LocalDarkMode.current) darkColor else LightInsetBackground
+
+    val codeBackground: Color
+        @Composable get() = if (LocalDarkMode.current) Color(0xFF1E1F22) else LightInsetBackground
+
+    val codeHeader: Color
+        @Composable get() = if (LocalDarkMode.current) Color(0xFF292A2D) else LightSystemBackground
+
     var black = false
 
     val topBarColors: TopAppBarColors
         @Composable get() {
             return if (!LocalDarkMode.current) TopAppBarDefaults.topAppBarColors(
-                containerColor = colorScheme.surfaceContainer,
-                scrolledContainerColor = colorScheme.surfaceContainer
+                containerColor = LightSystemBackground,
+                scrolledContainerColor = LightSystemBackground
             ) else TopAppBarDefaults.topAppBarColors()
         }
 
@@ -189,7 +207,9 @@ object CustomColors {
         @Composable get() = CardDefaults.cardColors(containerColor = colorScheme.surfaceBright)
 
     val listItemColors: ListItemColors
-        @Composable get() = ListItemDefaults.colors(containerColor = colorScheme.surfaceBright)
+        @Composable get() = ListItemDefaults.colors(
+            containerColor = if (LocalDarkMode.current) colorScheme.surfaceBright else Color.White,
+        )
 
     // 浅色模式下页面背景和悬浮工具栏默认的底色相同，用强调色的版本才分得开
     val floatingToolbarColors: FloatingToolbarColors
