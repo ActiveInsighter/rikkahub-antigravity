@@ -307,25 +307,35 @@ class ExamDocsReaderTest {
     }
 
     @Test
-    fun sheetPopsInternalPageBeforePreviewingDismissalFromTheRoot() {
+    fun expandedSheetPopsOneMenuAtATimeAndDismissesFromRootWithOneBack() {
         var open by mutableStateOf(true)
         lateinit var dispatcher: OnBackPressedDispatcher
+        lateinit var state: SheetState
+        lateinit var scope: CoroutineScope
+
         compose.setContent {
             MaterialExpressiveTheme {
                 if (open) {
+                    state = rememberRikkaBottomSheetState(allowPartialExpand = true)
+                    scope = rememberCoroutineScope()
                     val navigator = rememberRikkaSheetNavigator("Solution")
                     RikkaMultiLevelBottomSheet(
                         navigator = navigator,
+                        sheetState = state,
                         onDismissRequest = { open = false },
                     ) { page ->
                         val owner = checkNotNull(LocalOnBackPressedDispatcherOwner.current)
                         SideEffect { dispatcher = owner.onBackPressedDispatcher }
-                        Column {
-                            Text(page)
-                            if (page == "Solution") {
-                                TextButton(onClick = { navigator.push("Details") }) {
+                        Column(Modifier.fillMaxWidth().height(1400.dp)) {
+                            Text(page, modifier = Modifier.padding(horizontal = 24.dp))
+                            when (page) {
+                                "Solution" -> TextButton(onClick = { navigator.push("Details") }) {
                                     Text("Open details")
                                 }
+                                "Details" -> TextButton(onClick = { navigator.push("Options") }) {
+                                    Text("Open options")
+                                }
+                                else -> Unit
                             }
                         }
                     }
@@ -333,28 +343,49 @@ class ExamDocsReaderTest {
             }
         }
 
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertTrue(state.hasPartiallyExpandedState)
+            assertEquals(SheetValue.PartiallyExpanded, state.currentValue)
+            scope.launch { state.expand() }
+        }
         compose.onNodeWithText("Open details").performClick()
+        compose.onNodeWithText("Open options").performClick()
+
+        val start = BackEventCompat(0f, 100f, 0f, BackEventCompat.EDGE_LEFT)
+        val progress = BackEventCompat(100f, 100f, 0.75f, BackEventCompat.EDGE_LEFT)
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
+        compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
+        compose.onNodeWithText("Options").assertIsDisplayed()
+
+        compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
+        compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.onNodeWithText("Options").assertDoesNotExist()
         compose.onNodeWithText("Details").assertIsDisplayed()
+
         compose.runOnIdle { dispatcher.onBackPressed() }
         compose.onNodeWithText("Details").assertDoesNotExist()
         val root = compose.onNodeWithText("Solution").assertIsDisplayed()
         val restingLeft = root.fetchSemanticsNode().boundsInRoot.left
+        compose.runOnIdle { assertEquals(SheetValue.Expanded, state.currentValue) }
 
-        val start = BackEventCompat(0f, 100f, 0f, BackEventCompat.EDGE_LEFT)
-        val progress = BackEventCompat(100f, 100f, 0.75f, BackEventCompat.EDGE_LEFT)
         compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
         compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
         assertTrue(
             "The sheet should shrink before the gesture is committed",
             root.fetchSemanticsNode().boundsInRoot.left > restingLeft,
         )
-
         compose.runOnIdle { dispatcher.dispatchOnBackCancelled() }
         assertEquals(restingLeft, root.fetchSemanticsNode().boundsInRoot.left, 0.5f)
+        compose.runOnIdle { assertEquals(SheetValue.Expanded, state.currentValue) }
+
         compose.runOnIdle { dispatcher.dispatchOnBackStarted(start) }
         compose.runOnIdle { dispatcher.dispatchOnBackProgressed(progress) }
         compose.runOnIdle { dispatcher.onBackPressed() }
         root.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(SheetValue.Hidden, state.currentValue) }
     }
 
     @Test
