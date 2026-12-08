@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -216,8 +217,13 @@ fun RikkaBottomSheet(
                     }
                 }
             } catch (cancelled: CancellationException) {
-                backProgress.animateTo(0f, backMotion)
-                return@PredictiveBackHandler
+                if (pop == null && !isDismissing) {
+                    // Activity cancels the gesture coroutine along with its progress flow.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        backProgress.animateTo(0f, backMotion)
+                    }
+                }
+                throw cancelled
             }
 
             if (pop != null) pop() else dismissWithAnimation()
