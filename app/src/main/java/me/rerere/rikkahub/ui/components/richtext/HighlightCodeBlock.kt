@@ -5,7 +5,15 @@ import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,19 +23,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -54,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -69,9 +90,13 @@ import me.rerere.hugeicons.stroke.Code
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Download04
 import me.rerere.hugeicons.stroke.Eye
+import me.rerere.hugeicons.stroke.MoreVertical
+import me.rerere.hugeicons.stroke.Tick01
+import me.rerere.hugeicons.stroke.Tick02
 import me.rerere.hugeicons.stroke.View
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.modifier.onClick
@@ -91,7 +116,11 @@ internal val CodeBlockShape = RoundedCornerShape(14.dp)
 
 @Composable
 internal fun codeBlockBackground(): Color =
-    if (LocalDarkMode.current) Color(0xFF1E1F22) else Color(0xFFF1F3F5)
+    if (LocalDarkMode.current) Color(0xFF1E1F22) else MaterialTheme.colorScheme.surfaceContainerLow
+
+@Composable
+internal fun codeBlockHeaderBackground(): Color =
+    if (LocalDarkMode.current) Color(0xFF282A2E) else MaterialTheme.colorScheme.surfaceContainer
 
 internal fun codeBlockTextStyle(ratio: Float = 1f): TextStyle =
     TextStyle(fontFamily = JetbrainsMono, fontSize = 14.sp * ratio, lineHeight = 21.sp * ratio)
@@ -124,6 +153,7 @@ fun HighlightCodeBlock(
     var showSvgFullscreen by remember(svg) { mutableStateOf(false) }
     val mermaid = if (isMermaid) rememberMermaidPreviewState(code) else null
     var showMermaidFullscreen by remember(mermaid) { mutableStateOf(false) }
+    var showCodeSheet by remember { mutableStateOf(false) }
     var exportMermaidPng by remember(mermaid) { mutableStateOf<(() -> Unit)?>(null) }
     val downloadMermaidPng = previewMode && mermaid != null
 
@@ -155,6 +185,7 @@ fun HighlightCodeBlock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (showContainer) Modifier.background(codeBlockHeaderBackground()) else Modifier)
                 .padding(horizontal = codePadding, vertical = if (showContainer) 9.dp else 6.dp)
         ) {
             HighlightCodeActions(
@@ -181,6 +212,7 @@ fun HighlightCodeBlock(
                     }
                     else -> null
                 },
+                onExpandSheet = { showCodeSheet = true },
             )
         }
         Column(
@@ -285,6 +317,28 @@ fun HighlightCodeBlock(
     }
     if (showMermaidFullscreen && mermaid != null) {
         MermaidPreviewDialog(mermaid, onDismiss = { showMermaidFullscreen = false })
+    }
+    if (showCodeSheet) {
+        CodeBlockModalSheet(
+            code = code,
+            language = language,
+            colorPalette = colorPalette,
+            fontSizeRatio = settings.displaySetting.fontSizeRatio,
+            initialAutoWrap = autoWrap,
+            onDismiss = { showCodeSheet = false },
+            onCopy = {
+                scope.launch {
+                    clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
+                }
+            },
+            onDownload = {
+                if (downloadMermaidPng && exportMermaidPng != null) {
+                    exportMermaidPng?.invoke()
+                } else {
+                    launchSaveCodeDocument(createDocumentLauncher, language, code)
+                }
+            },
+        )
     }
 }
 
@@ -401,6 +455,7 @@ private fun HighlightCodeActions(
     onDownloadOverride: (() -> Unit)? = null,
     downloadEnabled: Boolean = true,
     onFullscreen: (() -> Unit)?,
+    onExpandSheet: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -412,70 +467,44 @@ private fun HighlightCodeActions(
             lineHeight = 16.sp,
             fontFamily = JetbrainsMono,
             color = MaterialTheme.colorScheme.onSurfaceVariant
-                .copy(alpha = 0.8f),
+                .copy(alpha = 0.85f),
         )
         Spacer(Modifier.weight(1f))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val iconSize = 16.dp
-            val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
 
             Icon(
                 imageVector = HugeIcons.Download04,
                 contentDescription = stringResource(id = R.string.chat_page_save),
                 tint = if (downloadEnabled) iconTint else iconTint.copy(alpha = 0.38f),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(enabled = downloadEnabled, role = Role.Button) {
                         if (onDownloadOverride != null) {
                             onDownloadOverride()
                         } else {
-                            val extension = when (language.lowercase()) {
-                                "kotlin" -> "kt"
-                                "java" -> "java"
-                                "python" -> "py"
-                                "javascript" -> "js"
-                                "typescript" -> "ts"
-                                "cpp", "c++" -> "cpp"
-                                "c" -> "c"
-                                "html" -> "html"
-                                "css" -> "css"
-                                "xml" -> "xml"
-                                "json" -> "json"
-                                "yaml", "yml" -> "yml"
-                                "markdown", "md" -> "md"
-                                "mermaid" -> "mmd"
-                                "sql" -> "sql"
-                                "sh", "bash" -> "sh"
-                                "svg" -> "svg"
-                                else -> "txt"
-                            }
-                            createDocumentLauncher.launch(
-                                "code_${
-                                    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                                }.$extension"
-                            )
+                            launchSaveCodeDocument(createDocumentLauncher, language, code)
                         }
                     }
                     .padding(4.dp)
                     .size(iconSize)
             )
 
-            Icon(
-                imageVector = HugeIcons.Copy01,
-                contentDescription = stringResource(id = R.string.code_block_copy),
-                tint = iconTint,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .onClick {
-                        scope.launch {
-                            clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
-                        }
+            AnimatedCopyIcon(
+                iconTint = iconTint,
+                iconSize = iconSize,
+                onCopy = {
+                    scope.launch {
+                        clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
                     }
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
                     .padding(4.dp)
-                    .size(iconSize)
             )
 
             if (canInlinePreview) {
@@ -484,7 +513,7 @@ private fun HighlightCodeActions(
                     contentDescription = if (previewMode) "Code" else stringResource(id = R.string.code_block_preview),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .onClick {
                             onTogglePreviewMode()
                         }
@@ -499,14 +528,254 @@ private fun HighlightCodeActions(
                     contentDescription = stringResource(id = R.string.code_block_preview),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .onClick { onFullscreen() }
                         .padding(4.dp)
                         .size(iconSize)
                 )
             }
+
+            Icon(
+                imageVector = CodeExpandIcon,
+                contentDescription = stringResource(id = R.string.code_block_expand),
+                tint = iconTint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .onClick { onExpandSheet() }
+                    .padding(4.dp)
+                    .size(iconSize)
+            )
         }
     }
+}
+
+@Composable
+private fun AnimatedCopyIcon(
+    iconTint: Color,
+    iconSize: androidx.compose.ui.unit.Dp,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isCopied by remember { mutableStateOf(false) }
+    val darkMode = LocalDarkMode.current
+    val successTint = if (darkMode) Color(0xFF4ADE80) else Color(0xFF16A34A)
+
+    LaunchedEffect(isCopied) {
+        if (isCopied) {
+            delay(2000L)
+            isCopied = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .onClick {
+                onCopy()
+                isCopied = true
+            }
+            .then(modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = isCopied,
+            transitionSpec = {
+                (fadeIn(tween(180)) + scaleIn(
+                    initialScale = 0.65f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+                )) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.65f))
+            },
+            label = "CodeBlockCopyIcon",
+        ) { copied ->
+            Icon(
+                imageVector = if (copied) HugeIcons.Tick02 else HugeIcons.Copy01,
+                contentDescription = stringResource(id = R.string.code_block_copy),
+                tint = if (copied) successTint else iconTint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CodeBlockModalSheet(
+    code: String,
+    language: String,
+    colorPalette: HighlightTextColorPalette,
+    fontSizeRatio: Float,
+    initialAutoWrap: Boolean,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    var wrapLines by remember(initialAutoWrap) { mutableStateOf(initialAutoWrap) }
+    var showSheetLineNumbers by remember { mutableStateOf(true) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val verticalScrollState = rememberScrollState()
+    val codeLines = remember(code) { code.lines() }
+    val textStyle = LocalTextStyle.current.merge(codeBlockTextStyle(fontSizeRatio))
+    val title = remember(language) {
+        val trimmed = language.trim()
+        if (trimmed.isNotEmpty()) "$trimmed 代码" else "代码"
+    }
+
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        allowPartialExpand = true,
+        containerColor = codeBlockBackground(),
+        title = title,
+        actions = {
+            AnimatedCopyIcon(
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                iconSize = 20.dp,
+                onCopy = onCopy,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .padding(10.dp)
+            )
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        imageVector = HugeIcons.MoreVertical,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("自动换行") },
+                        trailingIcon = if (wrapLines) {
+                            { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        onClick = {
+                            wrapLines = !wrapLines
+                            showMoreMenu = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("显示行号") },
+                        trailingIcon = if (showSheetLineNumbers) {
+                            { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        onClick = {
+                            showSheetLineNumbers = !showSheetLineNumbers
+                            showMoreMenu = false
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(id = R.string.chat_page_save)) },
+                        leadingIcon = {
+                            Icon(HugeIcons.Download04, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onDownload()
+                        },
+                    )
+                }
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(verticalScrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding(),
+        ) {
+            if (showSheetLineNumbers && wrapLines) {
+                CodeBlockWithLineNumbersWrapped(
+                    displayLines = codeLines,
+                    language = language,
+                    textStyle = textStyle,
+                    colorPalette = colorPalette,
+                )
+            } else {
+                CodeBlockDefault(
+                    displayCode = code,
+                    displayLines = codeLines,
+                    language = language,
+                    textStyle = textStyle,
+                    colorPalette = colorPalette,
+                    autoWrap = wrapLines,
+                    showLineNumbers = showSheetLineNumbers,
+                    scrollState = scrollState,
+                )
+            }
+        }
+    }
+}
+
+private fun launchSaveCodeDocument(
+    createDocumentLauncher: ManagedActivityResultLauncher<String, Uri?>,
+    language: String,
+    code: String,
+) {
+    val extension = when (language.lowercase()) {
+        "kotlin" -> "kt"
+        "java" -> "java"
+        "python" -> "py"
+        "javascript" -> "js"
+        "typescript" -> "ts"
+        "cpp", "c++" -> "cpp"
+        "c" -> "c"
+        "html" -> "html"
+        "css" -> "css"
+        "xml" -> "xml"
+        "json" -> "json"
+        "yaml", "yml" -> "yml"
+        "markdown", "md" -> "md"
+        "mermaid" -> "mmd"
+        "sql" -> "sql"
+        "sh", "bash" -> "sh"
+        "svg" -> "svg"
+        else -> "txt"
+    }
+    createDocumentLauncher.launch(
+        "code_${
+            Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        }.$extension"
+    )
+}
+
+private val CodeExpandIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CodeExpand",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        // 右上角箭头 ↗
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.75f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(15f, 4f)
+            horizontalLineTo(20f)
+            verticalLineTo(9f)
+            moveTo(20f, 4f)
+            lineTo(14f, 10f)
+        }
+        // 左下角箭头 ↙
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.75f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(9f, 20f)
+            horizontalLineTo(4f)
+            verticalLineTo(15f)
+            moveTo(4f, 20f)
+            lineTo(10f, 14f)
+        }
+    }.build()
 }
 
 @Composable
