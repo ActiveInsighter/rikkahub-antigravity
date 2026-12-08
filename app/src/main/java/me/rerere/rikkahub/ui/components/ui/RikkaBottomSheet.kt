@@ -1,10 +1,9 @@
 package me.rerere.rikkahub.ui.components.ui
 
-import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -39,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -60,8 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -75,8 +73,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -154,14 +150,13 @@ fun RikkaBottomSheet(
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
     var isDismissing by remember { mutableStateOf(false) }
     val navigateBack = onNavigateBack.takeIf { canNavigateBack }
-    val backProgress = remember { Animatable(0f) }
-    val backMotion = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
     val dismissWithAnimation: () -> Unit = {
         if (!isDismissing) {
@@ -169,11 +164,7 @@ fun RikkaBottomSheet(
             scope.launch {
                 try {
                     sheetState.hide()
-                    if (!sheetState.isVisible) {
-                        currentOnDismissRequest()
-                    } else {
-                        backProgress.animateTo(0f, backMotion)
-                    }
+                    if (!sheetState.isVisible) currentOnDismissRequest()
                 } finally {
                     isDismissing = false
                 }
@@ -183,18 +174,11 @@ fun RikkaBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = currentOnDismissRequest,
-        modifier = modifier
-            .composed {
-                // Reserve the top inset outside the draggable surface. Inside the sheet it is
-                // consumed as the offset changes, which can resize wrap-content sheets mid-drag.
-                Modifier.windowInsetsPadding(contentWindowInsets().only(WindowInsetsSides.Top))
-            }
-            .graphicsLayer {
-                val scale = 1f - 0.06f * backProgress.value
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            },
+        modifier = modifier.composed {
+            // Reserve the top inset outside the draggable surface. Inside the sheet it is
+            // consumed as the offset changes, which can resize wrap-content sheets mid-drag.
+            Modifier.windowInsetsPadding(contentWindowInsets().only(WindowInsetsSides.Top))
+        },
         sheetState = sheetState,
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = sheetGesturesEnabled,
@@ -205,28 +189,11 @@ fun RikkaBottomSheet(
         scrimColor = scrimColor,
         dragHandle = null,
         contentWindowInsets = contentWindowInsets,
-        // Material's back handler collapses an expanded sheet when there is a partial anchor.
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+        properties = properties,
     ) {
-        PredictiveBackHandler { events ->
-            val pop = navigateBack
-            try {
-                events.collect { event ->
-                    if (pop == null && !isDismissing) {
-                        backProgress.snapTo(event.progress)
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                if (pop == null && !isDismissing) {
-                    // Activity cancels the gesture coroutine along with its progress flow.
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        backProgress.animateTo(0f, backMotion)
-                    }
-                }
-                throw cancelled
-            }
-
-            if (pop != null) pop() else dismissWithAnimation()
+        // Let Material 3 handle predictive dismissal when there is no in-sheet destination to pop.
+        BackHandler(enabled = properties.shouldDismissOnBackPress && navigateBack != null) {
+            navigateBack?.invoke()
         }
         if (showDragHandle) {
             RikkaBottomSheetDragHandle()
@@ -572,6 +539,7 @@ fun <T : Any> RikkaMultiLevelBottomSheet(
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
+    properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable (T) -> Unit,
 ) {
     val current = navigator.current
@@ -596,6 +564,7 @@ fun <T : Any> RikkaMultiLevelBottomSheet(
         tonalElevation = tonalElevation,
         scrimColor = scrimColor,
         contentWindowInsets = contentWindowInsets,
+        properties = properties,
     ) {
         RikkaBottomSheetStack(navigator = navigator) { destination ->
             content(destination)

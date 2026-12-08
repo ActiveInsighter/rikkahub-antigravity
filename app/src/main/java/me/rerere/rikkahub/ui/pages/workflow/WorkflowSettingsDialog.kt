@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -43,15 +45,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.AiBrain01
@@ -71,7 +73,6 @@ import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowSession
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
-import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.theme.CustomColors
 
 @Composable
@@ -131,12 +132,10 @@ internal fun WorkflowSettingsPage(
     onDisconnect: () -> Unit,
     onOpenStartLinks: () -> Unit,
     onOpenModels: () -> Unit,
-    onSaveRuntimeDefaults: (RuntimeDefaultsSnapshot, () -> Unit) -> Unit,
+    onOpenRuntime: () -> Unit,
     onClearError: () -> Unit,
     onClearNotice: () -> Unit,
 ) {
-    var showRuntimeConfig by remember(session.userId) { mutableStateOf(false) }
-
     SettingsSubPageScaffold(
         title = "工作流设置",
         state = state,
@@ -158,32 +157,8 @@ internal fun WorkflowSettingsPage(
             state = state,
             onOpenStartLinks = onOpenStartLinks,
             onOpenModels = onOpenModels,
-            onOpenRuntime = { showRuntimeConfig = true },
+            onOpenRuntime = onOpenRuntime,
             onDisconnect = onDisconnect,
-        )
-    }
-
-    if (showRuntimeConfig) {
-        val initial = state.runtimeDefaults
-        val scope = rememberCoroutineScope()
-        WorkflowRuntimeConfigSheet(
-            initialConfig = initial?.config,
-            startLinks = state.preferences.startLinks,
-            subtitle = "账号默认配置",
-            onDismissRequest = { showRuntimeConfig = false },
-            onApply = initial?.let { snapshot ->
-                { config ->
-                    onSaveRuntimeDefaults(snapshot.copy(config = config)) {
-                        scope.launch { showRuntimeConfig = false }
-                    }
-                }
-            },
-            applyLabel = "保存账号默认配置",
-            requireChanges = true,
-            onRefresh = onRefresh,
-            busy = state.isMutating || state.isLoading,
-            errorMessage = state.errorMessage,
-            onClearError = onClearError,
         )
     }
 }
@@ -259,6 +234,41 @@ internal fun WorkflowSettingsModelsPage(
             state = state,
             onAddSavedModel = onAddSavedModel,
             onRemoveSavedModel = onRemoveSavedModel,
+        )
+    }
+}
+
+@Composable
+internal fun WorkflowSettingsRuntimePage(
+    state: WorkflowSettingsUiState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onSaveRuntimeDefaults: (RuntimeDefaultsSnapshot, () -> Unit) -> Unit,
+    onClearError: () -> Unit,
+    onClearNotice: () -> Unit,
+) {
+    SettingsSubPageScaffold(
+        title = "运行配置",
+        state = state,
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onRefresh, enabled = !state.isLoading) {
+                if (state.isLoading) {
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(HugeIcons.Refresh03, contentDescription = "刷新")
+                }
+            }
+        },
+        onClearError = onClearError,
+        onClearNotice = onClearNotice,
+    ) {
+        RuntimeSettingsContent(
+            state = state,
+            onRetry = onRefresh,
+            onSave = { snapshot ->
+                onSaveRuntimeDefaults(snapshot, onBack)
+            },
         )
     }
 }
@@ -703,6 +713,50 @@ private fun CatalogPickerSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuntimeSettingsContent(
+    state: WorkflowSettingsUiState,
+    onRetry: () -> Unit,
+    onSave: (RuntimeDefaultsSnapshot) -> Unit,
+) {
+    val initial = state.runtimeDefaults
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    Column(
+        modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (initial == null) {
+            if (state.isLoading) {
+                LoadingIndicator()
+            } else {
+                Text("暂时无法读取账号默认配置")
+                OutlinedButton(onClick = onRetry) { Text("重试") }
+            }
+        } else {
+            var config by remember(initial) { mutableStateOf(initial.config) }
+            WorkflowRuntimeConfigFields(
+                config = config,
+                startLinks = state.preferences.startLinks,
+                onChange = if (state.isMutating || state.isLoading) null else ({ config = it }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    focus.clearFocus(force = true)
+                    keyboard?.hide()
+                    onSave(initial.copy(config = config))
+                },
+                enabled = !state.isMutating && !state.isLoading && config.isValid() && config != initial.config,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("保存账号默认配置")
             }
         }
     }

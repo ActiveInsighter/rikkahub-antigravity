@@ -28,9 +28,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Calendar03
@@ -55,6 +58,7 @@ import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.LibraryFolderScope
 import me.rerere.rikkahub.data.workflow.RunEditorTarget
+import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.WorkflowRun
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -80,6 +84,8 @@ private sealed interface WorkflowRoute {
     data object Settings : WorkflowRoute
     data object SettingsStartLinks : WorkflowRoute
     data object SettingsModels : WorkflowRoute
+    data object SettingsRuntime : WorkflowRoute
+    data class RuntimeConfig(val route: RuntimeConfigRoute) : WorkflowRoute
 }
 
 @Composable
@@ -98,6 +104,7 @@ fun WorkflowPage(
     val converterState by converterVm.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
 
+    val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     var activeTab by rememberSaveable { mutableStateOf(WorkflowNavTab.RUNS) }
@@ -106,6 +113,14 @@ fun WorkflowPage(
     var deleteTarget by remember { mutableStateOf<WorkflowRun?>(null) }
     var showCreateTemplateDialog by remember { mutableStateOf(false) }
     var pendingFileUploadTrigger by remember { mutableStateOf(false) }
+
+    var runtimeWorking by remember { mutableStateOf<WorkflowRuntimeConfig?>(null) }
+    var runtimeEditable by remember { mutableStateOf(false) }
+    var runtimeLoading by remember { mutableStateOf(false) }
+    var runtimeLoadError by remember { mutableStateOf<String?>(null) }
+    var runtimeFormRevision by remember { mutableIntStateOf(0) }
+    var runtimeLoadDefaults by remember { mutableStateOf<(suspend () -> Result<RuntimeDefaultsSnapshot>)?>(null) }
+    var runtimeOnApply by remember { mutableStateOf<((WorkflowRuntimeConfig) -> Unit)?>(null) }
 
     val subBackStack = remember { mutableStateListOf<WorkflowRoute>(WorkflowRoute.Home) }
 
@@ -122,6 +137,22 @@ fun WorkflowPage(
         }
     }
 
+    fun openRuntimeConfig(
+        config: WorkflowRuntimeConfig?,
+        editable: Boolean,
+        loadDefaults: (suspend () -> Result<RuntimeDefaultsSnapshot>)?,
+        onApply: ((WorkflowRuntimeConfig) -> Unit)?,
+    ) {
+        runtimeWorking = config
+        runtimeEditable = editable
+        runtimeLoading = false
+        runtimeLoadError = null
+        runtimeFormRevision = 0
+        runtimeLoadDefaults = loadDefaults
+        runtimeOnApply = onApply
+        subBackStack.add(WorkflowRoute.RuntimeConfig(RuntimeConfigRoute.Overview))
+    }
+
     fun popSubRoute() {
         if (subBackStack.size <= 1) return
         val popped = subBackStack.removeAt(subBackStack.lastIndex)
@@ -131,6 +162,12 @@ fun WorkflowPage(
                 vm.clearError()
                 editorTarget = null
                 editorRuntimeConfig = null
+            }
+            is WorkflowRoute.RuntimeConfig -> {
+                if (popped.route is RuntimeConfigRoute.Overview) {
+                    runtimeLoadDefaults = null
+                    runtimeOnApply = null
+                }
             }
             else -> Unit
         }
@@ -142,7 +179,7 @@ fun WorkflowPage(
                 subBackStack.add(WorkflowRoute.RunDetail)
             }
         } else {
-            subBackStack.remove(WorkflowRoute.RunDetail)
+            subBackStack.removeAll { it == WorkflowRoute.RunDetail || it is WorkflowRoute.RuntimeConfig && WorkflowRoute.DslEditor !in subBackStack }
         }
     }
 
@@ -152,6 +189,8 @@ fun WorkflowPage(
             subBackStack.add(WorkflowRoute.Home)
             editorTarget = null
             editorRuntimeConfig = null
+            runtimeLoadDefaults = null
+            runtimeOnApply = null
         }
     }
 
@@ -486,7 +525,14 @@ fun WorkflowPage(
                             vm.selectRun(null)
                             deleteTarget = run
                         },
-                        startLinks = settingsState.preferences.startLinks,
+                        onOpenRuntimeConfig = { config ->
+                            openRuntimeConfig(
+                                config = config,
+                                editable = false,
+                                loadDefaults = null,
+                                onApply = null,
+                            )
+                        },
                         onLoadEvents = { taskId -> vm.loadEventsForTask(taskId) },
                         onLoadActs = { event -> vm.loadActsForEvent(event) },
                         onLoadMessages = { actId, page -> vm.loadMessagesForAct(actId, page) },
@@ -509,7 +555,14 @@ fun WorkflowPage(
                         loadRuntimeDefaults = settingsVm::loadRuntimeDefaults,
                         runtimeConfig = editorRuntimeConfig,
                         onRuntimeConfigChange = { editorRuntimeConfig = it },
-                        startLinks = settingsState.preferences.startLinks,
+                        onOpenRuntimeConfig = { config, editable, onApply ->
+                            openRuntimeConfig(
+                                config = config,
+                                editable = editable,
+                                loadDefaults = if (editable) settingsVm::loadRuntimeDefaults else null,
+                                onApply = onApply,
+                            )
+                        },
                         onSubmit = { title, planText, status, recurrence, runtimeConfig ->
                             val onDone: (WorkflowRun) -> Unit = {
                                 popSubRoute()
@@ -558,7 +611,7 @@ fun WorkflowPage(
                         },
                         onOpenStartLinks = { subBackStack.add(WorkflowRoute.SettingsStartLinks) },
                         onOpenModels = { subBackStack.add(WorkflowRoute.SettingsModels) },
-                        onSaveRuntimeDefaults = settingsVm::saveRuntimeDefaults,
+                        onOpenRuntime = { subBackStack.add(WorkflowRoute.SettingsRuntime) },
                         onClearError = settingsVm::clearError,
                         onClearNotice = settingsVm::clearNotice,
                     )
@@ -588,6 +641,57 @@ fun WorkflowPage(
                     onRemoveSavedModel = settingsVm::removeSavedModel,
                     onClearError = settingsVm::clearError,
                     onClearNotice = settingsVm::clearNotice,
+                )
+            }
+
+            entry<WorkflowRoute.SettingsRuntime> {
+                WorkflowSettingsRuntimePage(
+                    state = settingsState,
+                    onBack = ::popSubRoute,
+                    onRefresh = settingsVm::refreshAll,
+                    onSaveRuntimeDefaults = settingsVm::saveRuntimeDefaults,
+                    onClearError = settingsVm::clearError,
+                    onClearNotice = settingsVm::clearNotice,
+                )
+            }
+
+            entry<WorkflowRoute.RuntimeConfig> { entry ->
+                WorkflowRuntimeConfigSubPage(
+                    route = entry.route,
+                    working = runtimeWorking,
+                    editable = runtimeEditable,
+                    startLinks = settingsState.preferences.startLinks,
+                    loading = runtimeLoading,
+                    loadError = runtimeLoadError,
+                    formRevision = runtimeFormRevision,
+                    onClearError = { runtimeLoadError = null },
+                    onReloadDefaults = runtimeLoadDefaults?.let { loader ->
+                        {
+                            runtimeLoading = true
+                            runtimeLoadError = null
+                            scope.launch {
+                                try {
+                                    loader().onSuccess {
+                                        runtimeWorking = it.config
+                                        runtimeFormRevision++
+                                    }.onFailure {
+                                        runtimeLoadError = it.message ?: "读取默认配置失败"
+                                    }
+                                } finally {
+                                    runtimeLoading = false
+                                }
+                            }
+                        }
+                    },
+                    onUpdateWorking = { runtimeWorking = it },
+                    onPushRoute = { next -> subBackStack.add(WorkflowRoute.RuntimeConfig(next)) },
+                    onPopRoute = ::popSubRoute,
+                    onApply = runtimeOnApply?.let { apply ->
+                        { next ->
+                            apply(next)
+                            popSubRoute()
+                        }
+                    },
                 )
             }
         },

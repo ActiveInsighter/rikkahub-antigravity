@@ -80,12 +80,12 @@ import me.rerere.hugeicons.stroke.SlidersHorizontal
 import me.rerere.rikkahub.data.workflow.DispatchRequestedAction
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.DslHighlightColors
-import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.StatusTone
 import me.rerere.rikkahub.data.workflow.WorkflowEvent
 import me.rerere.rikkahub.data.workflow.WorkflowHistoryAct
 import me.rerere.rikkahub.data.workflow.WorkflowHistoryMessageSummary
 import me.rerere.rikkahub.data.workflow.WorkflowRun
+import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.WorkflowTask
 import me.rerere.rikkahub.data.workflow.highlightDsl
 import me.rerere.rikkahub.ui.components.richtext.MaterialMarkdown
@@ -112,7 +112,7 @@ fun WorkflowRunDetailPage(
     onCommand: (DispatchRequestedAction) -> Unit,
     onClone: (DispatchStatus) -> Unit,
     onDelete: () -> Unit,
-    startLinks: List<StartLink>,
+    onOpenRuntimeConfig: (WorkflowRuntimeConfig?) -> Unit,
     onLoadEvents: (taskId: String) -> Unit,
     onLoadActs: (event: WorkflowEvent) -> Unit,
     onLoadMessages: (actId: String, page: Int) -> Unit,
@@ -123,7 +123,6 @@ fun WorkflowRunDetailPage(
     var selectedTab by remember(run.id) {
         mutableStateOf(if (run.status == DispatchStatus.DRAFT) RunDetailTab.PLAN else RunDetailTab.EXECUTION)
     }
-    var showRuntimeConfig by remember(run.id) { mutableStateOf(false) }
     var versionMenuExpanded by remember { mutableStateOf(false) }
     var queueTextPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -290,7 +289,7 @@ fun WorkflowRunDetailPage(
                         RunDetailTab.PLAN -> {
                             PlanOverviewTab(
                                 run = run,
-                                onViewRuntimeConfig = { showRuntimeConfig = true },
+                                onViewRuntimeConfig = { onOpenRuntimeConfig(run.runtimeConfig) },
                                 onCopyPlan = {
                                     clipboard.setText(AnnotatedString(run.planText))
                                 },
@@ -299,15 +298,6 @@ fun WorkflowRunDetailPage(
                     }
                 }
             }
-
-    if (showRuntimeConfig) {
-        WorkflowRuntimeConfigSheet(
-            initialConfig = run.runtimeConfig,
-            startLinks = startLinks,
-            subtitle = "此 Run 保存的配置",
-            onDismissRequest = { showRuntimeConfig = false },
-        )
-    }
 
     // 消息内容详情 BottomSheet
     detail.openedMessageSummary?.let { summary ->
