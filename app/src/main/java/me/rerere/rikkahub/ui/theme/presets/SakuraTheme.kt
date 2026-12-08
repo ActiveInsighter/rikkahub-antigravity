@@ -20,17 +20,17 @@ val SakuraThemePreset by lazy {
 }
 
 //region Sakura Theme Colors
-private val primaryLight = Color(0xFF8E4955)
+private val primaryLight = Color(0xFF914A57)
 private val onPrimaryLight = Color(0xFFFFFFFF)
-private val primaryContainerLight = Color(0xFFFFD9DD)
+private val primaryContainerLight = Color(0xFFFBE2E5)
 private val onPrimaryContainerLight = Color(0xFF72333E)
 private val secondaryLight = Color(0xFF76565A)
 private val onSecondaryLight = Color(0xFFFFFFFF)
-private val secondaryContainerLight = Color(0xFFFFD9DD)
+private val secondaryContainerLight = Color(0xFFF3E6E7)
 private val onSecondaryContainerLight = Color(0xFF5C3F43)
 private val tertiaryLight = Color(0xFF785831)
 private val onTertiaryLight = Color(0xFFFFFFFF)
-private val tertiaryContainerLight = Color(0xFFFFDDB8)
+private val tertiaryContainerLight = Color(0xFFFAE4CB)
 private val onTertiaryContainerLight = Color(0xFF5E411C)
 private val errorLight = Color(0xFFBA1A1A)
 private val onErrorLight = Color(0xFFFFFFFF)

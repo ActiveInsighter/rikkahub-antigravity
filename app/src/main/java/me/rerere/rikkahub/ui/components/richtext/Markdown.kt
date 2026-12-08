@@ -7,15 +7,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -23,17 +24,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +50,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,10 +62,12 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Download04
+import me.rerere.hugeicons.stroke.MoreVertical
+import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalWorkspaceId
 import me.rerere.rikkahub.ui.modifier.onClick
@@ -392,12 +401,13 @@ private fun parseColorCode(code: String): Color? {
     return null
 }
 
-// 表格卡片（工具栏 + 表格）
+// 表格卡片（顶部栏 + 表格正文 + 两段式展开弹窗）
 @Composable
 private fun TableCard(table: MarkdownBlock.Table) {
     val clipboardManager = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var showTableSheet by remember { mutableStateOf(false) }
 
     val tableCsv = remember(table) { buildTableCsv(table) }
     // HTML 写出的表格没有 Markdown 源码，复制时退回到 CSV
@@ -419,63 +429,158 @@ private fun TableCard(table: MarkdownBlock.Table) {
         }
     }
 
+    val onSaveCsv = {
+        createDocumentLauncher.launch(
+            "table_${
+                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+            }.csv"
+        )
+    }
+
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CodeBlockShape)
+            .background(codeBlockBackground()),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(codeBlockHeaderBackground())
+                .padding(horizontal = 14.dp, vertical = 9.dp)
         ) {
-            val iconSize = 15.dp
-            val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f))
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = HugeIcons.Copy01,
-                    contentDescription = "Copy",
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .onClick {
+                Text(
+                    text = "table",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFamily = JetbrainsMono,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                )
+                Spacer(Modifier.weight(1f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val iconSize = 16.dp
+                    val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+
+                    AnimatedCopyIcon(
+                        iconTint = iconTint,
+                        iconSize = iconSize,
+                        onCopy = {
                             scope.launch {
                                 clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("table", tableText)))
                             }
-                        }
-                        .padding(5.dp)
-                        .size(iconSize)
-                )
+                        },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .padding(4.dp)
+                    )
 
-                Icon(
-                    imageVector = HugeIcons.Download04,
-                    contentDescription = "Download",
-                    tint = iconTint,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .onClick {
-                            createDocumentLauncher.launch(
-                                "table_${
-                                    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-                                }.csv"
-                            )
-                        }
-                        .padding(5.dp)
-                        .size(iconSize)
-                )
+                    Icon(
+                        imageVector = CodeExpandIcon,
+                        contentDescription = stringResource(id = R.string.code_block_expand),
+                        tint = iconTint,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .onClick { showTableSheet = true }
+                            .padding(4.dp)
+                            .size(iconSize)
+                    )
+                }
             }
         }
         MaterialMarkdownDefaults.Table(
             table = table,
             outerBorder = null,
-            shape = RoundedCornerShape(10.dp),
+            shape = RectangleShape,
+            headerCornerRadius = 0.dp,
+            headerBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
         )
+    }
+
+    if (showTableSheet) {
+        TableModalSheet(
+            table = table,
+            onDismiss = { showTableSheet = false },
+            onCopy = {
+                scope.launch {
+                    clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("table", tableText)))
+                }
+            },
+            onDownload = onSaveCsv,
+        )
+    }
+}
+
+@Composable
+private fun TableModalSheet(
+    table: MarkdownBlock.Table,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        allowPartialExpand = true,
+        containerColor = codeBlockBackground(),
+        title = "表格",
+        actions = {
+            AnimatedCopyIcon(
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                iconSize = 20.dp,
+                onCopy = onCopy,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .padding(10.dp)
+            )
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        imageVector = HugeIcons.MoreVertical,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(id = R.string.chat_page_save)) },
+                        leadingIcon = {
+                            Icon(HugeIcons.Download04, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onDownload()
+                        },
+                    )
+                }
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .navigationBarsPadding(),
+        ) {
+            MaterialMarkdownDefaults.Table(
+                table = table,
+                outerBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = CodeBlockShape,
+                headerCornerRadius = 0.dp,
+                headerBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
+            )
+        }
     }
 }
 

@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -152,7 +151,6 @@ fun HighlightCodeBlock(
     }
     var showSvgFullscreen by remember(svg) { mutableStateOf(false) }
     val mermaid = if (isMermaid) rememberMermaidPreviewState(code) else null
-    var showMermaidFullscreen by remember(mermaid) { mutableStateOf(false) }
     var showCodeSheet by remember { mutableStateOf(false) }
     var exportMermaidPng by remember(mermaid) { mutableStateOf<(() -> Unit)?>(null) }
     val downloadMermaidPng = previewMode && mermaid != null
@@ -193,15 +191,11 @@ fun HighlightCodeBlock(
                 scope = scope,
                 clipboardManager = clipboardManager,
                 code = code,
-                createDocumentLauncher = createDocumentLauncher,
                 previewMode = previewMode,
                 canInlinePreview = canInlinePreview,
                 onTogglePreviewMode = { previewMode = !previewMode },
-                onDownloadOverride = if (downloadMermaidPng) exportMermaidPng else null,
-                downloadEnabled = !downloadMermaidPng || exportMermaidPng != null,
                 onFullscreen = when {
                     svg != null -> { { showSvgFullscreen = true } }
-                    mermaid != null -> { { showMermaidFullscreen = true } }
                     canInlinePreview && normalizedLanguage == "html" -> {
                         val navigator = LocalNavController.current
                         val open: () -> Unit = {
@@ -228,6 +222,7 @@ fun HighlightCodeBlock(
                     state = mermaid,
                     visible = previewMode,
                     onExportReady = { exportMermaidPng = it },
+                    onClick = { showCodeSheet = true },
                 )
             }
             when {
@@ -315,30 +310,43 @@ fun HighlightCodeBlock(
     if (showSvgFullscreen && svg != null) {
         SvgPreviewDialog(svg, onDismiss = { showSvgFullscreen = false })
     }
-    if (showMermaidFullscreen && mermaid != null) {
-        MermaidPreviewDialog(mermaid, onDismiss = { showMermaidFullscreen = false })
-    }
     if (showCodeSheet) {
-        CodeBlockModalSheet(
-            code = code,
-            language = language,
-            colorPalette = colorPalette,
-            fontSizeRatio = settings.displaySetting.fontSizeRatio,
-            initialAutoWrap = autoWrap,
-            onDismiss = { showCodeSheet = false },
-            onCopy = {
-                scope.launch {
-                    clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
-                }
-            },
-            onDownload = {
-                if (downloadMermaidPng && exportMermaidPng != null) {
-                    exportMermaidPng?.invoke()
-                } else {
+        if (previewMode && mermaid != null) {
+            MermaidModalSheet(
+                state = mermaid,
+                language = language,
+                onDismiss = { showCodeSheet = false },
+                onCopy = {
+                    scope.launch {
+                        clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
+                    }
+                },
+                onDownload = exportMermaidPng ?: {
                     launchSaveCodeDocument(createDocumentLauncher, language, code)
-                }
-            },
-        )
+                },
+            )
+        } else {
+            CodeBlockModalSheet(
+                code = code,
+                language = language,
+                colorPalette = colorPalette,
+                fontSizeRatio = settings.displaySetting.fontSizeRatio,
+                initialAutoWrap = autoWrap,
+                onDismiss = { showCodeSheet = false },
+                onCopy = {
+                    scope.launch {
+                        clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
+                    }
+                },
+                onDownload = {
+                    if (downloadMermaidPng && exportMermaidPng != null) {
+                        exportMermaidPng?.invoke()
+                    } else {
+                        launchSaveCodeDocument(createDocumentLauncher, language, code)
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -448,12 +456,9 @@ private fun HighlightCodeActions(
     scope: CoroutineScope,
     clipboardManager: Clipboard,
     code: String,
-    createDocumentLauncher: ManagedActivityResultLauncher<String, Uri?>,
     previewMode: Boolean = false,
     canInlinePreview: Boolean = false,
     onTogglePreviewMode: () -> Unit,
-    onDownloadOverride: (() -> Unit)? = null,
-    downloadEnabled: Boolean = true,
     onFullscreen: (() -> Unit)?,
     onExpandSheet: () -> Unit,
 ) {
@@ -476,23 +481,6 @@ private fun HighlightCodeActions(
         ) {
             val iconSize = 16.dp
             val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-
-            Icon(
-                imageVector = HugeIcons.Download04,
-                contentDescription = stringResource(id = R.string.chat_page_save),
-                tint = if (downloadEnabled) iconTint else iconTint.copy(alpha = 0.38f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = downloadEnabled, role = Role.Button) {
-                        if (onDownloadOverride != null) {
-                            onDownloadOverride()
-                        } else {
-                            launchSaveCodeDocument(createDocumentLauncher, language, code)
-                        }
-                    }
-                    .padding(4.dp)
-                    .size(iconSize)
-            )
 
             AnimatedCopyIcon(
                 iconTint = iconTint,
@@ -550,7 +538,7 @@ private fun HighlightCodeActions(
 }
 
 @Composable
-private fun AnimatedCopyIcon(
+internal fun AnimatedCopyIcon(
     iconTint: Color,
     iconSize: androidx.compose.ui.unit.Dp,
     onCopy: () -> Unit,
@@ -709,6 +697,90 @@ private fun CodeBlockModalSheet(
     }
 }
 
+@Composable
+private fun MermaidModalSheet(
+    state: MermaidPreviewState,
+    language: String,
+    onDismiss: () -> Unit,
+    onCopy: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val title = remember(language) {
+        val trimmed = language.trim()
+        if (trimmed.isNotEmpty()) "$trimmed 图表" else "图表"
+    }
+    val diagram = state.diagram
+
+    RikkaBottomSheet(
+        onDismissRequest = onDismiss,
+        allowPartialExpand = true,
+        containerColor = codeBlockBackground(),
+        title = title,
+        actions = {
+            AnimatedCopyIcon(
+                iconTint = MaterialTheme.colorScheme.onSurface,
+                iconSize = 20.dp,
+                onCopy = onCopy,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .padding(10.dp)
+            )
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        imageVector = HugeIcons.MoreVertical,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(id = R.string.chat_page_save)) },
+                        leadingIcon = {
+                            Icon(HugeIcons.Download04, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onDownload()
+                        },
+                    )
+                }
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                diagram != null -> {
+                    ZoomableSvgBox(
+                        model = diagram.svgBytes,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                state.failed -> {
+                    Text(
+                        text = stringResource(R.string.mermaid_preview_error),
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> {
+                    LoadingIndicator()
+                }
+            }
+        }
+    }
+}
+
 private fun launchSaveCodeDocument(
     createDocumentLauncher: ManagedActivityResultLauncher<String, Uri?>,
     language: String,
@@ -741,7 +813,7 @@ private fun launchSaveCodeDocument(
     )
 }
 
-private val CodeExpandIcon: ImageVector by lazy {
+internal val CodeExpandIcon: ImageVector by lazy {
     ImageVector.Builder(
         name = "CodeExpand",
         defaultWidth = 24.dp,

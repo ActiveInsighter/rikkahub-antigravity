@@ -90,15 +90,41 @@ internal fun SvgPreview(
 }
 
 @Composable
+internal fun ZoomableSvgBox(
+    model: Any,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    maxSizePx: Int = 2400,
+) {
+    val pagerState = rememberZoomablePagerState { 1 }
+    val painter = rememberAsyncImagePainter(rememberSvgRequest(model, maxSizePx = maxSizePx))
+    val state by painter.state.collectAsState()
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        ImagePager(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics {
+                    if (!description.isNullOrBlank()) contentDescription = description
+                },
+            pagerState = pagerState,
+            imageLoader = { Pair(painter, painter.intrinsicSize) },
+        )
+        if (state is AsyncImagePainter.State.Loading) {
+            LoadingIndicator()
+        }
+        if (state is AsyncImagePainter.State.Error) {
+            Text(stringResource(R.string.svg_preview_error))
+        }
+    }
+}
+
+@Composable
 internal fun SvgPreviewDialog(
     model: Any,
     onDismiss: () -> Unit,
     description: String? = null,
     framed: Boolean = true,
 ) {
-    val pagerState = rememberZoomablePagerState { 1 }
-    val painter = rememberAsyncImagePainter(rememberSvgRequest(model, maxSizePx = 2400))
-    val state by painter.state.collectAsState()
     Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = if (framed) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxSize(),
@@ -107,19 +133,11 @@ internal fun SvgPreviewDialog(
             contentColor = if (framed) Color(0xFF303134) else Color.White,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                ImagePager(
-                    modifier = Modifier.fillMaxSize().semantics {
-                        if (!description.isNullOrBlank()) contentDescription = description
-                    },
-                    pagerState = pagerState,
-                    imageLoader = { Pair(painter, painter.intrinsicSize) },
+                ZoomableSvgBox(
+                    model = model,
+                    modifier = Modifier.fillMaxSize(),
+                    description = description,
                 )
-                if (state is AsyncImagePainter.State.Loading) {
-                    LoadingIndicator()
-                }
-                if (state is AsyncImagePainter.State.Error) {
-                    Text(stringResource(R.string.svg_preview_error))
-                }
                 Surface(
                     modifier = Modifier
                         .align(Alignment.TopEnd)

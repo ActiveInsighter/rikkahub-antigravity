@@ -261,6 +261,8 @@ object MaterialMarkdownDefaults {
         modifier: Modifier = Modifier,
         outerBorder: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shape: Shape = MaterialTheme.shapes.small,
+        headerCornerRadius: androidx.compose.ui.unit.Dp = 10.dp,
+        headerBackground: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f),
     ) {
         val columnCount = max(table.header.size, table.rows.maxOfOrNull { it.size } ?: 0)
         val headers: List<@Composable () -> Unit> = table.header.mapIndexed { index, cell ->
@@ -283,8 +285,8 @@ object MaterialMarkdownDefaults {
             cellVerticalPadding = 10.dp,
             cellBorder = null,
             rowDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-            headerCornerRadius = 10.dp,
-            headerBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f),
+            headerCornerRadius = headerCornerRadius,
+            headerBackground = headerBackground,
             columnMinWidths = List(columnCount) { 80.dp },
             columnMaxWidths = List(columnCount) { 220.dp },
             columnAlignments = List(columnCount) { index ->

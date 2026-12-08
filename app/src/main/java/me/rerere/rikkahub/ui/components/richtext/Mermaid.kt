@@ -161,6 +161,7 @@ internal fun MermaidPreview(
     state: MermaidPreviewState,
     visible: Boolean = true,
     onExportReady: ((() -> Unit)?) -> Unit,
+    onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -246,7 +247,7 @@ internal fun MermaidPreview(
                     description = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable { showFullscreen = true },
+                        .clickable { onClick?.invoke() ?: run { showFullscreen = true } },
                 )
             }
             AnimatedVisibility(
