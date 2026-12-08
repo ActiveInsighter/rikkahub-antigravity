@@ -3,9 +3,11 @@ package me.rerere.rikkahub.ui.components.richtext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -195,22 +197,32 @@ object MaterialMarkdownDefaults {
     /** 不带语法高亮的代码块 */
     @Composable
     fun CodeBlock(block: MarkdownBlock.CodeBlock, modifier: Modifier = Modifier) {
-        Surface(
-            modifier = modifier.fillMaxWidth(),
-            shape = CodeBlockShape,
-            color = codeBlockBackground(),
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(CodeBlockShape)
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                block.language?.let { language ->
+            block.language?.let { language ->
+                // 顶部栏与正文分色，和带高亮的代码块保持一致
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(codeBlockHeaderBackground())
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
                     Text(
                         text = language,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(codeBlockBackground())
+                    .padding(12.dp),
+            ) {
                 Text(
                     text = block.code,
                     modifier = Modifier.horizontalScroll(rememberScrollState()),

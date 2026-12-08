@@ -300,6 +300,7 @@ fun ChatDrawerContent(
     }
 
     ModalDrawerSheet(
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.width(300.dp)
     ) {
         Column(

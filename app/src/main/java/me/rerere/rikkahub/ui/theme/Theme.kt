@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.theme
 import android.os.Build
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -33,6 +34,26 @@ val LocalDarkMode = compositionLocalOf { false }
 
 private val AMOLED_DARK_BACKGROUND = Color(0xFF000000)
 
+/**
+ * 浅色模式下统一中性表面色，只保留主题的强调色。
+ *
+ * - background/surface：文字密集页面（聊天、文档）偏白
+ * - surfaceContainer：系统页面（设置等）与代码块顶部栏
+ * - surfaceContainerLow：侧边栏、代码块正文、展开弹窗
+ * - surfaceBright：设置列表按钮/卡片，纯白
+ */
+private fun ColorScheme.withNeutralLightSurfaces(): ColorScheme = copy(
+    background = NeutralLightSurfaces.Page,
+    surface = NeutralLightSurfaces.Page,
+    surfaceDim = NeutralLightSurfaces.Dim,
+    surfaceBright = NeutralLightSurfaces.Bright,
+    surfaceContainerLowest = NeutralLightSurfaces.Bright,
+    surfaceContainerLow = NeutralLightSurfaces.Raised,
+    surfaceContainer = NeutralLightSurfaces.SystemPage,
+    surfaceContainerHigh = NeutralLightSurfaces.High,
+    surfaceContainerHighest = NeutralLightSurfaces.Highest,
+)
+
 @Serializable
 enum class ColorMode {
     SYSTEM,
@@ -57,12 +78,15 @@ fun RikkahubTheme(
     val colorScheme = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) dynamic else dynamic.withNeutralLightSurfaces()
         }
         else -> {
             val theme = findThemeById(settings.themeId, settings.customThemes)
                 ?: findPresetTheme(settings.themeId)
-            theme.getColorScheme(dark = darkTheme)
+            val base = theme.getColorScheme(dark = darkTheme)
+            // 内置预设统一成中性表面色；用户自定义主题保留自己的配色
+            if (darkTheme || theme.isCustom) base else base.withNeutralLightSurfaces()
         }
     }
     val colorSchemeConverted = remember(darkTheme, amoledDarkMode, colorScheme) {

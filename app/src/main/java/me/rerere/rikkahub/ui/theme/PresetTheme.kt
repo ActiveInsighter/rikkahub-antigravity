@@ -15,6 +15,8 @@ data class PresetTheme(
     val name: @Composable () -> Unit,
     val standardLight: ColorScheme,
     val standardDark: ColorScheme,
+    // 用户自定义的主题，不参与内置预设的中性表面色统一
+    val isCustom: Boolean = false,
 ) {
     fun getColorScheme(dark: Boolean): ColorScheme {
         return if (dark) standardDark else standardLight
@@ -45,5 +47,6 @@ fun findThemeById(id: String, customThemes: List<CustomTheme>): PresetTheme? {
         name = { androidx.compose.material3.Text(custom.name) },
         standardLight = custom.generateColorScheme(dark = false),
         standardDark = custom.generateColorScheme(dark = true),
+        isCustom = true,
     )
 }

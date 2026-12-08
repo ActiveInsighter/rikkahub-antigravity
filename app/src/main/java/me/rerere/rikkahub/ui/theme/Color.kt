@@ -12,6 +12,26 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/**
+ * 浅色模式统一的中性表面色。所有主题/动态取色都会在这几个 token 上收敛，
+ * 只保留各自的强调色（primary/secondary/tertiary），让整体更协调。
+ */
+object NeutralLightSurfaces {
+    // 文字密集型页面（AI 聊天、文档）背景，偏白一点
+    val Page = Color(0xFFF9FAF7)
+
+    // 系统页面（设置等）背景，也是代码块顶部栏的底色
+    val SystemPage = Color(0xFFF0EFEB)
+
+    // 侧边栏、代码块正文、展开弹窗等浮起表面
+    val Raised = Color(0xFFF3F4EF)
+
+    val High = Color(0xFFEAEAE3)
+    val Highest = Color(0xFFE4E4DD)
+    val Bright = Color(0xFFFFFFFF)
+    val Dim = Color(0xFFE6E5E0)
+}
+
 data class ExtendColors(
     val red1: Color,
     val red2: Color,
