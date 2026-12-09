@@ -111,11 +111,18 @@ import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.rikkahub.ui.pages.chat.AssistantBackground
 import me.rerere.rikkahub.ui.pages.chat.topFadingEdge
+import me.rerere.rikkahub.ui.pages.examdocs.components.DocKnowledgeCardsState
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocWordCardsState
+import me.rerere.rikkahub.ui.pages.examdocs.components.KnowledgeCardItem
+import me.rerere.rikkahub.ui.pages.examdocs.components.KnowledgeCardsDetailSheet
+import me.rerere.rikkahub.ui.pages.examdocs.components.KnowledgeCardsHeader
 import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardItem
 import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsDetailSheet
 import me.rerere.rikkahub.ui.pages.examdocs.components.WordCardsHeader
+import me.rerere.rikkahub.ui.pages.examdocs.components.knowledgeCardBlockTypes
+import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocKnowledgeCardsState
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberDocWordCardsState
+import me.rerere.rikkahub.ui.pages.examdocs.components.rememberKnowledgePalettes
 import me.rerere.rikkahub.ui.pages.examdocs.components.rememberWordPalettes
 import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
@@ -200,13 +207,32 @@ fun ExamDocsPage(
         }
     }
 
+    val knowledgeCardsStates = key(state.activeSite.baseUrl, page?.url, state.documentRevision) {
+        if (document == null) {
+            emptyMap()
+        } else {
+            buildMap<Int, DocKnowledgeCardsState> {
+                document.blocks.forEachIndexed { index, block ->
+                    if (block is ExamDocsSegment.CustomBlock && block.type in knowledgeCardBlockTypes) {
+                        put(index, rememberDocKnowledgeCardsState(block))
+                    }
+                }
+            }
+        }
+    }
+
     fun blockItemCount(index: Int): Int {
-        val wc = wordCardsStates[index] ?: return 1
-        return if (wc.words.isEmpty()) 0 else 1 + maxOf(1, wc.filtered.size)
+        wordCardsStates[index]?.let { wc ->
+            return if (wc.words.isEmpty()) 0 else 1 + maxOf(1, wc.filtered.size)
+        }
+        knowledgeCardsStates[index]?.let { kc ->
+            return if (kc.cards.isEmpty()) 0 else 1 + maxOf(1, kc.filtered.size)
+        }
+        return 1
     }
 
     fun blockToLazyIndex(blockIndex: Int): Int {
-        if (wordCardsStates.isEmpty()) return blockIndex
+        if (wordCardsStates.isEmpty() && knowledgeCardsStates.isEmpty()) return blockIndex
         var offset = 0
         val limit = blockIndex.coerceAtMost(document?.blocks?.size ?: 0)
         for (i in 0 until limit) {
@@ -216,7 +242,7 @@ fun ExamDocsPage(
     }
 
     fun lazyToBlockIndex(lazyIndex: Int): Int {
-        if (wordCardsStates.isEmpty()) return lazyIndex
+        if (wordCardsStates.isEmpty() && knowledgeCardsStates.isEmpty()) return lazyIndex
         val count = document?.blocks?.size ?: return lazyIndex
         var remaining = lazyIndex
         for (i in 0 until count) {
@@ -236,13 +262,23 @@ fun ExamDocsPage(
         val savedKey = position?.itemKey.orEmpty()
         val block = when {
             savedKey == "page-navigation" -> document?.blocks?.size ?: 0
-            savedKey.startsWith("wc:") || savedKey.startsWith("wc-header:") || savedKey.startsWith("wc-empty:") ->
+            savedKey.startsWith("wc:") || savedKey.startsWith("wc-header:") || savedKey.startsWith("wc-empty:") ||
+                savedKey.startsWith("kc:") || savedKey.startsWith("kc-header:") || savedKey.startsWith("kc-empty:") ->
                 savedKey.substringAfter(':').substringBefore(':').toIntOrNull()?.coerceIn(0, lastBlock) ?: 0
             else -> savedKey.toIntOrNull()?.coerceIn(0, lastBlock) ?: 0
         }
-        val word = savedKey.takeIf { it.startsWith("wc:") }?.substringAfterLast(':')?.toIntOrNull()
-        val wordIndex = word?.let { wordCardsStates[block]?.filtered?.indexOf(it) } ?: -1
-        val index = blockToLazyIndex(block) + if (wordIndex >= 0) wordIndex + 1 else 0
+        val itemOffset = when {
+            savedKey.startsWith("wc:") -> {
+                val word = savedKey.substringAfterLast(':').toIntOrNull()
+                word?.let { wordCardsStates[block]?.filtered?.indexOf(it) } ?: -1
+            }
+            savedKey.startsWith("kc:") -> {
+                val card = savedKey.substringAfterLast(':').toIntOrNull()
+                card?.let { knowledgeCardsStates[block]?.filtered?.indexOf(it) } ?: -1
+            }
+            else -> -1
+        }
+        val index = blockToLazyIndex(block) + if (itemOffset >= 0) itemOffset + 1 else 0
         LazyListState(index, position?.offset?.coerceAtLeast(0) ?: 0)
     }
     val listScrolledUnderTopBar by remember(listState, document) {
@@ -485,6 +521,7 @@ fun ExamDocsPage(
                                         fontSizeRatio = state.uiSettings.fontSizeRatio,
                                         latexEnabled = settings.displaySetting.enableLatexRendering,
                                         wordCardsStates = wordCardsStates,
+                                        knowledgeCardsStates = knowledgeCardsStates,
                                         lazyToBlockIndex = ::lazyToBlockIndex,
                                         previous = state.prevPage,
                                         next = state.nextPage,
@@ -615,6 +652,7 @@ private fun ExamDocsArticle(
     fontSizeRatio: Float,
     latexEnabled: Boolean,
     wordCardsStates: Map<Int, DocWordCardsState>,
+    knowledgeCardsStates: Map<Int, DocKnowledgeCardsState>,
     lazyToBlockIndex: (Int) -> Int,
     previous: ExamDocNode.Page?,
     next: ExamDocNode.Page?,
@@ -646,6 +684,7 @@ private fun ExamDocsArticle(
         )
     }
     val wordPalettes = if (wordCardsStates.isNotEmpty()) rememberWordPalettes() else emptyList()
+    val knowledgePalettes = if (knowledgeCardsStates.isNotEmpty()) rememberKnowledgePalettes() else emptyList()
 
     CompositionLocalProvider(LocalTextStyle provides scaledStyle) {
         val renderMarkdown = rememberExamDocsRenderer(
@@ -681,6 +720,11 @@ private fun ExamDocsArticle(
                 } else {
                     null
                 }
+                val kcState = if (block is ExamDocsSegment.CustomBlock && block.type in knowledgeCardBlockTypes) {
+                    knowledgeCardsStates[blockIndex]
+                } else {
+                    null
+                }
                 if (wcState != null) {
                     if (wcState.words.isNotEmpty()) {
                         item(key = "wc-header:$blockIndex", contentType = "wordcards-header") {
@@ -706,6 +750,36 @@ private fun ExamDocsArticle(
                                         tone = wordPalettes[wordIndex % wordPalettes.size],
                                         mode = wcState.mode,
                                         onExpand = { wcState.activeWord = wordIndex },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (kcState != null) {
+                    if (kcState.cards.isNotEmpty()) {
+                        item(key = "kc-header:$blockIndex", contentType = "knowledgecards-header") {
+                            Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                KnowledgeCardsHeader(kcState)
+                            }
+                        }
+                        if (kcState.filtered.isEmpty()) {
+                            item(key = "kc-empty:$blockIndex", contentType = "knowledgecards-empty") {
+                                Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                    Text("没有匹配的知识点", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            items(
+                                items = kcState.filtered,
+                                key = { cardIndex -> "kc:$blockIndex:$cardIndex" },
+                                contentType = { "knowledgecards-item" },
+                            ) { cardIndex ->
+                                Box(Modifier.fillMaxWidth().widthIn(max = 820.dp)) {
+                                    KnowledgeCardItem(
+                                        card = kcState.cards[cardIndex],
+                                        tone = knowledgePalettes[cardIndex % knowledgePalettes.size],
+                                        mode = kcState.mode,
+                                        onExpand = { kcState.activeCard = cardIndex },
                                     )
                                 }
                             }
@@ -752,6 +826,11 @@ private fun ExamDocsArticle(
     if (wordCardsStates.isNotEmpty()) {
         wordCardsStates.values.forEach { wcState ->
             WordCardsDetailSheet(state = wcState, palettes = wordPalettes)
+        }
+    }
+    if (knowledgeCardsStates.isNotEmpty()) {
+        knowledgeCardsStates.values.forEach { kcState ->
+            KnowledgeCardsDetailSheet(state = kcState, palettes = knowledgePalettes)
         }
     }
 }

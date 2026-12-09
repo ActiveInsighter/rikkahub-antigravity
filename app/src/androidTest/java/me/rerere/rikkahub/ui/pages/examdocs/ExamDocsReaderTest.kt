@@ -531,6 +531,52 @@ class ExamDocsReaderTest {
     }
 
     @Test
+    fun opensKnowledgeDetailsWithMultiLevelMenu() {
+        render(
+            """
+            :::knowledgecards
+            ~~~json
+            [
+              {
+                "title": "TCP 三次握手",
+                "summary": "建立可靠连接的三次报文交互。",
+                "category": ["计算机网络", "传输层"],
+                "children": [
+                  {
+                    "title": "第一次握手",
+                    "summary": "发送 SYN=1",
+                    "children": [
+                      {
+                        "title": "状态迁移",
+                        "detail": "客户端进入 SYN_SENT 状态。"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "B+ 树索引",
+                "summary": "数据库常用多路平衡查找树。",
+                "category": ["数据结构", "树"]
+              }
+            ]
+            ~~~
+            :::
+            """.trimIndent()
+        )
+        compose.onNodeWithText("建立可靠连接的三次报文交互。").assertIsDisplayed()
+        compose.onNodeWithText("计算机网络").performClick()
+        compose.onNodeWithText("传输层").assertIsDisplayed()
+        compose.onNodeWithText("B+ 树索引").assertDoesNotExist()
+        compose.onNodeWithText("全部").performClick()
+        compose.onNodeWithContentDescription("查看 TCP 三次握手 的详细内容").performClick()
+        compose.onNodeWithText("知识脉络 · 多级菜单").assertIsDisplayed()
+        compose.onNodeWithText("第一次握手").assertIsDisplayed()
+        compose.onNodeWithText("状态迁移").performClick()
+        compose.onNodeWithText("客户端进入 SYN_SENT 状态。").assertIsDisplayed()
+    }
+
+    @Test
     fun rendersSvgBytesAsAnImage() {
         val svg = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">

@@ -20,6 +20,7 @@ import me.rerere.rikkahub.ui.pages.examdocs.components.DocAccordion
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocCallout
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocCard
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocCards
+import me.rerere.rikkahub.ui.pages.examdocs.components.DocKnowledgeCards
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocQuestionCard
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocSteps
 import me.rerere.rikkahub.ui.pages.examdocs.components.DocTabs
@@ -85,6 +86,9 @@ class ExamDocsComponentRegistry(
         val wordCards: ExamDocsCustomBlockRenderer = { block, _ ->
             DocWordCards(block = block)
         }
+        val knowledgeCards: ExamDocsCustomBlockRenderer = { block, _ ->
+            DocKnowledgeCards(block = block)
+        }
 
         val defaultRenderers = mapOf(
             "note" to callout,
@@ -110,6 +114,10 @@ class ExamDocsComponentRegistry(
             "codetabs" to tabs,
             "question" to question,
             "wordcards" to wordCards,
+            "knowledgecards" to knowledgeCards,
+            "knowledge" to knowledgeCards,
+            "knowledges" to knowledgeCards,
+            "kcards" to knowledgeCards,
         )
     }
 }
