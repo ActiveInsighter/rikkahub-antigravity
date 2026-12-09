@@ -1302,7 +1302,7 @@ internal fun parseKnowledgeCards(block: ExamDocsSegment.CustomBlock): List<Knowl
                         }
                         is MarkdownBlock.ListBlock -> {
                             mdBlock.items.forEach { item ->
-                                val text = item.blocks.joinToString(" ") { sub ->
+                                val text = item.children.joinToString(" ") { sub ->
                                     when (sub) {
                                         is MarkdownBlock.Paragraph -> sub.content.plainText().trim()
                                         else -> ""
