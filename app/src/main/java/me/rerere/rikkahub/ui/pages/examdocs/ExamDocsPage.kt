@@ -463,6 +463,12 @@ fun ExamDocsPage(
                                             { navController.navigate(Screen.ExamDocsStats) },
                                             state.sitesReady,
                                         ),
+                                        TopBarMenuItem(
+                                            "知识点卡片示例",
+                                            HugeIcons.Book02,
+                                            vm::openKnowledgeCardDemoPage,
+                                            state.sitesReady,
+                                        ),
                                     ),
                                     listOf(
                                         TopBarMenuItem(
