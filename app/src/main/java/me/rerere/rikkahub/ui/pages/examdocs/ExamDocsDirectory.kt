@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -132,14 +131,14 @@ internal fun ExamDocsDirectoryDrawer(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .background(colors.primaryContainer.copy(alpha = 0.72f), RoundedCornerShape(11.dp)),
+                            .background(colors.surfaceContainerHigh, RoundedCornerShape(11.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = HugeIcons.Bookshelf01,
                             contentDescription = null,
                             modifier = Modifier.size(17.dp),
-                            tint = colors.onPrimaryContainer,
+                            tint = colors.onSurfaceVariant,
                         )
                     }
                     Text(
@@ -297,7 +296,7 @@ private fun DirectorySearchBar(
                 imageVector = HugeIcons.Search01,
                 contentDescription = null,
                 modifier = Modifier.size(17.dp),
-                tint = if (focused) colors.primary else colors.onSurfaceVariant,
+                tint = if (focused) colors.onSurface else colors.onSurfaceVariant,
             )
             Box(
                 modifier = Modifier.weight(1f),
@@ -309,7 +308,7 @@ private fun DirectorySearchBar(
                         onValueChange = onQueryChange,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                        cursorBrush = SolidColor(colors.primary),
+                        cursorBrush = SolidColor(colors.onSurface),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
@@ -390,10 +389,10 @@ private fun DocsAccountBanner(onClick: () -> Unit) {
         else -> "本机保存答题记录"
     }
 
-    val bannerColor = when {
-        isError -> colors.errorContainer.copy(alpha = 0.42f)
-        user != null -> lerp(colors.surfaceContainer, colors.primaryContainer, 0.16f)
-        else -> colors.surfaceContainer
+    val bannerColor = if (isError) {
+        colors.errorContainer.copy(alpha = 0.42f)
+    } else {
+        colors.surfaceContainer
     }
 
     Surface(
@@ -411,7 +410,7 @@ private fun DocsAccountBanner(onClick: () -> Unit) {
                 modifier = Modifier
                     .size(40.dp)
                     .background(
-                        color = if (user != null) colors.primaryContainer else colors.surfaceContainerHigh,
+                        color = if (user != null) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -422,7 +421,7 @@ private fun DocsAccountBanner(onClick: () -> Unit) {
                         text = initial,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.onPrimaryContainer,
+                        color = colors.onSurface,
                     )
                 } else {
                     Icon(
@@ -494,14 +493,14 @@ private fun ModuleDropdownSelector(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .background(colors.primaryContainer.copy(alpha = 0.7f), RoundedCornerShape(9.dp)),
+                        .background(colors.surfaceContainerHigh, RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = HugeIcons.Book02,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = colors.onPrimaryContainer,
+                        tint = colors.onSurfaceVariant,
                     )
                 }
                 Column(
@@ -562,7 +561,7 @@ private fun ModuleDropdownSelector(
                         Text(
                             text = module.name,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) colors.primary else colors.onSurface,
+                            color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -572,7 +571,7 @@ private fun ModuleDropdownSelector(
                             imageVector = if (isSelected) HugeIcons.Tick01 else HugeIcons.Book02,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                            tint = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
                         )
                     },
                     trailingIcon = if (module.questions > 0) {
@@ -580,7 +579,7 @@ private fun ModuleDropdownSelector(
                             Text(
                                 text = "${module.questions} 题",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                                color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
                             )
                         }
                     } else {
@@ -615,7 +614,7 @@ private fun DocsSiteSelector(sites: List<ExamDocsSite>, selected: ExamDocsSite, 
                     HugeIcons.Internet,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = colors.primary,
+                    tint = colors.onSurfaceVariant,
                 )
                 Text(
                     selected.name,
@@ -645,7 +644,7 @@ private fun DocsSiteSelector(sites: List<ExamDocsSite>, selected: ExamDocsSite, 
                         Text(
                             site.name,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) colors.primary else colors.onSurface,
+                            color = colors.onSurface,
                         )
                     },
                     leadingIcon = {
@@ -653,7 +652,7 @@ private fun DocsSiteSelector(sites: List<ExamDocsSite>, selected: ExamDocsSite, 
                             imageVector = if (isSelected) HugeIcons.Tick01 else HugeIcons.Internet,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = if (isSelected) colors.primary else colors.onSurfaceVariant,
+                            tint = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
                         )
                     },
                     onClick = {
@@ -747,14 +746,14 @@ private fun DirectoryRow(
     val clampedDepth = depth.coerceAtMost(8)
     val guideColor = colors.outlineVariant.copy(alpha = 0.22f)
     val containerColor = when {
-        active -> colors.primaryContainer.copy(alpha = 0.68f)
+        active -> colors.surfaceContainerHighest
         folder && expanded && depth == 0 -> colors.surfaceContainer.copy(alpha = 0.72f)
         else -> Color.Transparent
     }
-    val contentColor = if (active) colors.onPrimaryContainer else colors.onSurface
+    val contentColor = colors.onSurface
     val iconTint = when {
-        active -> colors.primary
-        folder && expanded -> colors.primary
+        active -> colors.onSurface
+        folder && expanded -> colors.onSurface
         folder -> colors.onSurfaceVariant
         else -> colors.onSurfaceVariant.copy(alpha = 0.78f)
     }
@@ -797,7 +796,7 @@ private fun DirectoryRow(
                         HugeIcons.ArrowRight01,
                         if (expanded) "收起" else "展开",
                         Modifier.size(14.dp).graphicsLayer { rotationZ = rotation.value },
-                        tint = if (expanded) colors.primary else colors.onSurfaceVariant,
+                        tint = if (expanded) colors.onSurface else colors.onSurfaceVariant,
                     )
                 } else if (subtitle == null && clampedDepth == 0) {
                     Spacer(Modifier.size(14.dp))
@@ -835,7 +834,7 @@ private fun DirectoryRow(
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = if (active) {
-                            colors.primary.copy(alpha = 0.16f)
+                            colors.onSurface.copy(alpha = 0.08f)
                         } else {
                             colors.surfaceContainerHigh
                         },
@@ -844,7 +843,7 @@ private fun DirectoryRow(
                             "${node.questions} 题",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium,
-                            color = if (active) colors.primary else colors.onSurfaceVariant,
+                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }

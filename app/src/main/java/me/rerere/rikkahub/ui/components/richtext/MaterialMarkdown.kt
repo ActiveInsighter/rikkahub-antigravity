@@ -263,6 +263,7 @@ object MaterialMarkdownDefaults {
         shape: Shape = MaterialTheme.shapes.small,
         headerCornerRadius: androidx.compose.ui.unit.Dp = 10.dp,
         headerBackground: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f),
+        headerDividerColor: androidx.compose.ui.graphics.Color? = null,
     ) {
         val columnCount = max(table.header.size, table.rows.maxOfOrNull { it.size } ?: 0)
         val headers: List<@Composable () -> Unit> = table.header.mapIndexed { index, cell ->
@@ -285,6 +286,7 @@ object MaterialMarkdownDefaults {
             cellVerticalPadding = 10.dp,
             cellBorder = null,
             rowDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+            headerDividerColor = headerDividerColor,
             headerCornerRadius = headerCornerRadius,
             headerBackground = headerBackground,
             columnMinWidths = List(columnCount) { 80.dp },

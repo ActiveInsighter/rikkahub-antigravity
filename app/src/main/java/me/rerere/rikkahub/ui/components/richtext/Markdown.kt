@@ -499,7 +499,8 @@ private fun TableCard(table: MarkdownBlock.Table) {
             outerBorder = null,
             shape = RectangleShape,
             headerCornerRadius = 0.dp,
-            headerBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
+            headerBackground = Color.Transparent,
+            headerDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
         )
     }
 
@@ -578,7 +579,8 @@ private fun TableModalSheet(
                 outerBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shape = CodeBlockShape,
                 headerCornerRadius = 0.dp,
-                headerBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
+                headerBackground = codeBlockHeaderBackground(),
+                headerDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             )
         }
     }
