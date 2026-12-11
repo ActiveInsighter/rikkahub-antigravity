@@ -520,6 +520,104 @@ private object MermaidSvgCompiler {
         <body>
             <div id="diagram"></div>
             <script>
+                function enhanceMermaidSvg(svg, diagramType, themeVars) {
+                    // 1. Apply rounded corners via SVG attributes (AndroidSVG ignores CSS rx/ry on rects with rx="0")
+                    svg.querySelectorAll('.node rect, .actor, rect.note, rect.entityBox').forEach(function(rect) {
+                        if (rect.closest('.label')) return;
+                        const w = parseFloat(rect.getAttribute('width') || '0');
+                        const h = parseFloat(rect.getAttribute('height') || '0');
+                        if (w <= 4 || h <= 4) return;
+                        const r = Math.min(8, w * 0.22, h * 0.22);
+                        if (r > 0) {
+                            const rs = r.toFixed(1).replace(/\.0$/, '');
+                            rect.setAttribute('rx', rs);
+                            rect.setAttribute('ry', rs);
+                        }
+                    });
+                    svg.querySelectorAll('.cluster rect').forEach(function(rect) {
+                        rect.setAttribute('rx', '10');
+                        rect.setAttribute('ry', '10');
+                    });
+                    svg.querySelectorAll('.edgeLabel rect, rect.labelBkg').forEach(function(rect) {
+                        rect.setAttribute('rx', '4');
+                        rect.setAttribute('ry', '4');
+                    });
+
+                    // 2. Harmonize packet-beta nodes & labels with Material 3 theme colors
+                    svg.querySelectorAll('rect.packetBlock').forEach(function(rect) {
+                        rect.setAttribute('rx', '4');
+                        rect.setAttribute('ry', '4');
+                        if (themeVars.primaryColor) rect.style.fill = themeVars.primaryColor;
+                        if (themeVars.primaryBorderColor) rect.style.stroke = themeVars.primaryBorderColor;
+                        rect.style.strokeWidth = '1.5px';
+                    });
+                    svg.querySelectorAll('.packetLabel').forEach(function(el) {
+                        if (themeVars.primaryTextColor) el.style.fill = themeVars.primaryTextColor;
+                        el.style.fontWeight = '500';
+                    });
+                    svg.querySelectorAll('.packetByte').forEach(function(el) {
+                        if (themeVars.lineColor) el.style.fill = themeVars.lineColor;
+                    });
+                    svg.querySelectorAll('.packetTitle').forEach(function(el) {
+                        if (themeVars.textColor) el.style.fill = themeVars.textColor;
+                        el.style.fontWeight = '600';
+                    });
+
+                    // 3. Modernize arrow markers and fix oversized block-beta markers
+                    svg.querySelectorAll('marker').forEach(function(marker) {
+                        const id = marker.getAttribute('id') || '';
+                        const path = marker.querySelector('path');
+                        if (!path) return;
+                        if (id.includes('pointEnd-margin')) {
+                            path.setAttribute('d', 'M 1 2.5 L 10.5 7 L 1 11.5 L 3.5 7 z');
+                        } else if (id.includes('pointStart-margin')) {
+                            path.setAttribute('d', 'M 10.5 2.5 L 1 7 L 10.5 11.5 L 8 7 z');
+                        } else if (id.includes('pointEnd')) {
+                            path.setAttribute('d', 'M 1 1.5 L 9 5 L 1 8.5 L 3 5 z');
+                            if (id.includes('_block-')) {
+                                marker.setAttribute('markerWidth', '8');
+                                marker.setAttribute('markerHeight', '8');
+                                marker.setAttribute('refX', '8');
+                            }
+                        } else if (id.includes('pointStart')) {
+                            path.setAttribute('d', 'M 9 1.5 L 1 5 L 9 8.5 L 7 5 z');
+                            if (id.includes('_block-')) {
+                                marker.setAttribute('markerWidth', '8');
+                                marker.setAttribute('markerHeight', '8');
+                                marker.setAttribute('refX', '2');
+                            }
+                        } else if (id.endsWith('-arrowhead')) {
+                            path.setAttribute('d', 'M 1 1.5 L 9 5 L 1 8.5 L 3 5 z');
+                            marker.setAttribute('viewBox', '0 0 10 10');
+                            marker.setAttribute('markerWidth', '9');
+                            marker.setAttribute('markerHeight', '9');
+                            marker.setAttribute('refX', '8');
+                            marker.setAttribute('refY', '5');
+                        }
+                    });
+
+                    // 4. Trim unused horizontal row space in packet diagrams (e.g. 16-bit packet in 32-bit default row)
+                    if (diagramType === 'packet') {
+                        const items = svg.querySelectorAll('.packetBlock, .packetByte, .packetLabel, .packetTitle');
+                        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                        items.forEach(function(el) {
+                            try {
+                                const b = el.getBBox();
+                                if (b.width > 0 || b.height > 0) {
+                                    minX = Math.min(minX, b.x);
+                                    minY = Math.min(minY, b.y);
+                                    maxX = Math.max(maxX, b.x + b.width);
+                                    maxY = Math.max(maxY, b.y + b.height);
+                                }
+                            } catch (_) {}
+                        });
+                        if (isFinite(minX) && maxX > minX && maxY > minY) {
+                            const pad = 10;
+                            svg.setAttribute('viewBox', (minX - pad) + ' ' + (minY - pad) + ' ' + ((maxX - minX) + pad * 2) + ' ' + ((maxY - minY) + pad * 2));
+                        }
+                    }
+                }
+
                 window.renderMermaid = async function(id, configJson, code) {
                     const container = document.querySelector('#diagram');
                     try {
@@ -528,6 +626,7 @@ private object MermaidSvgCompiler {
                         const result = await mermaid.render('mermaid-svg-' + id, code.trim());
                         container.innerHTML = result.svg;
                         const svg = container.querySelector(':scope > svg');
+                        enhanceMermaidSvg(svg, result.diagramType, config.themeVariables || {});
                         const box = svg.viewBox.baseVal;
                         const bounds = svg.getBoundingClientRect();
                         const width = box.width || bounds.width;
@@ -588,23 +687,77 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
             "startOnLoad": false,
             "theme": "base",
             "htmlLabels": false,
-            "themeCSS": ".node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .edgePath .path { stroke-width: 1.5px !important; }",
+            "themeCSS": ".node rect { rx: 8px; ry: 8px; } .node rect, .node circle, .node ellipse, .node polygon, .node path { stroke-width: 1.5px !important; } .cluster rect { rx: 10px; ry: 10px; stroke-width: 1.25px !important; } .edgePath .path, .flowchart-link { stroke-width: 1.6px !important; stroke-linecap: round; stroke-linejoin: round; } .edgeLabel rect, .labelBkg { rx: 4px; ry: 4px; } .relationshipLine { stroke-width: 1.5px !important; } .entityBox { stroke-width: 1.5px !important; }",
             "flowchart": {
                 "htmlLabels": false,
                 "curve": "basis",
-                "padding": 10,
+                "padding": 12,
                 "nodeSpacing": 28,
-                "rankSpacing": 34,
+                "rankSpacing": 36,
+                "diagramPadding": 12,
                 "useMaxWidth": false
+            },
+            "block": {
+                "padding": 20,
+                "useMaxWidth": false
+            },
+            "packet": {
+                "useMaxWidth": false,
+                "rowHeight": 38,
+                "bitWidth": 36,
+                "paddingX": 6,
+                "paddingY": 6
             },
             "sequence": {
                 "useMaxWidth": false,
                 "actorMargin": 32,
-                "messageMargin": 28
+                "messageMargin": 28,
+                "diagramMarginX": 20,
+                "diagramMarginY": 12,
+                "boxMargin": 8,
+                "noteMargin": 8,
+                "width": 128,
+                "height": 50
+            },
+            "state": {
+                "useMaxWidth": false,
+                "padding": 10,
+                "radius": 8
+            },
+            "class": {
+                "useMaxWidth": false
+            },
+            "er": {
+                "useMaxWidth": false,
+                "diagramPadding": 14,
+                "entityPadding": 12,
+                "nodeSpacing": 80,
+                "rankSpacing": 56
+            },
+            "mindmap": {
+                "useMaxWidth": false,
+                "padding": 12
+            },
+            "gantt": {
+                "useMaxWidth": false,
+                "barHeight": 22,
+                "barGap": 5,
+                "leftPadding": 64,
+                "rightPadding": 32
+            },
+            "pie": {
+                "useMaxWidth": false
+            },
+            "gitGraph": {
+                "useMaxWidth": false,
+                "diagramPadding": 12
+            },
+            "timeline": {
+                "useMaxWidth": false
             },
             "themeVariables": {
                 "fontFamily": "sans-serif",
-                "fontSize": "16px",
+                "fontSize": "15px",
 
                 "primaryColor": "$primaryColor",
                 "primaryTextColor": "$onPrimary",
