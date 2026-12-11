@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -48,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -223,31 +227,54 @@ internal fun MermaidPreview(
     var showFullscreen by remember(state) { mutableStateOf(false) }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val targetHeight = if (diagram == null) {
-            88.dp
+        val maxWidthDp = maxWidth.value.coerceAtLeast(1f)
+        val isWideDiagram = diagram != null && diagram.width > maxWidthDp * 1.75f
+        val (displayWidthDp, displayHeightDp) = if (diagram == null) {
+            maxWidthDp to 88f
+        } else if (isWideDiagram) {
+            val wideScale = 0.72f
+            val targetW = maxOf(maxWidthDp, diagram.width * wideScale)
+            val targetH = minOf(diagram.height * wideScale, INLINE_MAX_HEIGHT.toFloat())
+                .coerceAtLeast(56f)
+            targetW to targetH
         } else {
-            val unclampedHeight = minOf(diagram.height, maxWidth.value / diagram.width * diagram.height)
+            val maxScale = if (diagram.width < maxWidthDp) 1.2f else 1f
+            val fitScale = minOf(maxScale, maxWidthDp / diagram.width)
+            val unclampedHeight = diagram.height * fitScale
             val needsVerticalCap = unclampedHeight > INLINE_MAX_HEIGHT
-            minOf(unclampedHeight, INLINE_MAX_HEIGHT.toFloat())
+            val targetH = minOf(unclampedHeight, INLINE_MAX_HEIGHT.toFloat())
                 .coerceAtLeast(1f)
                 .let { if (!needsVerticalCap) ceil(it.toDouble()).toFloat() + 1f else it }
-                .dp
+            maxWidthDp to targetH
         }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(targetHeight)
-                .clipToBounds(),
-            contentAlignment = Alignment.Center,
+                .height(displayHeightDp.dp)
+                .then(
+                    if (isWideDiagram) {
+                        Modifier.horizontalScroll(rememberScrollState())
+                    } else {
+                        Modifier.clipToBounds()
+                    }
+                ),
+            contentAlignment = if (isWideDiagram) Alignment.CenterStart else Alignment.Center,
         ) {
             if (diagram != null) {
                 SvgArtwork(
                     model = diagram.svgBytes,
                     description = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { onClick?.invoke() ?: run { showFullscreen = true } },
+                    modifier = if (isWideDiagram) {
+                        Modifier
+                            .width(displayWidthDp.dp)
+                            .height(displayHeightDp.dp)
+                            .clickable { onClick?.invoke() ?: run { showFullscreen = true } }
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .clickable { onClick?.invoke() ?: run { showFullscreen = true } }
+                    },
                 )
             }
             AnimatedVisibility(
@@ -293,6 +320,8 @@ internal fun MermaidPreviewDialog(state: MermaidPreviewState, onDismiss: () -> U
             model = diagram.svgBytes,
             onDismiss = onDismiss,
             framed = true,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         )
     } else {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -520,6 +549,55 @@ private object MermaidSvgCompiler {
         <body>
             <div id="diagram"></div>
             <script>
+                function polishSvg(svg, diagramType) {
+                    svg.querySelectorAll('.node rect.basic, .node rect.label-container, .classGroup rect, .entityBox').forEach(r => {
+                        const rx = r.getAttribute('rx');
+                        if (!rx || rx === '0') {
+                            r.setAttribute('rx', '8');
+                            r.setAttribute('ry', '8');
+                        }
+                    });
+                    svg.querySelectorAll('.cluster rect').forEach(r => {
+                        r.setAttribute('rx', '12');
+                        r.setAttribute('ry', '12');
+                    });
+                    svg.querySelectorAll('.actor').forEach(r => {
+                        r.setAttribute('rx', '8');
+                        r.setAttribute('ry', '8');
+                    });
+                    svg.querySelectorAll('.note, .edgeLabel rect, .labelBkg').forEach(r => {
+                        r.setAttribute('rx', '6');
+                        r.setAttribute('ry', '6');
+                    });
+                    svg.querySelectorAll('.packetBlock').forEach(r => {
+                        r.setAttribute('rx', '6');
+                        r.setAttribute('ry', '6');
+                    });
+                    svg.querySelectorAll('.task').forEach(r => {
+                        r.setAttribute('rx', '4');
+                        r.setAttribute('ry', '4');
+                    });
+                    if (diagramType === 'block') {
+                        svg.querySelectorAll('marker.block').forEach(m => {
+                            m.setAttribute('markerWidth', '7.5');
+                            m.setAttribute('markerHeight', '7.5');
+                            if (m.id.endsWith('pointEnd')) m.setAttribute('refX', '8');
+                            if (m.id.endsWith('pointStart')) m.setAttribute('refX', '2');
+                        });
+                    }
+                    if (diagramType === 'packet') {
+                        const bbox = svg.getBBox();
+                        if (bbox && bbox.width > 0 && bbox.height > 0) {
+                            const pad = 10;
+                            const vx = bbox.x - pad;
+                            const vy = bbox.y - pad;
+                            const vw = bbox.width + pad * 2;
+                            const vh = bbox.height + pad * 2;
+                            svg.setAttribute('viewBox', vx + ' ' + vy + ' ' + vw + ' ' + vh);
+                        }
+                    }
+                }
+
                 window.renderMermaid = async function(id, configJson, code) {
                     const container = document.querySelector('#diagram');
                     try {
@@ -528,6 +606,7 @@ private object MermaidSvgCompiler {
                         const result = await mermaid.render('mermaid-svg-' + id, code.trim());
                         container.innerHTML = result.svg;
                         const svg = container.querySelector(':scope > svg');
+                        polishSvg(svg, result.diagramType);
                         const box = svg.viewBox.baseVal;
                         const bounds = svg.getBoundingClientRect();
                         const width = box.width || bounds.width;
@@ -565,14 +644,16 @@ private fun Color.toMermaidCssColor(): String {
 }
 
 private fun mermaidConfig(colorScheme: ColorScheme): String {
+    val isDark = colorScheme.background.luminance() < 0.5f
     val primaryColor = colorScheme.primaryContainer.toMermaidCssColor()
-    val primaryBorder = colorScheme.primary.copy(alpha = 0.45f).toMermaidCssColor()
+    val primaryBorder = colorScheme.primary.copy(alpha = 0.55f).toMermaidCssColor()
     val secondaryColor = colorScheme.secondaryContainer.toMermaidCssColor()
-    val secondaryBorder = colorScheme.secondary.copy(alpha = 0.4f).toMermaidCssColor()
+    val secondaryBorder = colorScheme.secondary.copy(alpha = 0.5f).toMermaidCssColor()
     val tertiaryColor = colorScheme.tertiaryContainer.toMermaidCssColor()
-    val tertiaryBorder = colorScheme.tertiary.copy(alpha = 0.4f).toMermaidCssColor()
+    val tertiaryBorder = colorScheme.tertiary.copy(alpha = 0.5f).toMermaidCssColor()
     val background = colorScheme.background.toMermaidCssColor()
     val surfaceContainerLow = colorScheme.surfaceContainerLow.toMermaidCssColor()
+    val surfaceContainer = colorScheme.surfaceContainer.toMermaidCssColor()
     val surfaceContainerHigh = colorScheme.surfaceContainerHigh.toMermaidCssColor()
     val outlineVariant = colorScheme.outlineVariant.toMermaidCssColor()
     val onPrimary = colorScheme.onPrimaryContainer.toMermaidCssColor()
@@ -582,29 +663,132 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
     val onSurfaceVariant = colorScheme.onSurfaceVariant.toMermaidCssColor()
     val errorColor = colorScheme.error.toMermaidCssColor()
     val onErrorColor = colorScheme.onError.toMermaidCssColor()
+    val primaryAccent = colorScheme.primary.toMermaidCssColor()
+    val secondaryAccent = colorScheme.secondary.toMermaidCssColor()
+    val tertiaryAccent = colorScheme.tertiary.toMermaidCssColor()
+
+    val pie1 = primaryAccent
+    val pie2 = secondaryAccent
+    val pie3 = tertiaryAccent
+    val pie4 = if (isDark) "#7FCFB6" else "#2E7D6B"
+    val pie5 = if (isDark) "#F6B882" else "#C26D2D"
+    val pie6 = if (isDark) "#9ECAFF" else "#3B78B8"
+    val pie7 = if (isDark) "#E4B7F3" else "#8B51A3"
+    val pie8 = if (isDark) "#F2B8B5" else "#B84A4A"
+
+    val themeCss = buildString {
+        append(".node rect, .node circle, .node ellipse, .node polygon, .node path { stroke-width: 1.5px !important; } ")
+        append(".cluster rect { stroke-width: 1.2px !important; } ")
+        append(".edgePath .path, .flowchart-link { stroke-width: 1.6px !important; stroke-linecap: round; stroke-linejoin: round; } ")
+        append(".marker, .arrowheadPath { stroke-width: 1px !important; } ")
+        append(".packetBlock { fill: $primaryColor !important; stroke: $primaryBorder !important; stroke-width: 1.5px !important; } ")
+        append(".packetLabel { fill: $onPrimary !important; font-size: 13px !important; font-weight: 600 !important; } ")
+        append(".packetByte { fill: $onSurfaceVariant !important; font-size: 11px !important; font-weight: 500 !important; } ")
+        append(".packetTitle { fill: $onSurface !important; font-size: 15px !important; font-weight: 600 !important; } ")
+        append(".actor { stroke-width: 1.5px !important; } ")
+        append(".actor-line { stroke-dasharray: 4 3; stroke-width: 1.2px !important; } ")
+        append(".messageLine0, .messageLine1 { stroke-width: 1.5px !important; } ")
+        append(".note { stroke-width: 1.2px !important; } ")
+        append(".divider line, .classGroup line { stroke: $outlineVariant !important; }")
+    }
 
     return """
         {
             "startOnLoad": false,
             "theme": "base",
             "htmlLabels": false,
-            "themeCSS": ".node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .edgePath .path { stroke-width: 1.5px !important; }",
+            "themeCSS": ${JSONObject.quote(themeCss)},
             "flowchart": {
                 "htmlLabels": false,
                 "curve": "basis",
-                "padding": 10,
-                "nodeSpacing": 28,
-                "rankSpacing": 34,
+                "padding": 14,
+                "nodeSpacing": 32,
+                "rankSpacing": 40,
+                "useMaxWidth": false
+            },
+            "block": {
+                "padding": 16,
+                "useMaxWidth": false
+            },
+            "packet": {
+                "bitWidth": 36,
+                "rowHeight": 44,
+                "paddingX": 6,
+                "paddingY": 10,
+                "showBits": true,
                 "useMaxWidth": false
             },
             "sequence": {
                 "useMaxWidth": false,
-                "actorMargin": 32,
-                "messageMargin": 28
+                "actorMargin": 40,
+                "messageMargin": 32,
+                "boxMargin": 12,
+                "noteMargin": 12,
+                "mirrorActors": true
+            },
+            "gantt": {
+                "useMaxWidth": false,
+                "barHeight": 24,
+                "barGap": 6,
+                "topPadding": 44,
+                "leftPadding": 75,
+                "fontSize": 12,
+                "sectionFontSize": 13
+            },
+            "class": {
+                "htmlLabels": false,
+                "useMaxWidth": false,
+                "padding": 14
+            },
+            "state": {
+                "useMaxWidth": false,
+                "dividerMargin": 12,
+                "sizeUnit": 6,
+                "padding": 10
+            },
+            "er": {
+                "useMaxWidth": false,
+                "layoutDirection": "TB",
+                "entityPadding": 14,
+                "fontSize": 13
+            },
+            "pie": {
+                "useMaxWidth": false,
+                "textPosition": 0.7
+            },
+            "mindmap": {
+                "useMaxWidth": false,
+                "padding": 14
+            },
+            "timeline": {
+                "useMaxWidth": false,
+                "padding": 14
+            },
+            "gitGraph": {
+                "useMaxWidth": false,
+                "mainBranchName": "main",
+                "showBranches": true,
+                "showCommitLabel": true
+            },
+            "journey": {
+                "useMaxWidth": false
+            },
+            "quadrantChart": {
+                "useMaxWidth": false
+            },
+            "xyChart": {
+                "useMaxWidth": false
+            },
+            "kanban": {
+                "useMaxWidth": false
+            },
+            "architecture": {
+                "useMaxWidth": false
             },
             "themeVariables": {
+                "darkMode": $isDark,
                 "fontFamily": "sans-serif",
-                "fontSize": "16px",
+                "fontSize": "15px",
 
                 "primaryColor": "$primaryColor",
                 "primaryTextColor": "$onPrimary",
@@ -624,6 +808,7 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
 
                 "lineColor": "$onSurfaceVariant",
                 "textColor": "$onSurface",
+                "titleColor": "$onSurface",
                 "edgeLabelBackground": "$surfaceContainerHigh",
 
                 "nodeBkg": "$primaryColor",
@@ -637,11 +822,80 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
                 "actorLineColor": "$outlineVariant",
                 "signalColor": "$onSurfaceVariant",
                 "signalTextColor": "$onSurface",
+                "activationBkgColor": "$secondaryColor",
+                "activationBorderColor": "$secondaryBorder",
+                "noteBkgColor": "$tertiaryColor",
+                "noteBorderColor": "$tertiaryBorder",
+                "noteTextColor": "$onTertiary",
+                "labelBoxBkgColor": "$surfaceContainerHigh",
+                "labelBoxBorderColor": "$outlineVariant",
+                "labelTextColor": "$onSurface",
+                "loopTextColor": "$onSurface",
+
+                "classText": "$onSurface",
+                "attributeBackgroundColorOdd": "$surfaceContainerLow",
+                "attributeBackgroundColorEven": "$surfaceContainer",
 
                 "taskBorderColor": "$primaryBorder",
                 "taskBkgColor": "$primaryColor",
                 "taskTextLightColor": "$onPrimary",
                 "taskTextDarkColor": "$onSurface",
+                "activeTaskBkgColor": "$secondaryColor",
+                "activeTaskBorderColor": "$secondaryBorder",
+                "doneTaskBkgColor": "$surfaceContainerHigh",
+                "doneTaskBorderColor": "$outlineVariant",
+                "critBkgColor": "$errorColor",
+                "critBorderColor": "$errorColor",
+                "sectionBkgColor": "$surfaceContainerLow",
+                "altSectionBkgColor": "$surfaceContainer",
+                "gridColor": "$outlineVariant",
+                "todayLineColor": "$errorColor",
+
+                "pie1": "$pie1",
+                "pie2": "$pie2",
+                "pie3": "$pie3",
+                "pie4": "$pie4",
+                "pie5": "$pie5",
+                "pie6": "$pie6",
+                "pie7": "$pie7",
+                "pie8": "$pie8",
+                "pieStrokeColor": "$background",
+                "pieStrokeWidth": "2px",
+                "pieTitleTextColor": "$onSurface",
+                "pieSectionTextColor": "$background",
+                "pieLegendTextColor": "$onSurface",
+                "pieOuterStrokeColor": "transparent",
+
+                "cScale0": "$primaryColor",
+                "cScale1": "$secondaryColor",
+                "cScale2": "$tertiaryColor",
+                "cScale3": "$surfaceContainerHigh",
+                "cScale4": "$primaryColor",
+                "cScale5": "$secondaryColor",
+                "cScale6": "$tertiaryColor",
+                "cScale7": "$surfaceContainerHigh",
+                "cScaleLabel0": "$onPrimary",
+                "cScaleLabel1": "$onSecondary",
+                "cScaleLabel2": "$onTertiary",
+                "cScaleLabel3": "$onSurface",
+                "cScaleLabel4": "$onPrimary",
+                "cScaleLabel5": "$onSecondary",
+                "cScaleLabel6": "$onTertiary",
+                "cScaleLabel7": "$onSurface",
+
+                "git0": "$pie1",
+                "git1": "$pie2",
+                "git2": "$pie3",
+                "git3": "$pie4",
+                "git4": "$pie5",
+                "git5": "$pie6",
+                "git6": "$pie7",
+                "git7": "$pie8",
+                "commitLabelColor": "$onSurface",
+                "commitLabelBackground": "$surfaceContainerHigh",
+                "tagLabelColor": "$onPrimary",
+                "tagLabelBackground": "$primaryColor",
+                "tagLabelBorder": "$primaryBorder",
 
                 "labelColor": "$onSurface",
                 "errorBkgColor": "$errorColor",

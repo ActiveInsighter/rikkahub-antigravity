@@ -124,13 +124,15 @@ internal fun SvgPreviewDialog(
     onDismiss: () -> Unit,
     description: String? = null,
     framed: Boolean = true,
+    containerColor: Color = Color.White,
+    contentColor: Color = Color(0xFF303134),
 ) {
     Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = if (framed) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxSize(),
             shape = if (framed) MaterialTheme.shapes.extraLarge else RectangleShape,
-            color = if (framed) Color.White else Color.Transparent,
-            contentColor = if (framed) Color(0xFF303134) else Color.White,
+            color = if (framed) containerColor else Color.Transparent,
+            contentColor = if (framed) contentColor else Color.White,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 ZoomableSvgBox(
@@ -146,7 +148,7 @@ internal fun SvgPreviewDialog(
                         .zIndex(1f),
                     shape = CircleShape,
                     color = if (framed) {
-                        Color(0xFF303134).copy(alpha = 0.08f)
+                        contentColor.copy(alpha = 0.08f)
                     } else {
                         Color.Black.copy(alpha = 0.45f)
                     },
@@ -155,7 +157,7 @@ internal fun SvgPreviewDialog(
                         Icon(
                             HugeIcons.Cancel01,
                             contentDescription = stringResource(R.string.update_card_close),
-                            tint = if (framed) Color(0xFF303134) else Color.White,
+                            tint = if (framed) contentColor else Color.White,
                         )
                     }
                 }
