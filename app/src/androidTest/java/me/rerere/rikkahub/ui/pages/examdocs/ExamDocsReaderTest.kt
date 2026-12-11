@@ -86,6 +86,7 @@ import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class ExamDocsReaderTest {
@@ -617,8 +618,8 @@ class ExamDocsReaderTest {
                 val (x1, y1) = points.last().destructured
                 Offset(x1.toFloat() - x0.toFloat(), y1.toFloat() - y0.toFloat())
             }
-            assertTrue(ends.any { it.x == 0f && it.y > 0f })
-            assertTrue(ends.any { it.x > 0f && it.y == 0f })
+            assertTrue(ends.any { abs(it.x) < 0.002f && it.y > 0.02f })
+            assertTrue(ends.any { it.x > 0.02f && abs(it.y) < 0.002f })
         }
     }
 

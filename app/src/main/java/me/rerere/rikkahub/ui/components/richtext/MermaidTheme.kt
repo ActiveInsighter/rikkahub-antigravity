@@ -42,6 +42,9 @@ internal fun mermaidConfig(colorScheme: ColorScheme): String {
         .flowchart-link, .messageLine0, .messageLine1, .transition {
             stroke-linejoin: round;
         }
+        text.journey-section, text.task {
+            fill: $onPrimary;
+        }
         .actor-line {
             stroke-width: 1px;
             stroke-dasharray: 4 4;
@@ -92,6 +95,7 @@ internal fun mermaidConfig(colorScheme: ColorScheme): String {
                 "width": 132
             },
             "gantt": {
+                "useWidth": 640,
                 "fontSize": 13,
                 "sectionFontSize": 13,
                 "leftPadding": 56,
@@ -109,6 +113,10 @@ internal fun mermaidConfig(colorScheme: ColorScheme): String {
                 "width": 500,
                 "height": 340
             },
+            "treemap": {
+                "nodeWidth": 70,
+                "nodeHeight": 34
+            },
             "radar": {
                 "width": 500,
                 "height": 500,
@@ -119,6 +127,7 @@ internal fun mermaidConfig(colorScheme: ColorScheme): String {
             },
             "themeVariables": {
                 "darkMode": $isDark,
+                "dropShadow": "none",
                 "fontFamily": "sans-serif",
                 "fontSize": "16px",
 

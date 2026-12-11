@@ -25,7 +25,7 @@
             const before = path.getPointAtLength(length - 0.2);
             const x = end.x + (end.x - before.x) / 4;
             const y = end.y + (end.y - before.y) / 4;
-            path.setAttribute('d', path.getAttribute('d') + ' L' + x + ',' + y);
+            path.setAttribute('d', path.getAttribute('d') + ' L' + x.toFixed(3) + ',' + y.toFixed(3));
         }
     }
 
