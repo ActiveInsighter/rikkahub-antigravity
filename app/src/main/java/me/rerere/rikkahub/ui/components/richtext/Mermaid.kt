@@ -521,32 +521,26 @@ private object MermaidSvgCompiler {
             <div id="diagram"></div>
             <script>
                 function enhanceMermaidSvg(svg, diagramType, themeVars) {
-                    // 1. Apply rounded corners via SVG attributes (AndroidSVG ignores CSS rx/ry on rects with rx="0")
-                    svg.querySelectorAll('.node rect, .actor, rect.note, rect.entityBox').forEach(function(rect) {
-                        if (rect.closest('.label')) return;
+                    // 1. Ensure edge label background masks are opaque and padded across all diagram types
+                    const maskBg = themeVars.edgeLabelBackground || themeVars.background || '#FFFFFF';
+                    svg.querySelectorAll('.edgeLabel rect.background, .edgeLabel rect, rect.labelBkg, rect.relationshipLabelBox').forEach(function(rect) {
+                        rect.setAttribute('opacity', '1');
+                        rect.style.opacity = '1';
+                        rect.style.fill = maskBg;
                         const w = parseFloat(rect.getAttribute('width') || '0');
                         const h = parseFloat(rect.getAttribute('height') || '0');
-                        if (w <= 4 || h <= 4) return;
-                        const r = Math.min(8, w * 0.22, h * 0.22);
-                        if (r > 0) {
-                            const rs = r.toFixed(1).replace(/\.0$/, '');
-                            rect.setAttribute('rx', rs);
-                            rect.setAttribute('ry', rs);
+                        if (w > 0 && h > 0) {
+                            const x = parseFloat(rect.getAttribute('x') || '0');
+                            const padX = 4;
+                            rect.setAttribute('x', (x - padX).toString());
+                            rect.setAttribute('width', (w + padX * 2).toString());
+                            rect.setAttribute('rx', '4');
+                            rect.setAttribute('ry', '4');
                         }
-                    });
-                    svg.querySelectorAll('.cluster rect').forEach(function(rect) {
-                        rect.setAttribute('rx', '10');
-                        rect.setAttribute('ry', '10');
-                    });
-                    svg.querySelectorAll('.edgeLabel rect, rect.labelBkg').forEach(function(rect) {
-                        rect.setAttribute('rx', '4');
-                        rect.setAttribute('ry', '4');
                     });
 
                     // 2. Harmonize packet-beta nodes & labels with Material 3 theme colors
                     svg.querySelectorAll('rect.packetBlock').forEach(function(rect) {
-                        rect.setAttribute('rx', '4');
-                        rect.setAttribute('ry', '4');
                         if (themeVars.primaryColor) rect.style.fill = themeVars.primaryColor;
                         if (themeVars.primaryBorderColor) rect.style.stroke = themeVars.primaryBorderColor;
                         rect.style.strokeWidth = '1.5px';
@@ -687,11 +681,11 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
             "startOnLoad": false,
             "theme": "base",
             "htmlLabels": false,
-            "themeCSS": ".node rect { rx: 8px; ry: 8px; } .node rect, .node circle, .node ellipse, .node polygon, .node path { stroke-width: 1.5px !important; } .cluster rect { rx: 10px; ry: 10px; stroke-width: 1.25px !important; } .edgePath .path, .flowchart-link { stroke-width: 1.6px !important; stroke-linecap: round; stroke-linejoin: round; } .edgeLabel rect, .labelBkg { rx: 4px; ry: 4px; } .relationshipLine { stroke-width: 1.5px !important; } .entityBox { stroke-width: 1.5px !important; }",
+            "themeCSS": ".node rect, .node circle, .node ellipse, .node polygon, .node path { stroke-width: 1.5px !important; } .cluster rect { stroke-width: 1.25px !important; } .edgePath .path, .flowchart-link { stroke-width: 1.6px !important; stroke-linecap: round; stroke-linejoin: round; } .edgeLabel rect, .edgeLabel .background, .labelBkg, .relationshipLabelBox { opacity: 1 !important; } .relationshipLine { stroke-width: 1.5px !important; } .entityBox { stroke-width: 1.5px !important; }",
             "flowchart": {
                 "htmlLabels": false,
                 "curve": "basis",
-                "padding": 12,
+                "padding": 8,
                 "nodeSpacing": 28,
                 "rankSpacing": 36,
                 "diagramPadding": 12,
@@ -721,8 +715,7 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
             },
             "state": {
                 "useMaxWidth": false,
-                "padding": 10,
-                "radius": 8
+                "padding": 10
             },
             "class": {
                 "useMaxWidth": false
@@ -757,7 +750,7 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
             },
             "themeVariables": {
                 "fontFamily": "sans-serif",
-                "fontSize": "15px",
+                "fontSize": "14px",
 
                 "primaryColor": "$primaryColor",
                 "primaryTextColor": "$onPrimary",
@@ -777,7 +770,7 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
 
                 "lineColor": "$onSurfaceVariant",
                 "textColor": "$onSurface",
-                "edgeLabelBackground": "$surfaceContainerHigh",
+                "edgeLabelBackground": "$surfaceContainerLow",
 
                 "nodeBkg": "$primaryColor",
                 "nodeBorder": "$primaryBorder",
