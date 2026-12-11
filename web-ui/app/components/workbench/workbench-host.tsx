@@ -96,7 +96,7 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
       <pre id="error"></pre>
     </div>
     <script type="module">
-      import mermaid from "https://esm.sh/mermaid@11";
+      import mermaid from "https://esm.sh/mermaid@12.4.1";
 
       const source = decodeURIComponent("${encodedCode}");
       const diagram = document.getElementById("diagram");
@@ -105,6 +105,11 @@ function CodePreviewPanel({ panel }: { panel: WorkbenchPanel }) {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "loose",
+        htmlLabels: false,
+        flowchart: {
+          htmlLabels: false,
+          useMaxWidth: true,
+        },
       });
 
       try {

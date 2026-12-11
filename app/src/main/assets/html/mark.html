@@ -11,6 +11,9 @@
     <!-- Highlight.js for syntax highlighting -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/atom-one-dark.min.css">
 
+    <!-- Local Mermaid v12.4.1 bundle (offline, instant load) -->
+    <script src="https://rikkahub.local/assets/html/mermaid.min.js"></script>
+
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
@@ -150,10 +153,120 @@
             overflow-x: auto;
         }
 
-        /* Mermaid diagrams */
+        /* Mermaid diagrams (pure SVG) */
         .mermaid {
             text-align: center;
             margin: 16px 0;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .mermaid svg {
+            max-width: 100%;
+            height: auto;
+            display: inline-block;
+            cursor: zoom-in;
+        }
+
+        .mermaid-error {
+            text-align: left;
+            background: {{SURFACE_VARIANT_COLOR}};
+            color: {{ON_SURFACE_VARIANT_COLOR}};
+            border: 1px solid {{OUTLINE_VARIANT_COLOR}};
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 85%;
+            overflow-x: auto;
+        }
+
+        /* Fullscreen interactive SVG viewer */
+        .mermaid-viewer {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: {{BACKGROUND_COLOR}};
+            flex-direction: column;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .mermaid-viewer.open {
+            display: flex;
+        }
+
+        .mermaid-viewer-stage {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .mermaid-viewer-canvas {
+            transform-origin: center center;
+            will-change: transform;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        .mermaid-viewer-canvas svg {
+            max-width: 92vw;
+            max-height: 82vh;
+            width: auto;
+            height: auto;
+            display: block;
+        }
+
+        .mermaid-viewer-toolbar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: {{SURFACE_VARIANT_COLOR}};
+            border: 1px solid {{OUTLINE_VARIANT_COLOR}};
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+            z-index: 10000;
+        }
+
+        .mermaid-viewer-btn {
+            appearance: none;
+            border: none;
+            background: transparent;
+            color: {{ON_BACKGROUND_COLOR}};
+            font-size: 14px;
+            font-weight: 600;
+            min-width: 36px;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mermaid-viewer-btn:active {
+            opacity: 0.7;
+        }
+
+        .mermaid-viewer-zoom-label {
+            font-size: 12px;
+            color: {{ON_SURFACE_VARIANT_COLOR}};
+            min-width: 46px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
         }
 
         /* Task lists */
@@ -170,6 +283,18 @@
 </head>
 <body>
     <div id="content"></div>
+    <div id="mermaid-viewer" class="mermaid-viewer" aria-hidden="true">
+        <div id="mermaid-viewer-stage" class="mermaid-viewer-stage">
+            <div id="mermaid-viewer-canvas" class="mermaid-viewer-canvas"></div>
+        </div>
+        <div class="mermaid-viewer-toolbar">
+            <button type="button" class="mermaid-viewer-btn" id="mermaid-zoom-out" aria-label="Zoom out">−</button>
+            <span class="mermaid-viewer-zoom-label" id="mermaid-zoom-label">100%</span>
+            <button type="button" class="mermaid-viewer-btn" id="mermaid-zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" class="mermaid-viewer-btn" id="mermaid-zoom-reset" aria-label="Reset zoom">1:1</button>
+            <button type="button" class="mermaid-viewer-btn" id="mermaid-zoom-close" aria-label="Close">✕</button>
+        </div>
+    </div>
 
     <script type="module">
         // Import markdown-it and plugins using esm.sh
@@ -181,8 +306,8 @@
         // mhchem 扩展: 支持 \ce{} 等化学公式语法
         import 'https://esm.sh/katex@0.16.8/dist/contrib/mhchem.mjs';
         import hljs from 'https://esm.sh/highlight.js@11.9.0';
-        import mermaid from 'https://esm.sh/mermaid@10.6.1';
         import { Base64 } from 'https://esm.sh/js-base64@3.7.5';
+        const mermaid = window.mermaid;
 
         // Configure markdown-it
         const md = new MarkdownIt({
@@ -226,20 +351,179 @@
             const info = token.info ? md.utils.unescapeAll(token.info).trim() : '';
 
             if (info === 'mermaid') {
-                const id = 'mermaid-' + Math.random().toString(36).substr(2, 9);
-                return `<div class="mermaid" id="${id}">${token.content.trim()}</div>\n`;
+                const id = 'mermaid-' + Math.random().toString(36).slice(2, 11);
+                return `<div class="mermaid" id="${id}">${md.utils.escapeHtml(token.content.trim())}</div>\n`;
             }
 
             return defaultFenceRenderer(tokens, idx, options, env, renderer);
         };
 
-        // Configure mermaid
-        mermaid.initialize({
-            startOnLoad: false,
-            theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
-            securityLevel: 'loose',
-            fontFamily: 'inherit'
+        // Detect dark theme from injected Material 3 background color luminance
+        function detectDarkTheme() {
+            const bg = '{{BACKGROUND_COLOR}}'.trim();
+            const hexMatch = /^#([0-9a-f]{6})$/i.exec(bg);
+            if (hexMatch) {
+                const n = parseInt(hexMatch[1], 16);
+                const r = (n >> 16) & 255;
+                const g = (n >> 8) & 255;
+                const b = n & 255;
+                const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+                return luminance < 0.5;
+            }
+            return window.matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+
+        // Configure mermaid for crisp pure-SVG rendering
+        if (mermaid) {
+            mermaid.initialize({
+                startOnLoad: false,
+                theme: detectDarkTheme() ? 'dark' : 'default',
+                securityLevel: 'loose',
+                fontFamily: 'inherit',
+                htmlLabels: false,
+                flowchart: {
+                    htmlLabels: false,
+                    useMaxWidth: true
+                },
+                sequence: {
+                    useMaxWidth: true
+                }
+            });
+        }
+
+        // Fullscreen vector SVG viewer (pinch-to-zoom, pan, double-tap, toolbar)
+        const viewer = document.getElementById('mermaid-viewer');
+        const viewerStage = document.getElementById('mermaid-viewer-stage');
+        const viewerCanvas = document.getElementById('mermaid-viewer-canvas');
+        const zoomLabel = document.getElementById('mermaid-zoom-label');
+        const btnZoomOut = document.getElementById('mermaid-zoom-out');
+        const btnZoomIn = document.getElementById('mermaid-zoom-in');
+        const btnZoomReset = document.getElementById('mermaid-zoom-reset');
+        const btnZoomClose = document.getElementById('mermaid-zoom-close');
+
+        const viewerState = {
+            scale: 1,
+            tx: 0,
+            ty: 0,
+            minScale: 0.5,
+            maxScale: 8,
+            pointers: new Map(),
+            lastTapTime: 0,
+            pinchStartDist: 0,
+            pinchStartScale: 1,
+            panStartX: 0,
+            panStartY: 0,
+            panBaseTx: 0,
+            panBaseTy: 0
+        };
+
+        function applyViewerTransform() {
+            viewerCanvas.style.transform = `translate3d(${viewerState.tx}px, ${viewerState.ty}px, 0) scale(${viewerState.scale})`;
+            zoomLabel.textContent = Math.round(viewerState.scale * 100) + '%';
+        }
+
+        function resetViewerTransform() {
+            viewerState.scale = 1;
+            viewerState.tx = 0;
+            viewerState.ty = 0;
+            applyViewerTransform();
+        }
+
+        function setViewerScale(nextScale) {
+            viewerState.scale = Math.min(viewerState.maxScale, Math.max(viewerState.minScale, nextScale));
+            applyViewerTransform();
+        }
+
+        function openMermaidViewer(svgElement) {
+            const cloned = svgElement.cloneNode(true);
+            cloned.removeAttribute('style');
+            viewerCanvas.innerHTML = '';
+            viewerCanvas.appendChild(cloned);
+            resetViewerTransform();
+            viewer.classList.add('open');
+            viewer.setAttribute('aria-hidden', 'false');
+        }
+
+        function closeMermaidViewer() {
+            viewer.classList.remove('open');
+            viewer.setAttribute('aria-hidden', 'true');
+            viewerCanvas.innerHTML = '';
+            viewerState.pointers.clear();
+        }
+
+        btnZoomIn.addEventListener('click', () => setViewerScale(viewerState.scale * 1.3));
+        btnZoomOut.addEventListener('click', () => setViewerScale(viewerState.scale / 1.3));
+        btnZoomReset.addEventListener('click', resetViewerTransform);
+        btnZoomClose.addEventListener('click', closeMermaidViewer);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && viewer.classList.contains('open')) {
+                closeMermaidViewer();
+            }
         });
+
+        viewerStage.addEventListener('wheel', (e) => {
+            if (!viewer.classList.contains('open')) return;
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+            setViewerScale(viewerState.scale * factor);
+        }, { passive: false });
+
+        viewerStage.addEventListener('pointerdown', (e) => {
+            viewerStage.setPointerCapture(e.pointerId);
+            viewerState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (viewerState.pointers.size === 1) {
+                const now = Date.now();
+                if (now - viewerState.lastTapTime < 280) {
+                    if (Math.abs(viewerState.scale - 1) < 0.1) {
+                        setViewerScale(2.2);
+                    } else {
+                        resetViewerTransform();
+                    }
+                    viewerState.lastTapTime = 0;
+                } else {
+                    viewerState.lastTapTime = now;
+                }
+                viewerState.panStartX = e.clientX;
+                viewerState.panStartY = e.clientY;
+                viewerState.panBaseTx = viewerState.tx;
+                viewerState.panBaseTy = viewerState.ty;
+            } else if (viewerState.pointers.size === 2) {
+                const pts = Array.from(viewerState.pointers.values());
+                viewerState.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+                viewerState.pinchStartScale = viewerState.scale;
+            }
+        });
+
+        viewerStage.addEventListener('pointermove', (e) => {
+            if (!viewerState.pointers.has(e.pointerId)) return;
+            viewerState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (viewerState.pointers.size === 1) {
+                viewerState.tx = viewerState.panBaseTx + (e.clientX - viewerState.panStartX);
+                viewerState.ty = viewerState.panBaseTy + (e.clientY - viewerState.panStartY);
+                applyViewerTransform();
+            } else if (viewerState.pointers.size === 2) {
+                const pts = Array.from(viewerState.pointers.values());
+                const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                setViewerScale(viewerState.pinchStartScale * (dist / viewerState.pinchStartDist));
+            }
+        });
+
+        function handlePointerEnd(e) {
+            viewerState.pointers.delete(e.pointerId);
+            if (viewerState.pointers.size === 1) {
+                const remaining = Array.from(viewerState.pointers.values())[0];
+                viewerState.panStartX = remaining.x;
+                viewerState.panStartY = remaining.y;
+                viewerState.panBaseTx = viewerState.tx;
+                viewerState.panBaseTy = viewerState.ty;
+            }
+        }
+
+        viewerStage.addEventListener('pointerup', handlePointerEnd);
+        viewerStage.addEventListener('pointercancel', handlePointerEnd);
 
         // The markdown content to render (base64 encoded)
         const markdownBase64 = `{{MARKDOWN_BASE64}}`;
@@ -259,12 +543,28 @@
                 const html = md.render(markdownContent);
                 document.getElementById('content').innerHTML = html;
 
-                // Render mermaid diagrams
+                // Render mermaid diagrams as pure SVG
                 const mermaidElements = document.querySelectorAll('.mermaid');
-                if (mermaidElements.length > 0) {
-                    await mermaid.run({
-                        nodes: mermaidElements
-                    });
+                if (mermaid && mermaidElements.length > 0) {
+                    let index = 0;
+                    for (const el of mermaidElements) {
+                        const source = el.textContent.trim();
+                        if (!source) continue;
+                        try {
+                            const svgId = `mermaid-svg-${index++}`;
+                            const { svg } = await mermaid.render(svgId, source);
+                            el.innerHTML = svg;
+                            const svgEl = el.querySelector('svg');
+                            if (svgEl) {
+                                svgEl.style.maxWidth = '100%';
+                                svgEl.style.height = 'auto';
+                                svgEl.addEventListener('click', () => openMermaidViewer(svgEl));
+                            }
+                        } catch (err) {
+                            console.warn('Mermaid render error:', err);
+                            el.innerHTML = `<pre class="mermaid-error"><code>${md.utils.escapeHtml(source)}</code></pre>`;
+                        }
+                    }
                 }
 
                 // Render KaTeX math
