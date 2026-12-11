@@ -169,6 +169,10 @@ internal fun mermaidConfig(colorScheme: ColorScheme): String {
                 "taskTextDarkColor": "$onSurface",
 
                 "labelColor": "$onSurface",
+                "emSwimlaneBackgroundOdd": "$surfaceContainerLow",
+                "emSwimlaneBackgroundStroke": "$outlineVariant",
+                "emRelationStroke": "$onSurfaceVariant",
+                "emArrowhead": "$onSurfaceVariant",
                 "packet": {
                     "byteFontSize": "12px",
                     "labelFontSize": "15px",

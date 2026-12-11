@@ -29,6 +29,38 @@
         }
     }
 
+    function replaceHtmlLabels(svg) {
+        // These renderers emit HTML labels even when htmlLabels is disabled.
+        for (const foreign of svg.querySelectorAll('.em-box > foreignObject, .venn-text-node-fo')) {
+            const label = foreign.querySelector('span');
+            if (!label) continue;
+
+            const { fontFamily, fontSize, fontWeight, color } = getComputedStyle(label);
+            const lineHeight = parseFloat(fontSize) * 1.2;
+            const width = foreign.width.baseVal.value;
+            const height = foreign.height.baseVal.value;
+            const centerX = foreign.x.baseVal.value + width / 2;
+            const centerY = foreign.y.baseVal.value + height / 2;
+            const group = document.createElementNS(svg.namespaceURI, 'g');
+            group.setAttribute('fill', color);
+            group.setAttribute('font-family', fontFamily);
+            group.setAttribute('font-size', fontSize);
+            group.setAttribute('text-anchor', 'middle');
+            label.innerText.trim().split(/\n+/).forEach((line, index) => {
+                const text = document.createElementNS(svg.namespaceURI, 'text');
+                text.setAttribute('y', index * lineHeight);
+                text.setAttribute('font-weight', index === 0 && label.querySelector('b') ? 'bold' : fontWeight);
+                text.textContent = line;
+                group.append(text);
+            });
+            foreign.replaceWith(group);
+            const bounds = group.getBBox();
+            const scale = Math.min(1, width / (bounds.width || 1), height / (bounds.height || 1));
+            const y = centerY - (bounds.y + bounds.height / 2) * scale;
+            group.setAttribute('transform', 'translate(' + centerX + ' ' + y + ') scale(' + scale + ')');
+        }
+    }
+
     function fitPacket(svg) {
         const fields = Array.from(svg.querySelectorAll('rect.packetBlock'));
         if (!fields.length) return;
@@ -68,6 +100,7 @@
             roundRectangles(svg, 'rect.packetBlock, rect.task', 4);
             if (rendered.diagramType === 'block') polishBlockArrows(svg);
             if (rendered.diagramType === 'packet') fitPacket(svg);
+            replaceHtmlLabels(svg);
 
             const box = svg.viewBox.baseVal;
             const bounds = svg.getBoundingClientRect();
