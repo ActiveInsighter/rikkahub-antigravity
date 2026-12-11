@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -52,6 +53,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.imageLoader
 import coil3.request.SuccessResult
 import coil3.toBitmap
@@ -64,14 +67,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Download01
 import me.rerere.hugeicons.stroke.View
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.utils.exportImage
+import me.rerere.rikkahub.utils.toCssHex
 import me.rerere.ui.toast.ToastType
 import me.rerere.ui.webview.WEB_VIEW_ASSET_URL
 import me.rerere.ui.webview.WEB_VIEW_BASE_URL
+import me.rerere.ui.webview.WebContent
+import me.rerere.ui.webview.WebViewState
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -79,6 +86,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import me.rerere.ui.webview.WebView as ComposeWebView
 
 private const val INLINE_MAX_HEIGHT = 680
 private const val RENDER_TIMEOUT_MS = 12_000L
@@ -245,6 +253,7 @@ internal fun MermaidPreview(
                 SvgArtwork(
                     model = diagram.svgBytes,
                     description = null,
+                    renderToBitmap = false,
                     modifier = Modifier
                         .fillMaxSize()
                         .clickable { onClick?.invoke() ?: run { showFullscreen = true } },
@@ -289,11 +298,22 @@ internal fun MermaidPreviewDialog(state: MermaidPreviewState, onDismiss: () -> U
 
     val diagram = state.diagram
     if (diagram != null) {
-        SvgPreviewDialog(
-            model = diagram.svgBytes,
-            onDismiss = onDismiss,
-            framed = true,
-        )
+        Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    ZoomableMermaidSvg(diagram, Modifier.fillMaxSize())
+                    IconButton(
+                        modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp),
+                        onClick = onDismiss,
+                    ) {
+                        Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.update_card_close))
+                    }
+                }
+            }
+        }
     } else {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -309,6 +329,47 @@ internal fun MermaidPreviewDialog(state: MermaidPreviewState, onDismiss: () -> U
             }
         }
     }
+}
+
+@Composable
+internal fun ZoomableMermaidSvg(diagram: MermaidDiagram, modifier: Modifier = Modifier) {
+    val background = MaterialTheme.colorScheme.surface
+    val state = remember(diagram, background) {
+        // Display the cached SVG directly so pinch zoom can redraw it at any scale.
+        val html = """
+            <!doctype html>
+            <html>
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+                <style>
+                    html, body { height: 100%; margin: 0; }
+                    body { display: grid; place-items: center; background: ${background.toCssHex()}; }
+                    svg { max-width: 100%; max-height: 100%; width: auto; height: auto; pointer-events: none; }
+                </style>
+            </head>
+            <body>${diagram.svg}</body>
+            </html>
+        """.trimIndent()
+        WebViewState(initialContent = WebContent.Data(data = html, mimeType = "text/html")) {
+            builtInZoomControls = true
+            displayZoomControls = false
+            useWideViewPort = true
+            allowFileAccess = false
+            allowContentAccess = false
+            blockNetworkLoads = true
+        }.apply {
+            javaScriptEnabled = false
+        }
+    }
+    ComposeWebView(
+        state = state,
+        modifier = modifier,
+        onCreated = { it.setBackgroundColor(background.toArgb()) },
+        showLoadingIndicator = false,
+        reuseView = false,
+    )
 }
 
 private suspend fun exportMermaidDiagramToPng(
@@ -587,6 +648,8 @@ private fun mermaidConfig(colorScheme: ColorScheme): String {
         {
             "startOnLoad": false,
             "theme": "base",
+            "securityLevel": "strict",
+            "suppressErrorRendering": true,
             "htmlLabels": false,
             "themeCSS": ".node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .edgePath .path { stroke-width: 1.5px !important; }",
             "flowchart": {

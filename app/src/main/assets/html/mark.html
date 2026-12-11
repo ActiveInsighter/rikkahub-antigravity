@@ -154,6 +154,18 @@
         .mermaid {
             text-align: center;
             margin: 16px 0;
+            overflow-x: auto;
+        }
+
+        .mermaid > svg {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            margin-inline: auto;
+        }
+
+        .mermaid > pre {
+            text-align: start;
         }
 
         /* Task lists */
@@ -181,7 +193,6 @@
         // mhchem 扩展: 支持 \ce{} 等化学公式语法
         import 'https://esm.sh/katex@0.16.8/dist/contrib/mhchem.mjs';
         import hljs from 'https://esm.sh/highlight.js@11.9.0';
-        import mermaid from 'https://esm.sh/mermaid@10.6.1';
         import { Base64 } from 'https://esm.sh/js-base64@3.7.5';
 
         // Configure markdown-it
@@ -225,21 +236,51 @@
             const token = tokens[idx];
             const info = token.info ? md.utils.unescapeAll(token.info).trim() : '';
 
-            if (info === 'mermaid') {
-                const id = 'mermaid-' + Math.random().toString(36).substr(2, 9);
-                return `<div class="mermaid" id="${id}">${token.content.trim()}</div>\n`;
+            if (info.toLowerCase() === 'mermaid') {
+                return `<div class="mermaid"><pre><code>${md.utils.escapeHtml(token.content)}</code></pre></div>\n`;
             }
 
             return defaultFenceRenderer(tokens, idx, options, env, renderer);
         };
 
-        // Configure mermaid
-        mermaid.initialize({
-            startOnLoad: false,
-            theme: window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
-            securityLevel: 'loose',
-            fontFamily: 'inherit'
-        });
+        async function renderMermaidDiagrams(content) {
+            const sources = content.querySelectorAll('.mermaid > pre > code');
+            if (sources.length === 0) return;
+
+            try {
+                // Render ordinary Markdown without loading the Mermaid bundle.
+                await new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = '{{ASSET_URL}}/html/mermaid.min.js';
+                    script.onload = resolve;
+                    script.onerror = reject;
+                    document.head.append(script);
+                });
+                window.mermaid.initialize({
+                    startOnLoad: false,
+                    theme: '{{MERMAID_THEME}}',
+                    securityLevel: 'strict',
+                    htmlLabels: false,
+                    suppressErrorRendering: true,
+                    fontFamily: 'sans-serif'
+                });
+            } catch (error) {
+                console.warn('Could not load Mermaid:', error);
+                return;
+            }
+
+            for (const [index, source] of Array.from(sources).entries()) {
+                // Leave a frame for the document to paint between diagrams.
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                const container = source.parentElement.parentElement;
+                try {
+                    const { svg } = await window.mermaid.render('markdown-mermaid-' + index, source.textContent);
+                    container.innerHTML = svg;
+                } catch (error) {
+                    console.warn('Could not render Mermaid diagram:', error);
+                }
+            }
+        }
 
         // The markdown content to render (base64 encoded)
         const markdownBase64 = `{{MARKDOWN_BASE64}}`;
@@ -253,19 +294,12 @@
         markdownContent = markdownContent.replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$');
 
         // Render markdown with markdown-it
-        async function renderMarkdown() {
+        function renderMarkdown() {
             try {
                 // Process with markdown-it
                 const html = md.render(markdownContent);
-                document.getElementById('content').innerHTML = html;
-
-                // Render mermaid diagrams
-                const mermaidElements = document.querySelectorAll('.mermaid');
-                if (mermaidElements.length > 0) {
-                    await mermaid.run({
-                        nodes: mermaidElements
-                    });
-                }
+                const content = document.getElementById('content');
+                content.innerHTML = html;
 
                 // Render KaTeX math
                 document.querySelectorAll('.math.inline').forEach(el => {
@@ -298,6 +332,8 @@
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
                 });
+
+                void renderMermaidDiagrams(content);
             } catch (error) {
                 console.error('Error rendering markdown:', error);
                 document.getElementById('content').innerHTML = '<p>Error rendering markdown content: ' + error.message + '</p>';

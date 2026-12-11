@@ -48,9 +48,14 @@ import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.rikkahub.R
 
 @Composable
-internal fun SvgArtwork(model: Any, description: String?, modifier: Modifier = Modifier) {
+internal fun SvgArtwork(
+    model: Any,
+    description: String?,
+    modifier: Modifier = Modifier,
+    renderToBitmap: Boolean = true,
+) {
     AsyncImage(
-        model = rememberSvgRequest(model),
+        model = rememberSvgRequest(model, renderToBitmap = renderToBitmap),
         contentDescription = description,
         contentScale = ContentScale.Fit,
         modifier = modifier,
@@ -165,10 +170,14 @@ internal fun SvgPreviewDialog(
 }
 
 @Composable
-private fun rememberSvgRequest(model: Any, maxSizePx: Int? = null): ImageRequest {
+private fun rememberSvgRequest(
+    model: Any,
+    maxSizePx: Int? = null,
+    renderToBitmap: Boolean = true,
+): ImageRequest {
     val context = LocalContext.current
-    return remember(context, model, maxSizePx) {
-        buildSvgImageRequest(context, model, maxSizePx)
+    return remember(context, model, maxSizePx, renderToBitmap) {
+        buildSvgImageRequest(context, model, maxSizePx, renderToBitmap)
     }
 }
 
@@ -177,6 +186,7 @@ internal fun buildSvgImageRequest(
     context: Context,
     model: Any,
     maxSizePx: Int? = null,
+    renderToBitmap: Boolean = true,
 ): ImageRequest = ImageRequest.Builder(context)
     .data(model)
     .diskCachePolicy(CachePolicy.ENABLED)
@@ -188,6 +198,6 @@ internal fun buildSvgImageRequest(
         }
     }
     .decoderFactory { result, options, _ ->
-        SvgDecoder(result.source, options, parser = compatibleSvgParser, renderToBitmap = true)
+        SvgDecoder(result.source, options, parser = compatibleSvgParser, renderToBitmap = renderToBitmap)
     }
     .build()

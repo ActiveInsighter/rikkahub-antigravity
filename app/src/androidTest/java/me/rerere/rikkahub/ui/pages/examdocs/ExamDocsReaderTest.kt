@@ -68,13 +68,18 @@ import me.rerere.rikkahub.data.examdocs.ExamDocQuickEntry
 import me.rerere.rikkahub.data.examdocs.builtInDocsSites
 import me.rerere.rikkahub.data.examdocs.examDocsPageUrl
 import me.rerere.rikkahub.data.examdocs.prepareExamDocsDocument
+import me.rerere.rikkahub.ui.components.richtext.MermaidPreview
+import me.rerere.rikkahub.ui.components.richtext.MermaidPreviewState
 import me.rerere.rikkahub.ui.components.richtext.SvgPreview
+import me.rerere.rikkahub.ui.components.richtext.rememberMermaidPreviewState
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.components.ui.RikkaMultiLevelBottomSheet
 import me.rerere.rikkahub.ui.components.ui.rememberRikkaBottomSheetState
 import me.rerere.rikkahub.ui.components.ui.rememberRikkaSheetNavigator
 import me.rerere.rikkahub.ui.context.LocalSettings
+import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.ui.toast.rememberToasterState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.io.File
@@ -528,6 +533,29 @@ class ExamDocsReaderTest {
         compose.onNodeWithText("Measure the distance.").assertIsDisplayed()
         compose.onNodeWithContentDescription("关闭词卡").performClick()
         compose.onNodeWithText("Measure the distance.").assertDoesNotExist()
+    }
+
+    @Test
+    fun compilesMermaidFlowchartToSvgWithNativeText() {
+        lateinit var preview: MermaidPreviewState
+        compose.setContent {
+            MaterialExpressiveTheme(colorScheme = darkColorScheme()) {
+                CompositionLocalProvider(LocalToaster provides rememberToasterState()) {
+                    val state = rememberMermaidPreviewState("flowchart LR\nA[输入] --> B[输出]")
+                    SideEffect { preview = state }
+                    MermaidPreview(state, onExportReady = {})
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 20_000) { preview.diagram != null || preview.failed }
+        compose.runOnIdle {
+            val svg = checkNotNull(preview.diagram).svg
+            assertTrue(svg.startsWith("<svg"))
+            assertTrue(svg.contains("viewBox="))
+            assertTrue(svg.contains("<text"))
+            assertTrue(svg.contains("输出"))
+            assertTrue(!svg.contains("<foreignObject", ignoreCase = true))
+        }
     }
 
     @Test

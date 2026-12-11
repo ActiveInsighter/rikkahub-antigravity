@@ -760,8 +760,8 @@ private fun MermaidModalSheet(
         ) {
             when {
                 diagram != null -> {
-                    ZoomableSvgBox(
-                        model = diagram.svgBytes,
+                    ZoomableMermaidSvg(
+                        diagram = diagram,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
