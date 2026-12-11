@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -48,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -80,7 +77,6 @@ import me.rerere.ui.webview.WEB_VIEW_BASE_URL
 import me.rerere.ui.webview.WebContent
 import me.rerere.ui.webview.WebViewState
 import org.json.JSONObject
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
@@ -580,136 +576,8 @@ private object MermaidSvgCompiler {
         </head>
         <body>
             <div id="diagram"></div>
-            <script>
-                window.renderMermaid = async function(id, configJson, code) {
-                    const container = document.querySelector('#diagram');
-                    try {
-                        const config = JSON.parse(configJson);
-                        mermaid.initialize(config);
-                        const result = await mermaid.render('mermaid-svg-' + id, code.trim());
-                        container.innerHTML = result.svg;
-                        const svg = container.querySelector(':scope > svg');
-                        const box = svg.viewBox.baseVal;
-                        const bounds = svg.getBoundingClientRect();
-                        const width = box.width || bounds.width;
-                        const height = box.height || bounds.height;
-                        if (!width || !height) throw new Error('Empty Mermaid diagram');
-                        if (!svg.getAttribute('viewBox')) {
-                            svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
-                        }
-                        svg.setAttribute('width', width);
-                        svg.setAttribute('height', height);
-                        svg.style.removeProperty('max-width');
-                        const html = svg.outerHTML;
-                        container.innerHTML = '';
-                        AndroidInterface.onRendered(id, html, width, height);
-                    } catch (error) {
-                        container.innerHTML = '';
-                        AndroidInterface.onRendered(id, '', 0, 0);
-                    }
-                };
-            </script>
+            <script src="$WEB_VIEW_ASSET_URL/html/mermaid-render.js"></script>
         </body>
         </html>
-    """.trimIndent()
-}
-
-private fun Color.toMermaidCssColor(): String {
-    val r = (red * 255f).roundToInt().coerceIn(0, 255)
-    val g = (green * 255f).roundToInt().coerceIn(0, 255)
-    val b = (blue * 255f).roundToInt().coerceIn(0, 255)
-    return if (alpha >= 0.999f) {
-        String.format(Locale.US, "#%02X%02X%02X", r, g, b)
-    } else {
-        String.format(Locale.US, "rgba(%d,%d,%d,%.3f)", r, g, b, alpha)
-    }
-}
-
-private fun mermaidConfig(colorScheme: ColorScheme): String {
-    val primaryColor = colorScheme.primaryContainer.toMermaidCssColor()
-    val primaryBorder = colorScheme.primary.copy(alpha = 0.45f).toMermaidCssColor()
-    val secondaryColor = colorScheme.secondaryContainer.toMermaidCssColor()
-    val secondaryBorder = colorScheme.secondary.copy(alpha = 0.4f).toMermaidCssColor()
-    val tertiaryColor = colorScheme.tertiaryContainer.toMermaidCssColor()
-    val tertiaryBorder = colorScheme.tertiary.copy(alpha = 0.4f).toMermaidCssColor()
-    val background = colorScheme.background.toMermaidCssColor()
-    val surfaceContainerLow = colorScheme.surfaceContainerLow.toMermaidCssColor()
-    val surfaceContainerHigh = colorScheme.surfaceContainerHigh.toMermaidCssColor()
-    val outlineVariant = colorScheme.outlineVariant.toMermaidCssColor()
-    val onPrimary = colorScheme.onPrimaryContainer.toMermaidCssColor()
-    val onSecondary = colorScheme.onSecondaryContainer.toMermaidCssColor()
-    val onTertiary = colorScheme.onTertiaryContainer.toMermaidCssColor()
-    val onSurface = colorScheme.onSurface.toMermaidCssColor()
-    val onSurfaceVariant = colorScheme.onSurfaceVariant.toMermaidCssColor()
-    val errorColor = colorScheme.error.toMermaidCssColor()
-    val onErrorColor = colorScheme.onError.toMermaidCssColor()
-
-    return """
-        {
-            "startOnLoad": false,
-            "theme": "base",
-            "securityLevel": "strict",
-            "suppressErrorRendering": true,
-            "htmlLabels": false,
-            "themeCSS": ".node rect { rx: 8px; ry: 8px; } .cluster rect { rx: 10px; ry: 10px; } .edgePath .path { stroke-width: 1.5px !important; }",
-            "flowchart": {
-                "htmlLabels": false,
-                "curve": "basis",
-                "padding": 10,
-                "nodeSpacing": 28,
-                "rankSpacing": 34,
-                "useMaxWidth": false
-            },
-            "sequence": {
-                "useMaxWidth": false,
-                "actorMargin": 32,
-                "messageMargin": 28
-            },
-            "themeVariables": {
-                "fontFamily": "sans-serif",
-                "fontSize": "16px",
-
-                "primaryColor": "$primaryColor",
-                "primaryTextColor": "$onPrimary",
-                "primaryBorderColor": "$primaryBorder",
-
-                "secondaryColor": "$secondaryColor",
-                "secondaryTextColor": "$onSecondary",
-                "secondaryBorderColor": "$secondaryBorder",
-
-                "tertiaryColor": "$tertiaryColor",
-                "tertiaryTextColor": "$onTertiary",
-                "tertiaryBorderColor": "$tertiaryBorder",
-
-                "background": "$background",
-                "mainBkg": "$primaryColor",
-                "secondBkg": "$secondaryColor",
-
-                "lineColor": "$onSurfaceVariant",
-                "textColor": "$onSurface",
-                "edgeLabelBackground": "$surfaceContainerHigh",
-
-                "nodeBkg": "$primaryColor",
-                "nodeBorder": "$primaryBorder",
-                "clusterBkg": "$surfaceContainerLow",
-                "clusterBorder": "$outlineVariant",
-
-                "actorBorder": "$primaryBorder",
-                "actorBkg": "$surfaceContainerLow",
-                "actorTextColor": "$onSurface",
-                "actorLineColor": "$outlineVariant",
-                "signalColor": "$onSurfaceVariant",
-                "signalTextColor": "$onSurface",
-
-                "taskBorderColor": "$primaryBorder",
-                "taskBkgColor": "$primaryColor",
-                "taskTextLightColor": "$onPrimary",
-                "taskTextDarkColor": "$onSurface",
-
-                "labelColor": "$onSurface",
-                "errorBkgColor": "$errorColor",
-                "errorTextColor": "$onErrorColor"
-            }
-        }
     """.trimIndent()
 }

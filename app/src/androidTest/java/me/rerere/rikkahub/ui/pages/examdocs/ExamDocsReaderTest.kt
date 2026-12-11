@@ -559,6 +559,70 @@ class ExamDocsReaderTest {
     }
 
     @Test
+    fun compilesCompactMermaidPacketAndDirectionalBlockArrows() {
+        val packetCode = """
+            packet-beta
+            0-5: "000000"
+            6-7: "rs"
+            8-9: "rt"
+            10-11: "rd"
+            12-15: "op1"
+        """.trimIndent()
+        val blockCode = """
+            block-beta
+            columns 2
+            a["A"] space
+            b["B"] c["C"]
+            a --> b
+            b --> c
+        """.trimIndent()
+        lateinit var packet: MermaidPreviewState
+        lateinit var block: MermaidPreviewState
+        compose.setContent {
+            MaterialExpressiveTheme(colorScheme = lightColorScheme()) {
+                CompositionLocalProvider(LocalToaster provides rememberToasterState()) {
+                    val packetState = rememberMermaidPreviewState(packetCode)
+                    val blockState = rememberMermaidPreviewState(blockCode)
+                    SideEffect {
+                        packet = packetState
+                        block = blockState
+                    }
+                    Column {
+                        MermaidPreview(packetState, onExportReady = {})
+                        MermaidPreview(blockState, onExportReady = {})
+                    }
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 30_000) {
+            (packet.diagram != null || packet.failed) && (block.diagram != null || block.failed)
+        }
+        compose.runOnIdle {
+            val packetDiagram = checkNotNull(packet.diagram)
+            assertTrue(packetDiagram.width < 350f)
+            assertTrue(packetDiagram.svg.contains("op1"))
+            assertTrue(packetDiagram.svg.contains("class=\"packetBlock\" rx=\"4\""))
+
+            val blockSvg = checkNotNull(block.diagram).svg
+            assertTrue(blockSvg.contains("markerWidth=\"7\" markerHeight=\"5\""))
+            val paths = Regex("""<path d="([^"]+)"[^>]+marker-end="url\(#[^"]+_block-pointEnd\)"""")
+                .findAll(blockSvg)
+                .map { it.groupValues[1] }
+                .toList()
+            assertEquals(2, paths.size)
+            // Each arrow ends with a short, nonzero segment along the intended axis.
+            val ends = paths.map { path ->
+                val points = Regex("""(-?[0-9.]+),(-?[0-9.]+)""").findAll(path).toList()
+                val (x0, y0) = points[points.lastIndex - 1].destructured
+                val (x1, y1) = points.last().destructured
+                Offset(x1.toFloat() - x0.toFloat(), y1.toFloat() - y0.toFloat())
+            }
+            assertTrue(ends.any { it.x == 0f && it.y > 0f })
+            assertTrue(ends.any { it.x > 0f && it.y == 0f })
+        }
+    }
+
+    @Test
     fun rendersSvgBytesAsAnImage() {
         val svg = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
