@@ -996,6 +996,8 @@ class PocketBaseAgentCloudClient(
     }
 
     private suspend fun wakeConverterBestEffort(session: WorkflowSession) {
+        // The ACPX Worker dispatches on submission. Keep test credentials off production.
+        if (session.baseUrl == me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL) return
         runCatching {
             workflowRepository.executeJsonCancellable(
                 baseUrl = DEFAULT_REMOTE_API_URL,

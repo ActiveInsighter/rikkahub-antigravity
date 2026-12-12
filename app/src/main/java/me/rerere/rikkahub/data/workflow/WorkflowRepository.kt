@@ -42,7 +42,7 @@ private const val PREFS_NAME = "anyworkflow_remote_prefs"
 private const val KEY_SESSION = "session_v1"
 private const val KEY_BASE_URL = "base_url_v1"
 
-const val DEFAULT_POCKETBASE_URL = "https://pb.any1.tech"
+const val DEFAULT_POCKETBASE_URL = "https://rikka-acpx-test.2212148739lbw.workers.dev"
 // AnyWorkflow Remote Worker API (/api/library/*, /api/file-conversion/*, /api/models/catalog/refresh).
 // Note: https://ocr-files.any1.tech only serves public R2 PDF objects (<uuid>.pdf) and returns FILE_NOT_FOUND for /api/*.
 const val DEFAULT_REMOTE_API_URL = "https://file.any1.tech"

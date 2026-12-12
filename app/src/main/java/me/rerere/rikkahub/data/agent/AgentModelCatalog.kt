@@ -30,7 +30,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.uuid.Uuid
 
-private const val URL = "https://rikka-agent-models.2212148739lbw.workers.dev/v1/models"
+private const val URL = "https://rikka-acpx-test.2212148739lbw.workers.dev/v1/models"
 
 // Remote favorites live in settings, but remote model definitions only live in the catalog.
 private const val CATALOG_PREFIX = "b2000000-"
