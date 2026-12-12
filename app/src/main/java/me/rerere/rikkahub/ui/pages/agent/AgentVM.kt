@@ -406,7 +406,7 @@ class AgentVM(
             _errorMessage.value = "请为本对话选择可用模型。原模型可能已下架或停用。"
             return null
         }
-        if (savedModel.value == null) {
+        if (settingsStore.threadModel(conversationId) != current.id) {
             settingsStore.setThreadModel(conversationId, current.id)
             savedModel.value = current.id
         }
