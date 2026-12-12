@@ -49,7 +49,9 @@ import me.rerere.rikkahub.data.agent.isCommandCodeModel
 import me.rerere.rikkahub.data.agent.AgentRepository
 import me.rerere.rikkahub.data.agent.AgentSettingsStore
 import me.rerere.rikkahub.data.agent.AgentUiSettings
-import me.rerere.rikkahub.data.agent.DEFAULT_AGENT_MODELS
+import me.rerere.rikkahub.data.agent.AgentModelCatalog
+import me.rerere.rikkahub.data.agent.withCatalog
+import me.rerere.rikkahub.data.agent.resolveThreadModel
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
 import me.rerere.rikkahub.data.agent.MAX_AGENT_IMAGES
 import me.rerere.rikkahub.data.agent.RemoteAgentSourceInput
@@ -62,8 +64,6 @@ import me.rerere.rikkahub.data.datastore.CODEX_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.COMMAND_CODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.SettingsStore
-import me.rerere.rikkahub.data.datastore.TOP_AGENT_PROVIDER_IDS
-import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.datastore.isClaudeCodeProvider
 import me.rerere.rikkahub.data.model.ChatDraft
@@ -83,6 +83,7 @@ class AgentVM(
     id: String,
     private val repository: AgentRepository,
     private val settingsStore: AgentSettingsStore,
+    private val catalog: AgentModelCatalog,
     private val globalSettingsStore: SettingsStore,
     private val workflowRepository: WorkflowRepository,
     private val gatewayClient: AgentGatewayClient,
@@ -111,8 +112,7 @@ class AgentVM(
     )
     val agentAssistant: StateFlow<Assistant> = _agentAssistant.asStateFlow()
 
-    private val _selectedModel = MutableStateFlow<Model?>(null)
-    val selectedModel: StateFlow<Model?> = _selectedModel.asStateFlow()
+    private val savedModel = MutableStateFlow(settingsStore.threadModel(conversationId))
 
     private val snapshot = MutableStateFlow<AgentConversationSnapshot?>(null)
     private val localGeneration: StateFlow<me.rerere.rikkahub.data.agent.LocalGenerationState?> =
@@ -204,36 +204,20 @@ class AgentVM(
     val uiSettings: StateFlow<AgentUiSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsStore.current)
 
-    private val allowedModelTypes = setOf(ModelType.CHAT, ModelType.AGENT, ModelType.DECISION)
+    val providers = combine(globalSettingsStore.settingsFlow, catalog.entries) { settings, entries ->
+        settings.providers.withCatalog(entries)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val resolvedChatModel: StateFlow<Model?> = combine(
-        _agentAssistant,
-        globalSettingsStore.settingsFlow,
-        _selectedModel,
-    ) { assistant, settings, manual ->
-        val byAssistant = assistant.chatModelId?.let { id ->
-            settings.providers.findModelById(id)?.takeIf { it.type in allowedModelTypes }
-        }
-        val byManual = manual?.let { m ->
-            settings.providers.findModelById(m.id)?.takeIf { it.type in allowedModelTypes }
-        }
-        val fallback = settings.providers
-            .asSequence()
-            .filter { it.enabled }
-            .sortedBy { provider ->
-                val topIdx = TOP_AGENT_PROVIDER_IDS.indexOf(provider.id)
-                if (topIdx >= 0) topIdx else Int.MAX_VALUE
-            }
-            .flatMap { it.models.asSequence() }
-            .firstOrNull { it.type in allowedModelTypes }
-        byAssistant ?: byManual ?: fallback
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val historicalModel = conversation.map { thread ->
+        thread.messageNodes.asReversed().firstOrNull { it.currentMessage.role == MessageRole.ASSISTANT }
+            ?.currentMessage?.modelSnapshot?.modelId
+    }.distinctUntilChanged()
 
-    val selectedModelProvider: StateFlow<ProviderSetting?> = combine(
-        resolvedChatModel,
-        globalSettingsStore.settingsFlow,
-    ) { model, settings ->
-        model?.findProvider(providers = settings.providers, checkOverwrite = false)
+    val resolvedChatModel = combine(providers, savedModel, historicalModel, ::resolveThreadModel)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val selectedModelProvider = combine(resolvedChatModel, providers) { model, all ->
+        model?.findProvider(providers = all, checkOverwrite = false)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val selectedModelCategory: StateFlow<AgentModelCategory> = resolvedChatModel
@@ -249,14 +233,6 @@ class AgentVM(
 
     private val _decisionSchemaJson = MutableStateFlow("")
     val decisionSchemaJson: StateFlow<String> = _decisionSchemaJson.asStateFlow()
-
-    val availableAgentModels: StateFlow<List<String>> = settingsStore.settingsFlow
-        .map { (DEFAULT_AGENT_MODELS + it.customGeminiModels).distinct() }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            (DEFAULT_AGENT_MODELS + settingsStore.current.customGeminiModels).distinct(),
-        )
 
     private val _initialDraft = MutableStateFlow<ChatDraft?>(null)
     val initialDraft: StateFlow<ChatDraft?> = _initialDraft.asStateFlow()
@@ -274,6 +250,7 @@ class AgentVM(
             (session.value != null && snapshot.value?.waitingForMessages == true)
 
     init {
+        refreshCatalog()
         viewModelScope.launch {
             combine(
                 repository.observeConversation(conversationId),
@@ -302,7 +279,6 @@ class AgentVM(
             val draft = repository.getDraft(conversationId)
             _initialDraft.compareAndSet(null, draft ?: ChatDraft())
             _agentAssistant.value = repository.ensureDefaultAssistant().toDomainAssistant()
-            repository.ensureDefaultModels()
         }
     }
 
@@ -319,11 +295,17 @@ class AgentVM(
         }
     }
 
+    fun refreshCatalog(force: Boolean = false) {
+        viewModelScope.launch {
+            if (!catalog.refresh(force) && (force || catalog.entries.value.isEmpty())) {
+                _errorMessage.value = "模型列表刷新失败，可重试或在提供商设置中手动添加模型。"
+            }
+        }
+    }
+
     fun updateAgentModel(model: Model) {
-        _selectedModel.value = model
-        val updated = _agentAssistant.value.copy(chatModelId = model.id)
-        _agentAssistant.value = updated
-        persistAssistant(updated)
+        savedModel.value = model.id
+        settingsStore.setThreadModel(conversationId, model.id)
     }
 
     fun updateAgentAssistant(assistant: Assistant) {
@@ -339,7 +321,7 @@ class AgentVM(
                     id = assistant.id.toString(),
                     name = assistant.name.ifBlank { "Agent" },
                     systemPrompt = assistant.systemPrompt,
-                    modelId = assistant.chatModelId?.toString(),
+                    modelId = null,
                     reasoningLevel = assistant.reasoningLevel.name,
                     temperature = assistant.temperature,
                     isDefault = true,
@@ -352,14 +334,13 @@ class AgentVM(
 
     private fun AgentAssistantEntity.toDomainAssistant(): Assistant {
         val parsedId = runCatching { Uuid.parse(id) }.getOrDefault(DEFAULT_ASSISTANT_ID)
-        val parsedModelId = modelId?.let { runCatching { Uuid.parse(it) }.getOrNull() }
         val parsedReasoning = runCatching { ReasoningLevel.valueOf(reasoningLevel) }
             .getOrDefault(ReasoningLevel.OFF)
         return Assistant(
             id = parsedId,
             name = name,
             systemPrompt = systemPrompt,
-            chatModelId = parsedModelId,
+            chatModelId = null,
             reasoningLevel = parsedReasoning,
             temperature = temperature,
         )
@@ -413,19 +394,25 @@ class AgentVM(
         }
     }
 
-    private fun currentOrFallbackModelEntity(): AgentModelEntity {
+    private fun currentModelEntity(): AgentModelEntity? {
         val model = resolvedChatModel.value
-        val settings = globalSettingsStore.settingsFlow.value
-        val effectiveProvider = model?.findProvider(providers = settings.providers, checkOverwrite = true)
+        val all = providers.value
+        val current = model?.let { resolveThreadModel(all, savedModel.value ?: it.id, null) }
+        if (current == null || current != model || current.modelId.isBlank()) {
+            _errorMessage.value = "请为本对话选择可用模型。原模型可能已下架或停用。"
+            return null
+        }
+        if (savedModel.value == null) updateAgentModel(current)
+        val effectiveProvider = current.findProvider(providers = all, checkOverwrite = true)
         val apiKeyProvider = effectiveProvider as? ProviderSetting.ApiKey
         val baseUrl = apiKeyProvider?.baseUrl?.ifBlank { null }
             ?: settingsStore.current.gatewayBaseUrl.ifBlank { DEFAULT_GEMINI_GATEWAY_URL }
         val apiKey = apiKeyProvider?.apiKey?.ifBlank { null }
             ?: settingsStore.current.gatewayApiKey
         val now = System.currentTimeMillis()
-        val modelId = model?.modelId?.ifBlank { null } ?: "Antigravity"
-        val displayName = model?.displayName?.ifBlank { modelId } ?: modelId
-        val category = when (model?.type) {
+        val modelId = current.modelId
+        val displayName = current.displayName.ifBlank { modelId }
+        val category = when (current.type) {
             ModelType.AGENT -> AgentModelCategory.AGENT
             ModelType.DECISION -> AgentModelCategory.DECISION
             ModelType.CHAT -> AgentModelCategory.CHAT
@@ -439,7 +426,7 @@ class AgentVM(
             AGENT_PROVIDER_TYPE_GEMINI
         }
         return AgentModelEntity(
-            id = model?.id?.toString() ?: "fallback-$modelId",
+            id = current.id.toString(),
             modelId = modelId,
             displayName = displayName,
             category = category.name,
@@ -465,7 +452,7 @@ class AgentVM(
             if (_errorMessage.value != null) return false
         }
 
-        val providerId = selectedModelProvider.value?.id
+        val providerId = resolvedChatModel.value?.findProvider(providers.value, checkOverwrite = false)?.id
         val modelId = resolvedChatModel.value?.modelId.orEmpty()
         val name = when {
             isClaudeCodeProvider(providerId) -> "Claude Code"
@@ -486,7 +473,7 @@ class AgentVM(
     fun sendMessage(parts: List<UIMessagePart>): Boolean {
         if (parts.isEmpty() || isBusy) return false
         _errorMessage.value = null
-        val modelEntity = currentOrFallbackModelEntity()
+        val modelEntity = currentModelEntity() ?: return false
         val category = modelEntity.modelCategory
         if (!validateInput(parts, category)) return false
 
@@ -548,6 +535,7 @@ class AgentVM(
             AgentModelCategory.AGENT -> {
                 if (session.value != null) {
                     submitRemote(
+                        selectedModel = modelEntity,
                         baseConversation = updatedWithUser,
                         prompt = prompt,
                         sources = sources,
@@ -600,7 +588,7 @@ class AgentVM(
         val node = current.messageNodes[nodeIndex]
         val historyBefore = current.messageNodes.take(nodeIndex).map { it.currentMessage }
         val userMsg = historyBefore.lastOrNull { it.role == MessageRole.USER } ?: return false
-        val modelEntity = currentOrFallbackModelEntity()
+        val modelEntity = currentModelEntity() ?: return false
         if (!validateInput(userMsg.parts, modelEntity.modelCategory)) return false
         val prompt = buildPromptFromParts(userMsg.parts)
         val sources = extractSourcesFromParts(userMsg.parts)
@@ -640,6 +628,7 @@ class AgentVM(
             AgentModelCategory.AGENT -> {
                 if (session.value != null) {
                     submitRemote(
+                        selectedModel = modelEntity,
                         baseConversation = current,
                         prompt = prompt,
                         sources = sources,
@@ -768,6 +757,7 @@ class AgentVM(
     }
 
     private fun submitRemote(
+        selectedModel: AgentModelEntity,
         baseConversation: Conversation,
         prompt: String,
         sources: List<RemoteAgentSourceInput>,
@@ -777,9 +767,10 @@ class AgentVM(
         title: String,
         targetNodeId: Uuid?,
     ) {
-        val selectedModel = resolvedChatModel.value
-        val rawProvider = selectedModelProvider.value
-        val rawModelId = selectedModel?.modelId?.ifBlank { null } ?: "Antigravity"
+        val rawProvider = providers.value.firstOrNull { provider ->
+            provider.models.any { it.id.toString() == selectedModel.id }
+        }
+        val rawModelId = selectedModel.modelId
         val isAntigravityCli = rawProvider?.id == ANTIGRAVITY_CLI_PROVIDER_ID ||
             isAntigravityCliModel(rawModelId)
         val isClaudeCode = isClaudeCodeProvider(rawProvider?.id)
@@ -805,7 +796,7 @@ class AgentVM(
             isAntigravity && !rawModelId.equals("Antigravity", ignoreCase = true) -> rawModelId.trim()
             else -> null
         }
-        val displayLabel = selectedModel?.displayName?.ifBlank { rawModelId } ?: modelName
+        val displayLabel = selectedModel.displayName.ifBlank { rawModelId }
         val reasoningLevel = _agentAssistant.value.reasoningLevel
         val thinkingLevel = when {
             isClaudeCode -> when (reasoningLevel) {

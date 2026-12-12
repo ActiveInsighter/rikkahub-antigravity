@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.agent
 
+import kotlin.uuid.Uuid
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -15,36 +16,13 @@ import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.utils.JsonInstant
 
-val DEFAULT_AGENT_MODELS: List<String> = listOf(
-    "Antigravity",
-    "Codex",
-    COMMAND_CODE_MODEL,
-    "gemini-3.5-flash-lite",
-    "gemini-3-flash-preview",
-    "gemini-3-pro-preview",
-    "gemini-2.5-pro",
-    "gemini-2.5-flash",
-)
-
-val DEFAULT_ANTIGRAVITY_SUB_MODELS: List<String> = listOf(
-    "gemini-4-hydrogen",
-)
-
-val DEFAULT_CODEX_SUB_MODELS: List<String> = listOf(
-    "gpt-6.1-terra",
-    "gpt-6.1-sol",
-    "gpt-6-astra",
-    "gpt-6-sol",
-    "gpt-6-luna",
-)
-
 @Serializable
 data class AgentSchedule(
     val id: String,
     val title: String,
     val prompt: String,
     val systemPrompt: String = "",
-    val model: String = "Antigravity",
+    val model: String = "",
     val thinkingLevel: String = "",
     val cron: String = "0 9 * * *",
     val timezone: String = "Asia/Shanghai",
@@ -94,7 +72,7 @@ data class AgentUiSettings(
     val skipCropImage: Boolean = false,
     val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
     val conversationSortOrder: ConversationSortOrder = ConversationSortOrder.UPDATE_TIME,
-    val selectedAgentModel: String = "Antigravity",
+    val selectedAgentModel: String = "",
     val selectedAgentModelId: String = "",
     val antigravitySubModel: String = "",
     val codexSubModel: String = "",
@@ -157,6 +135,12 @@ class AgentSettingsStore(context: Context) {
         val next = transform(_settingsFlow.value)
         _settingsFlow.value = next
         save(next)
+    }
+
+    fun threadModel(id: Uuid): Uuid? = prefs.getString("model.$id", null)?.let { Uuid.parse(it) }
+
+    fun setThreadModel(id: Uuid, model: Uuid?) {
+        prefs.edit { putString("model.$id", model?.toString()) }
     }
 
     fun reset() {

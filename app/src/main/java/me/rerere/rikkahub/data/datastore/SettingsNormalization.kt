@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.data.datastore
 
+import me.rerere.rikkahub.data.agent.isCatalogModelId
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
@@ -22,9 +24,6 @@ internal fun Settings.withBuiltInDefaults(): Settings {
         val defaultProvider = DEFAULT_PROVIDERS.find { it.id == provider.id }
         val recommendedProvider = RECOMMENDED_PROVIDERS.find { it.id == provider.id }
         when {
-            defaultProvider != null && isClaudeCodeProvider(provider.id) ->
-                defaultProvider.copyProvider(enabled = provider.enabled)
-
             defaultProvider != null -> provider.copyProvider(
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
@@ -98,7 +97,7 @@ internal fun Settings.withoutInvalidReferences(): Settings {
         selectedASRProviderId = settings.selectedASRProviderId
             ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
             ?: asrProviders.firstOrNull()?.id,
-        favoriteModels = settings.favoriteModels.filter { it in validModelIds }.distinct(),
+        favoriteModels = settings.favoriteModels.filter { it in validModelIds || isCatalogModelId(it) }.distinct(),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },
         quickMessages = settings.quickMessages.distinctBy { it.id },

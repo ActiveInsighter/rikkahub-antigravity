@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,8 +114,6 @@ import me.rerere.hugeicons.stroke.ViewOff
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.agent.AgentModelCategory
 import me.rerere.rikkahub.data.agent.AgentModelEntity
-import me.rerere.rikkahub.data.agent.DEFAULT_ANTIGRAVITY_SUB_MODELS
-import me.rerere.rikkahub.data.agent.DEFAULT_CODEX_SUB_MODELS
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
 import me.rerere.rikkahub.data.agent.isAntigravityAgentModel
 import me.rerere.rikkahub.data.agent.isCodexAgentModel
@@ -131,6 +130,7 @@ import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
@@ -170,8 +170,9 @@ fun AgentPage(id: Uuid) {
     val uiSettings by vm.uiSettings.collectAsStateWithLifecycle()
     val initialDraft by vm.initialDraft.collectAsStateWithLifecycle()
     val baseSettings = LocalSettings.current
-    val composedSettings = remember(uiSettings, baseSettings) {
-        uiSettings.toCompositionSettings(baseSettings)
+    val providers by vm.providers.collectAsStateWithLifecycle()
+    val composedSettings = remember(uiSettings, baseSettings, providers) {
+        uiSettings.toCompositionSettings(baseSettings).copy(providers = providers)
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -284,6 +285,7 @@ fun AgentPage(id: Uuid) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<UIMessage?>(null) }
     var editingText by remember { mutableStateOf("") }
+    var selectedTool by remember(id) { mutableStateOf<AgentToolSelection?>(null) }
     var insightsMessageId by remember(id) { mutableStateOf<Uuid?>(null) }
     var showLiveInsights by remember { mutableStateOf(false) }
 
@@ -403,6 +405,7 @@ fun AgentPage(id: Uuid) {
                                         previewMode = previewMode,
                                         hasSession = session != null,
                                         onTogglePreview = { previewMode = !previewMode },
+                                        onRefreshModels = { vm.refreshCatalog(force = true) },
                                         onSyncOrConnect = {
                                             if (session == null) {
                                                 vm.openConnectDialog()
@@ -507,11 +510,17 @@ fun AgentPage(id: Uuid) {
                                 },
                                 onProcessingStatusClick = { showLiveInsights = true },
                                 onOpenAgentInsights = { msg -> insightsMessageId = msg.id },
+                                onOpenServerTool = { message, tool -> selectedTool = AgentToolSelection(message, tool) },
                             )
                         }
                     }
                 }
             }
+        }
+
+        selectedTool?.let { selected ->
+            val message = conversation.getMessageNodeByMessageId(selected.messageId)?.currentMessage
+            AgentToolDetails(selected, message, onDismiss = { selectedTool = null })
         }
     }
 
@@ -774,11 +783,21 @@ private fun AgentConnectDialog(
 }
 
 @Composable
+internal fun AgentToolDetails(selection: AgentToolSelection, message: UIMessage?, onDismiss: () -> Unit) {
+    // Keep the last available result through transient gaps in the remote timeline.
+    var lastKnown by remember(selection) { mutableStateOf(selection) }
+    val latest = lastKnown.refreshed(message)
+    if (latest !== lastKnown) SideEffect { lastKnown = latest }
+    ServerToolSheet(tool = latest.tool, onDismiss = onDismiss)
+}
+
+@Composable
 private fun AgentPageMenu(
     hasMessages: Boolean,
     previewMode: Boolean,
     hasSession: Boolean,
     onTogglePreview: () -> Unit,
+    onRefreshModels: () -> Unit,
     onSyncOrConnect: () -> Unit,
     onRename: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -827,7 +846,7 @@ private fun AgentPageMenu(
                     text = if (previewMode) "返回对话" else "对话概览",
                     icon = HugeIcons.LeftToRightListBullet,
                     index = 0,
-                    count = 4,
+                    count = 5,
                     enabled = hasMessages,
                     onClick = onTogglePreview,
                 )
@@ -835,21 +854,28 @@ private fun AgentPageMenu(
                     text = if (hasSession) "同步远端记录" else "连接云端账号",
                     icon = HugeIcons.Refresh,
                     index = 1,
-                    count = 4,
+                    count = 5,
                     onClick = onSyncOrConnect,
+                )
+                MenuItem(
+                    text = "刷新模型列表",
+                    icon = HugeIcons.Refresh,
+                    index = 2,
+                    count = 5,
+                    onClick = onRefreshModels,
                 )
                 MenuItem(
                     text = "重命名会话",
                     icon = HugeIcons.PencilEdit01,
-                    index = 2,
-                    count = 4,
+                    index = 3,
+                    count = 5,
                     onClick = onRename,
                 )
                 MenuItem(
                     text = "Agent 设置",
                     icon = HugeIcons.Settings03,
-                    index = 3,
-                    count = 4,
+                    index = 4,
+                    count = 5,
                     onClick = onOpenSettings,
                 )
             }

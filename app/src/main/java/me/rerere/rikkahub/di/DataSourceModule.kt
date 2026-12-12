@@ -320,6 +320,8 @@ val dataSourceModule = module {
         get<Retrofit>().create(RikkaHubAPI::class.java)
     }
 
+    single { me.rerere.rikkahub.data.agent.AgentModelCatalog(get(), get()) }
+
     single {
         me.rerere.rikkahub.data.agent.AgentSettingsStore(context = get())
     }

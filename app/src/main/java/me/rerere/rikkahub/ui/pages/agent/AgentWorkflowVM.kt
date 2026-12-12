@@ -13,12 +13,13 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.agent.AgentCloudClient
 import me.rerere.rikkahub.data.agent.AgentSchedule
 import me.rerere.rikkahub.data.agent.AgentSettingsStore
-import me.rerere.rikkahub.data.agent.DEFAULT_AGENT_MODELS
+import me.rerere.rikkahub.data.agent.AgentModelCatalog
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
 import kotlin.coroutines.cancellation.CancellationException
 
 class AgentWorkflowVM(
+    catalog: AgentModelCatalog,
     private val cloudClient: AgentCloudClient,
     private val settingsStore: AgentSettingsStore,
     private val workflowRepository: WorkflowRepository,
@@ -26,13 +27,9 @@ class AgentWorkflowVM(
 
     val session: StateFlow<WorkflowSession?> = workflowRepository.session
 
-    val availableModels: StateFlow<List<String>> = settingsStore.settingsFlow
-        .map { (DEFAULT_AGENT_MODELS + it.customGeminiModels).distinct() }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            (DEFAULT_AGENT_MODELS + settingsStore.current.customGeminiModels).distinct(),
-        )
+    val availableModels = kotlinx.coroutines.flow.combine(catalog.entries, settingsStore.settingsFlow) { entries, settings ->
+        (entries.values.flatten().map { it.modelId } + settings.customGeminiModels).distinct()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _schedules = MutableStateFlow<List<AgentSchedule>>(emptyList())
     val schedules: StateFlow<List<AgentSchedule>> = _schedules.asStateFlow()
@@ -47,6 +44,7 @@ class AgentWorkflowVM(
     val backendNotice: StateFlow<String?> = _backendNotice.asStateFlow()
 
     init {
+        viewModelScope.launch { catalog.refresh() }
         viewModelScope.launch {
             session.collectLatest { current ->
                 _schedules.value = emptyList()

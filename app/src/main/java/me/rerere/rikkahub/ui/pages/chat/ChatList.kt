@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.data.datastore.Settings
@@ -115,6 +116,7 @@ fun ChatList(
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
     onProcessingStatusClick: (() -> Unit)? = null,
     onOpenAgentInsights: ((UIMessage) -> Unit)? = null,
+    onOpenServerTool: ((UIMessage, UIMessagePart.ServerTool) -> Unit)? = null,
 ) {
     val previewProgress = rememberPreviewSwipeProgress(previewMode)
     val scope = rememberCoroutineScope()
@@ -178,6 +180,7 @@ fun ChatList(
                 onConversationSystemPromptChange = onConversationSystemPromptChange,
                 onProcessingStatusClick = onProcessingStatusClick,
                 onOpenAgentInsights = onOpenAgentInsights,
+                onOpenServerTool = onOpenServerTool,
                 selectionState = selectionState,
             )
         }
@@ -254,6 +257,7 @@ private fun ChatListNormal(
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
     onProcessingStatusClick: (() -> Unit)? = null,
     onOpenAgentInsights: ((UIMessage) -> Unit)? = null,
+    onOpenServerTool: ((UIMessage, UIMessagePart.ServerTool) -> Unit)? = null,
     selectionState: ChatSelectionState,
 ) {
     val scope = rememberCoroutineScope()
@@ -461,6 +465,7 @@ private fun ChatListNormal(
                                 onToolApproval = onToolApproval,
                                 onToolAnswer = onToolAnswer,
                                 onOpenAgentInsights = onOpenAgentInsights,
+                                onOpenServerTool = onOpenServerTool,
                                 lastMessage = index == lastMessageIndex,
                             )
                         }

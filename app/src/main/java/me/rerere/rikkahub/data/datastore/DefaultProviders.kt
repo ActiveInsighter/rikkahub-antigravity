@@ -8,15 +8,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import me.rerere.ai.provider.Modality
-import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.ModelAbility
-import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.QuotaQuery
 import me.rerere.rikkahub.R
-import me.rerere.rikkahub.data.agent.ANTIGRAVITY_CLI_MODEL
-import me.rerere.rikkahub.data.agent.COMMAND_CODE_MODEL
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
 import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import kotlin.uuid.Uuid
@@ -58,44 +52,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000001-0000-4000-8000-000000000001"),
-                modelId = "gemini-2.5-flash",
-                displayName = "Gemini 2.5 Flash",
-                type = ModelType.CHAT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING, ModelAbility.TOOL),
-            ),
-            Model(
-                id = Uuid.parse("b1000001-0000-4000-8000-000000000002"),
-                modelId = "gemini-2.5-pro",
-                displayName = "Gemini 2.5 Pro",
-                type = ModelType.CHAT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING, ModelAbility.TOOL),
-            ),
-            Model(
-                id = Uuid.parse("b1000001-0000-4000-8000-000000000003"),
-                modelId = "gemini-3-flash-preview",
-                displayName = "Gemini 3 Flash Preview",
-                type = ModelType.CHAT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING, ModelAbility.TOOL),
-            ),
-            Model(
-                id = Uuid.parse("b1000001-0000-4000-8000-000000000004"),
-                modelId = "gemini-3-pro-preview",
-                displayName = "Gemini 3 Pro Preview",
-                type = ModelType.CHAT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING, ModelAbility.TOOL),
-            ),
-        ),
         shortDescription = {
             Text("any1.tech 普通对话模型")
         },
@@ -107,62 +63,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000001"),
-                modelId = "gpt-6.1-terra",
-                displayName = "gpt-6.1-terra",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000002"),
-                modelId = "gpt-6.1-sol",
-                displayName = "gpt-6.1-sol",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000003"),
-                modelId = "gpt-6-astra",
-                displayName = "gpt-6-astra",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000004"),
-                modelId = "gpt-6-sol",
-                displayName = "gpt-6-sol",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000005"),
-                modelId = "gpt-6-luna",
-                displayName = "gpt-6-luna",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000002-0000-4000-8000-000000000006"),
-                modelId = "Codex",
-                displayName = "Codex (服务端默认)",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-        ),
         shortDescription = {
             Text("Codex 智能体 (any1.tech)")
         },
@@ -174,26 +74,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000003-0000-4000-8000-000000000001"),
-                modelId = "gemini-4-hydrogen",
-                displayName = "gemini-4-hydrogen",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = emptyList(),
-            ),
-            Model(
-                id = Uuid.parse("b1000003-0000-4000-8000-000000000002"),
-                modelId = "Antigravity",
-                displayName = "Antigravity (服务端默认)",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = emptyList(),
-            ),
-        ),
         shortDescription = {
             Text("Antigravity 智能体 (any1.tech)")
         },
@@ -205,17 +85,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000005-0000-4000-8000-000000000001"),
-                modelId = ANTIGRAVITY_CLI_MODEL,
-                displayName = "Antigravity CLI",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-        ),
         shortDescription = {
             Text("本机 Antigravity CLI (any1.tech)")
         },
@@ -227,16 +96,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000006-0000-4000-8000-000000000001"),
-                modelId = COMMAND_CODE_MODEL,
-                displayName = "Command Code",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT),
-                outputModalities = listOf(Modality.TEXT),
-            ),
-        ),
         shortDescription = {
             Text("Command Code CLI (any1.tech)")
         },
@@ -248,28 +107,8 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000007-0000-4000-8000-000000000001"),
-                modelId = "claude-sonnet-5-5",
-                displayName = "Claude Sonnet 5.5",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000007-0000-4000-8000-000000000002"),
-                modelId = "claude-opus-5-5",
-                displayName = "Claude Opus 5.5",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-        ),
         shortDescription = {
-            Text("Claude Code Agent · Claude Sonnet/Opus 5.5")
+            Text("Claude Code Agent")
         },
     ),
     ProviderSetting.Google(
@@ -279,28 +118,8 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000008-0000-4000-8000-000000000001"),
-                modelId = "gpt-6.2-sol",
-                displayName = "GPT-6.2 Sol",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-            Model(
-                id = Uuid.parse("b1000008-0000-4000-8000-000000000002"),
-                modelId = "gpt-6.2-astra",
-                displayName = "GPT-6.2 Astra",
-                type = ModelType.AGENT,
-                inputModalities = listOf(Modality.TEXT, Modality.IMAGE),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-        ),
         shortDescription = {
-            Text("Claude Code Agent · GPT-6.2 Sol/Astra")
+            Text("Claude Code Agent")
         },
     ),
     ProviderSetting.Google(
@@ -310,17 +129,6 @@ val DEFAULT_PROVIDERS = listOf(
         apiKey = "",
         enabled = true,
         builtIn = true,
-        models = listOf(
-            Model(
-                id = Uuid.parse("b1000004-0000-4000-8000-000000000001"),
-                modelId = "gemini-decision",
-                displayName = "谷歌决策模型1",
-                type = ModelType.DECISION,
-                inputModalities = listOf(Modality.TEXT),
-                outputModalities = listOf(Modality.TEXT),
-                abilities = listOf(ModelAbility.REASONING),
-            ),
-        ),
         shortDescription = {
             Text("Decision 决策模型 (any1.tech)")
         },

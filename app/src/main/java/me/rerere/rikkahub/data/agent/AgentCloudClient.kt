@@ -1373,7 +1373,7 @@ private fun JsonObject.str(key: String): String =
     this[key]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: ""
 
 private fun RemoteGeminiJob.displayModelId(): String =
-    agentModel.takeIf { isClaudeCodeModel(model) && it.isNotBlank() }
+    agentModel.takeIf { it.isNotBlank() && (isClaudeCodeModel(model) || isCodexAgentModel(model) || isAntigravityAgentModel(model)) }
         ?: model.ifBlank { "Antigravity" }
 
 private fun agentModelDisplayName(job: RemoteGeminiJob): String = when {

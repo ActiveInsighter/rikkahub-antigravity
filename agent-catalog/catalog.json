@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "provider": "chat",
+      "id": "gemini-2.5-flash",
+      "name": "Gemini 2.5 Flash",
+      "image": true,
+      "reasoning": true,
+      "tools": true
+    },
+    {
+      "provider": "chat",
+      "id": "gemini-2.5-pro",
+      "name": "Gemini 2.5 Pro",
+      "image": true,
+      "reasoning": true,
+      "tools": true
+    },
+    {
+      "provider": "chat",
+      "id": "gemini-3-flash-preview",
+      "name": "Gemini 3 Flash Preview",
+      "image": true,
+      "reasoning": true,
+      "tools": true
+    },
+    {
+      "provider": "chat",
+      "id": "gemini-3-pro-preview",
+      "name": "Gemini 3 Pro Preview",
+      "image": true,
+      "reasoning": true,
+      "tools": true
+    },
+    {
+      "provider": "codex",
+      "id": "gpt-6.1-terra",
+      "name": "gpt-6.1-terra",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "codex",
+      "id": "gpt-6.1-sol",
+      "name": "gpt-6.1-sol",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "codex",
+      "id": "gpt-6-astra",
+      "name": "gpt-6-astra",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "codex",
+      "id": "gpt-6-sol",
+      "name": "gpt-6-sol",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "codex",
+      "id": "gpt-6-luna",
+      "name": "gpt-6-luna",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "codex",
+      "id": "Codex",
+      "name": "Codex (服务端默认)",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "antigravity",
+      "id": "gemini-4-hydrogen",
+      "name": "gemini-4-hydrogen",
+      "image": true,
+      "reasoning": false,
+      "tools": false
+    },
+    {
+      "provider": "antigravity",
+      "id": "Antigravity",
+      "name": "Antigravity (服务端默认)",
+      "image": true,
+      "reasoning": false,
+      "tools": false
+    },
+    {
+      "provider": "antigravity-cli",
+      "id": "antigravity-cli",
+      "name": "Antigravity CLI",
+      "image": false,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "command-code",
+      "id": "command-code",
+      "name": "Command Code",
+      "image": false,
+      "reasoning": false,
+      "tools": false
+    },
+    {
+      "provider": "claude-code",
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "claude-code",
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "claude-code-gpt",
+      "id": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "claude-code-gpt",
+      "id": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
+      "image": true,
+      "reasoning": true,
+      "tools": false
+    },
+    {
+      "provider": "decision",
+      "id": "gemini-decision",
+      "name": "谷歌决策模型1",
+      "image": false,
+      "reasoning": true,
+      "tools": false
+    }
+  ]
+}

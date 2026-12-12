@@ -310,4 +310,46 @@ class ServerToolFormatterTest {
         assertEquals("读取 counter.py", formatted.title)
         assertEquals("cat src/counter.py", formatted.subtitle)
     }
+
+    @Test
+    fun nestedFilesAndEncodedCommandsBecomeSeparateBlocks() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "nested",
+            toolName = "batch",
+            input = buildJsonObject {
+                put("files", buildJsonArray {
+                    add(buildJsonObject {
+                        put("path", "a.kt")
+                        put("content", "val a = 1")
+                    })
+                    add(buildJsonObject {
+                        put("language", "py")
+                        put("script", "x = 1\nprint(x)")
+                    })
+                })
+                put("arguments", """{"cmd":"echo ok","sql":"SELECT 1"}""")
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val code = formatServerTool(tool).inputSections.filterIsInstance<ToolDetailSection.Code>()
+        assertEquals(listOf("kotlin", "python", "bash", "sql"), code.map { it.language })
+        assertEquals("x = 1\nprint(x)", code[1].code)
+        assertEquals("echo ok", code[2].code)
+    }
+
+    @Test
+    fun commandOutputDecodesJsonOrKeepsRawText() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "shell",
+            toolName = "bash",
+            input = buildJsonObject { put("command", "echo ok") },
+            output = buildJsonObject { put("stdout", """{"files":[{"filename":"a.ts","content":"const x = 1"}]}""") },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val code = formatServerTool(tool).outputSections.filterIsInstance<ToolDetailSection.Code>().single()
+        assertEquals("typescript", code.language)
+        assertEquals("const x = 1", code.code)
+        val malformed = tool.copy(output = JsonPrimitive("{broken}"))
+        assertEquals("{broken}", formatServerTool(malformed).outputSections.filterIsInstance<ToolDetailSection.Code>().single().code)
+    }
 }

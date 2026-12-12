@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,6 +133,7 @@ fun HighlightCodeBlock(
     completeCodeBlock: Boolean = true,
     svgPreviewByDefault: Boolean = false,
     showContainer: Boolean = true,
+    onExpand: (() -> Unit)? = null,
 ) {
     val darkMode = LocalDarkMode.current
     val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
@@ -161,21 +163,7 @@ fun HighlightCodeBlock(
     val autoWrap = settings.displaySetting.codeBlockAutoWrap
     val showLineNumbers = settings.displaySetting.showLineNumbers
 
-    val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("*/*")
-    ) { uri: Uri? ->
-        uri?.let {
-            scope.launch(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openOutputStream(it, "wt")?.use { outputStream ->
-                        outputStream.write(code.toByteArray(Charsets.UTF_8))
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        }
-    }
+    val saveCode = rememberCodeDownload(code, language)
 
     val codePadding = if (showContainer) 14.dp else 8.dp
     val container = if (showContainer) Modifier.clip(CodeBlockShape).background(codeBlockBackground()) else Modifier
@@ -206,7 +194,7 @@ fun HighlightCodeBlock(
                     }
                     else -> null
                 },
-                onExpandSheet = { showCodeSheet = true },
+                onExpandSheet = onExpand ?: { showCodeSheet = true },
             )
         }
         Column(
@@ -274,7 +262,7 @@ fun HighlightCodeBlock(
                         Box(
                             modifier = Modifier
                                 .onClick {
-                                    isExpanded = !isExpanded
+                                    if (onExpand != null && !isExpanded) onExpand() else isExpanded = !isExpanded
                                 }
                                 .fillMaxWidth(),
                         ) {
@@ -321,31 +309,23 @@ fun HighlightCodeBlock(
                         clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
                     }
                 },
-                onDownload = exportMermaidPng ?: {
-                    launchSaveCodeDocument(createDocumentLauncher, language, code)
-                },
+                onDownload = exportMermaidPng ?: saveCode,
             )
         } else {
-            CodeBlockModalSheet(
-                code = code,
-                language = language,
-                colorPalette = colorPalette,
-                fontSizeRatio = settings.displaySetting.fontSizeRatio,
-                initialAutoWrap = autoWrap,
-                onDismiss = { showCodeSheet = false },
-                onCopy = {
-                    scope.launch {
-                        clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
-                    }
+            val options = remember(autoWrap) { CodeViewerOptions(autoWrap) }
+            RikkaBottomSheet(
+                onDismissRequest = { showCodeSheet = false },
+                allowPartialExpand = true,
+                containerColor = codeBlockBackground(),
+                title = language.trim().takeIf { it.isNotEmpty() }?.let { "$it 代码" } ?: "代码",
+                actions = {
+                    CodeViewerActions(code, options, onDownload = {
+                        if (downloadMermaidPng && exportMermaidPng != null) exportMermaidPng?.invoke() else saveCode()
+                    })
                 },
-                onDownload = {
-                    if (downloadMermaidPng && exportMermaidPng != null) {
-                        exportMermaidPng?.invoke()
-                    } else {
-                        launchSaveCodeDocument(createDocumentLauncher, language, code)
-                    }
-                },
-            )
+            ) {
+                ExpandedCodeContent(code, language, options)
+            }
         }
     }
 }
@@ -585,114 +565,129 @@ internal fun AnimatedCopyIcon(
 }
 
 @Composable
-private fun CodeBlockModalSheet(
-    code: String,
-    language: String,
-    colorPalette: HighlightTextColorPalette,
-    fontSizeRatio: Float,
-    initialAutoWrap: Boolean,
-    onDismiss: () -> Unit,
-    onCopy: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    var wrapLines by remember(initialAutoWrap) { mutableStateOf(initialAutoWrap) }
-    var showSheetLineNumbers by remember { mutableStateOf(true) }
+internal fun rememberCodeDownload(code: String, language: String): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri: Uri? ->
+        uri?.let {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(it, "wt")?.use { outputStream ->
+                        outputStream.write(code.toByteArray(Charsets.UTF_8))
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+    }
+    return { launchSaveCodeDocument(createDocumentLauncher, language, code) }
+}
+
+@Stable
+internal class CodeViewerOptions(initialAutoWrap: Boolean) {
+    var wrapLines by mutableStateOf(initialAutoWrap)
+    var showLineNumbers by mutableStateOf(true)
+}
+
+@Composable
+internal fun CodeViewerActions(code: String, options: CodeViewerOptions, onDownload: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     var showMoreMenu by remember { mutableStateOf(false) }
+    AnimatedCopyIcon(
+        iconTint = MaterialTheme.colorScheme.onSurface,
+        iconSize = 20.dp,
+        onCopy = {
+            scope.launch {
+                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
+            }
+        },
+        modifier = Modifier
+            .clip(RoundedCornerShape(24.dp))
+            .padding(10.dp)
+    )
+    Box {
+        IconButton(onClick = { showMoreMenu = true }) {
+            Icon(
+                imageVector = HugeIcons.MoreVertical,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = showMoreMenu,
+            onDismissRequest = { showMoreMenu = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("自动换行") },
+                trailingIcon = if (options.wrapLines) {
+                    { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else null,
+                onClick = {
+                    options.wrapLines = !options.wrapLines
+                    showMoreMenu = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("显示行号") },
+                trailingIcon = if (options.showLineNumbers) {
+                    { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else null,
+                onClick = {
+                    options.showLineNumbers = !options.showLineNumbers
+                    showMoreMenu = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(id = R.string.chat_page_save)) },
+                leadingIcon = {
+                    Icon(HugeIcons.Download04, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+                onClick = {
+                    showMoreMenu = false
+                    onDownload()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ExpandedCodeContent(code: String, language: String, options: CodeViewerOptions) {
+    val colorPalette = if (LocalDarkMode.current) AtomOneDarkPalette else AtomOneLightPalette
+    val fontSizeRatio = LocalSettings.current.displaySetting.fontSizeRatio
     val scrollState = rememberScrollState()
     val verticalScrollState = rememberScrollState()
     val codeLines = remember(code) { code.lines() }
     val textStyle = LocalTextStyle.current.merge(codeBlockTextStyle(fontSizeRatio))
-    val title = remember(language) {
-        val trimmed = language.trim()
-        if (trimmed.isNotEmpty()) "$trimmed 代码" else "代码"
-    }
-
-    RikkaBottomSheet(
-        onDismissRequest = onDismiss,
-        allowPartialExpand = true,
-        containerColor = codeBlockBackground(),
-        title = title,
-        actions = {
-            AnimatedCopyIcon(
-                iconTint = MaterialTheme.colorScheme.onSurface,
-                iconSize = 20.dp,
-                onCopy = onCopy,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .padding(10.dp)
-            )
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(
-                        imageVector = HugeIcons.MoreVertical,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("自动换行") },
-                        trailingIcon = if (wrapLines) {
-                            { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        onClick = {
-                            wrapLines = !wrapLines
-                            showMoreMenu = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("显示行号") },
-                        trailingIcon = if (showSheetLineNumbers) {
-                            { Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        onClick = {
-                            showSheetLineNumbers = !showSheetLineNumbers
-                            showMoreMenu = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(id = R.string.chat_page_save)) },
-                        leadingIcon = {
-                            Icon(HugeIcons.Download04, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        onClick = {
-                            showMoreMenu = false
-                            onDownload()
-                        },
-                    )
-                }
-            }
-        },
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(verticalScrollState)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .navigationBarsPadding(),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(verticalScrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .navigationBarsPadding(),
-        ) {
-            if (showSheetLineNumbers && wrapLines) {
-                CodeBlockWithLineNumbersWrapped(
-                    displayLines = codeLines,
-                    language = language,
-                    textStyle = textStyle,
-                    colorPalette = colorPalette,
-                )
-            } else {
-                CodeBlockDefault(
-                    displayCode = code,
-                    displayLines = codeLines,
-                    language = language,
-                    textStyle = textStyle,
-                    colorPalette = colorPalette,
-                    autoWrap = wrapLines,
-                    showLineNumbers = showSheetLineNumbers,
-                    scrollState = scrollState,
-                )
-            }
+        if (options.showLineNumbers && options.wrapLines) {
+            CodeBlockWithLineNumbersWrapped(
+                displayLines = codeLines,
+                language = language,
+                textStyle = textStyle,
+                colorPalette = colorPalette,
+            )
+        } else {
+            CodeBlockDefault(
+                displayCode = code,
+                displayLines = codeLines,
+                language = language,
+                textStyle = textStyle,
+                colorPalette = colorPalette,
+                autoWrap = options.wrapLines,
+                showLineNumbers = options.showLineNumbers,
+                scrollState = scrollState,
+            )
         }
     }
 }
