@@ -163,6 +163,8 @@ fun AgentPage(id: Uuid) {
     val isSyncing by vm.isSyncing.collectAsStateWithLifecycle()
     val activeStatusTextState = vm.activeStatusText.collectAsStateWithLifecycle()
     val errorMessage by vm.errorMessage.collectAsStateWithLifecycle()
+    val acp by vm.acpControls.collectAsStateWithLifecycle()
+    val approval by vm.approval.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val showConnectDialog by vm.showConnectDialog.collectAsStateWithLifecycle()
     val isConnecting by vm.isConnecting.collectAsStateWithLifecycle()
@@ -371,6 +373,7 @@ fun AgentPage(id: Uuid) {
                                         isSyncing -> "正在同步…"
                                         selectedModelCategory == AgentModelCategory.CHAT -> "Chat · $modelLabel"
                                         selectedModelCategory == AgentModelCategory.DECISION -> "Decision · $modelLabel"
+                                        acp != null -> "ACP · " + (acp?.agent ?: "选择 Agent")
                                         session == null -> "Agent Action · $modelLabel"
                                         else -> "Agent · $modelLabel"
                                     }
@@ -423,6 +426,9 @@ fun AgentPage(id: Uuid) {
                     },
                     bottomBar = {
                         Column(modifier = Modifier.fillMaxWidth()) {
+                            if (selectedModelCategory == AgentModelCategory.AGENT || approval != null) {
+                                AcpControls(vm, isGenerating)
+                            }
                             if (selectedModelCategory == AgentModelCategory.DECISION) {
                                 DecisionSchemaBar(
                                     schemaJson = decisionSchemaJson,
@@ -443,7 +449,7 @@ fun AgentPage(id: Uuid) {
                                 hazeState = hazeState,
                                 placeholderText = inputPlaceholder,
                                 alwaysShowReasoningButton = false,
-                                showReasoningButton = true,
+                                showReasoningButton = acp == null || selectedModelCategory != AgentModelCategory.AGENT,
                                 allowReasoningOff = selectedModelProvider?.id != CLAUDE_CODE_PROVIDER_ID,
                                 showAsrButton = false,
                                 modelTypes = setOf(ModelType.CHAT, ModelType.AGENT, ModelType.DECISION),

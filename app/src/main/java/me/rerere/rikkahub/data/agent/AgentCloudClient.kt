@@ -225,6 +225,8 @@ data class RemoteThreadConversation(
     val isActive: Boolean,
     val parts: List<RemoteAgentPart>,
     val partsCursor: Int,
+    val approval: AgentApproval? = null,
+    val acpHistoryComplete: Boolean = false,
 )
 
 interface AgentCloudClient {

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -32,6 +33,10 @@ import me.rerere.ai.ui.ModelSnapshot
 import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.agent.ACP_PREFIX
+import me.rerere.rikkahub.data.agent.AgentApproval
+import me.rerere.rikkahub.data.agent.acpAgentName
+import me.rerere.rikkahub.data.agent.isAcpId
 import me.rerere.rikkahub.data.agent.AgentAssistantEntity
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_ANTHROPIC
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_GEMINI
@@ -273,7 +278,59 @@ class AgentVM(
             repository.localGenerations.value[conversationId] != null || _isInitialLoading.value ||
             (session.value != null && snapshot.value?.waitingForMessages == true)
 
+    private val _acpControls = MutableStateFlow<AcpControlsState?>(null)
+    internal val acpControls = _acpControls.asStateFlow()
+    internal val approval = repository.approvals.map { it[conversationId] }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val acpRefresh = MutableStateFlow(0)
+
+    internal fun refreshAcp() { acpRefresh.value++ }
+
+    internal fun changeAcp(state: AcpControlsState) {
+        if (!isBusy) _acpControls.value = state
+    }
+
+    internal fun answerApproval(pending: AgentApproval, option: String) {
+        viewModelScope.launch {
+            runCatching { repository.approve(conversationId, pending, option) }.onFailure {
+                if (it is CancellationException) throw it
+                _errorMessage.value = it.message ?: "审批失败"
+            }
+        }
+    }
+
+    private suspend fun observeAcp() {
+        combine(session, snapshot, acpRefresh) { account, cached, refresh ->
+            Triple(account, cached?.remoteRoot to cached?.isActive, refresh)
+        }.distinctUntilChanged().collectLatest { (account, binding, _) ->
+            val (root, _) = binding
+            _acpControls.value = null
+            if (account?.baseUrl?.trimEnd('/') != DEFAULT_POCKETBASE_URL || (root != null && !root.isAcpId())) {
+                return@collectLatest
+            }
+            _acpControls.value = AcpControlsState(notice = "正在获取工作区…")
+            try {
+                val projects = repository.acp.projects().filter { it.agents.isNotEmpty() }
+                val bound = root?.let { repository.acp.session(it.removePrefix(ACP_PREFIX)) }
+                val project = if (bound == null) projects.singleOrNull() else projects.find { it.id == bound.projectId }
+                _acpControls.value = AcpControlsState(
+                    projects = projects,
+                    projectId = bound?.projectId ?: project?.id,
+                    agent = bound?.agent ?: project?.agents?.singleOrNull(),
+                    locked = bound != null,
+                    options = bound?.options.orEmpty(),
+                    notice = if (projects.isEmpty() && bound == null) "暂无授权工作区 · 刷新" else null,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _acpControls.value = AcpControlsState(notice = "工作区加载失败 · 重试")
+            }
+        }
+    }
+
     init {
+        viewModelScope.launch { observeAcp() }
         viewModelScope.launch {
             combine(
                 repository.observeConversation(conversationId),
@@ -465,6 +522,18 @@ class AgentVM(
             if (_errorMessage.value != null) return false
         }
 
+        if (snapshot.value?.remoteRoot.isAcpId() && category != AgentModelCategory.AGENT) {
+            _errorMessage.value = "此会话绑定了 ACP 工作区。请切回 Agent 模式，或新建普通对话。"
+            return false
+        }
+        if (category == AgentModelCategory.AGENT && (snapshot.value?.remoteRoot.isAcpId() ||
+                (snapshot.value?.remoteRoot == null && repository.acp.hasSession()))) {
+            if (acpControls.value?.target == null) {
+                _errorMessage.value = "请先连接账号并选择 ACP 工作区和 Agent。"
+                return false
+            }
+            return true
+        }
         val providerId = selectedModelProvider.value?.id
         val modelId = resolvedChatModel.value?.modelId.orEmpty()
         val name = when {
@@ -597,6 +666,11 @@ class AgentVM(
         }
         if (nodeIndex < 0) return false
 
+        if (snapshot.value?.remoteRoot.isAcpId() && (nodeIndex != current.messageNodes.lastIndex ||
+                snapshot.value?.remoteStatus !in setOf("failed", "canceled"))) {
+            _errorMessage.value = "ACP 仅支持重试最后一个失败、中断或取消的任务。"
+            return false
+        }
         val node = current.messageNodes[nodeIndex]
         val historyBefore = current.messageNodes.take(nodeIndex).map { it.currentMessage }
         val userMsg = historyBefore.lastOrNull { it.role == MessageRole.USER } ?: return false
@@ -742,7 +816,10 @@ class AgentVM(
             _conversation.value = updated
         } else {
             viewModelScope.launch {
-                repository.renameConversation(conversationId, trimmed)
+                runCatching { repository.renameConversation(conversationId, trimmed) }.onFailure {
+                    if (it is CancellationException) throw it
+                    _errorMessage.value = it.message ?: "重命名失败"
+                }
             }
         }
     }
@@ -805,7 +882,8 @@ class AgentVM(
             isAntigravity && !rawModelId.equals("Antigravity", ignoreCase = true) -> rawModelId.trim()
             else -> null
         }
-        val displayLabel = selectedModel?.displayName?.ifBlank { rawModelId } ?: modelName
+        val acp = acpControls.value
+        val displayLabel = acp?.agent?.let(::acpAgentName) ?: selectedModel?.displayName?.ifBlank { rawModelId } ?: modelName
         val reasoningLevel = _agentAssistant.value.reasoningLevel
         val thinkingLevel = when {
             isClaudeCode -> when (reasoningLevel) {
@@ -830,7 +908,7 @@ class AgentVM(
             parts = listOf(UIMessagePart.Text("")),
             modelSnapshot = ModelSnapshot(
                 displayName = displayLabel,
-                modelId = rawModelId,
+                modelId = acp?.model ?: acp?.agent ?: rawModelId,
             ),
         )
 
@@ -844,7 +922,7 @@ class AgentVM(
             )
             baseConversation.copy(messageNodes = baseConversation.messageNodes + newNode)
         }
-        val initialHistory = if (isClaudeCode && parentMessageId == null && replacesMessageId == null &&
+        val initialHistory = if ((isClaudeCode || acp != null) && parentMessageId == null && replacesMessageId == null &&
             snapshot.value?.remoteStatus == null
         ) {
             val priorNodes = baseConversation.messageNodes.takeWhile { it.id != targetNodeId }.dropLast(1)
@@ -876,6 +954,9 @@ class AgentVM(
             thinkingLevel = thinkingLevel,
             systemPrompt = systemPrompt,
             initialHistory = initialHistory,
+            acpTarget = acp?.target,
+            acpModel = acp?.model,
+            acpThought = acp?.thought,
         )
         submission = task
         viewModelScope.launch {

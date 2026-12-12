@@ -30,6 +30,18 @@ class AgentJobInvalidationsTest {
     }
 
     @Test
+    fun acpPollsWhileActiveWithoutPocketBaseRealtimeEvents() = runTest {
+        val updates = AgentJobInvalidations(initiallyActive = true, pollMs = 1_500)
+        assertTrue(updates.next())
+        val next = async { updates.next() }
+        advanceTimeBy(1_499)
+        assertFalse(next.isCompleted)
+        advanceTimeBy(2)
+        assertTrue(next.isCompleted)
+        assertTrue(next.await())
+    }
+
+    @Test
     fun terminalJobWaitsForARealEventWithoutPolling() = runTest {
         val updates = AgentJobInvalidations(initiallyActive = true)
         assertTrue(updates.next())

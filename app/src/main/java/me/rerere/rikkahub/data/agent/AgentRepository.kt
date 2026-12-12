@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -45,6 +46,7 @@ import kotlin.uuid.Uuid
 data class AgentConversationSnapshot(
     val conversation: Conversation,
     val remoteStatus: String? = null,
+    val remoteRoot: String? = null,
     val lastRemoteMessageId: String? = null,
     val isActive: Boolean = false,
     val waitingForMessages: Boolean = false,
@@ -72,6 +74,16 @@ class AgentRepository(
     private val appEventBus: AppEventBus,
     private val gatewayClient: AgentGatewayClient,
 ) {
+    internal val acp = AcpAgentCloudClient(workflowRepository)
+    private val _approvals = MutableStateFlow<Map<Uuid, AgentApproval>>(emptyMap())
+    internal val approvals = _approvals.asStateFlow()
+
+    internal suspend fun approve(id: Uuid, approval: AgentApproval, option: String) {
+        check(_approvals.value[id] == approval && approval.options.any { it.id == option })
+        acp.approveJob(approval, option)
+        _approvals.update { if (it[id] == approval) it - id else it }
+    }
+
     private val conversationDao = database.conversationDao()
     private val messageNodeDao = database.messageNodeDao()
     private val assistantDao = database.assistantDao()
@@ -198,6 +210,7 @@ class AgentRepository(
                 updateAt = Instant.ofEpochMilli(entity.updateAt),
             ),
             remoteStatus = entity.remoteStatus,
+            remoteRoot = entity.remoteThreadRoot,
             lastRemoteMessageId = entity.lastRemoteMessageId,
             isActive = entity.remoteStatus?.let { PocketBaseAgentCloudClient.isActiveStatus(it) } == true,
             waitingForMessages = entity.remoteJobId != null && entity.lastRemoteMessageId == null &&
@@ -220,7 +233,22 @@ class AgentRepository(
 
     internal suspend fun syncThreads(session: WorkflowSession, root: String? = null): Unit = threadSyncMutex.withLock {
         if (workflowRepository.session.value != session) return@withLock
-        val remoteThreads = cloudClient.listRemoteThreads(root)
+        // Reconcile each namespace independently. A failed fetch must never evict the other backend's rows.
+        val legacy = runCatching { cloudClient.listRemoteThreads(root) }
+            .onFailure { if (it is CancellationException) throw it }
+        legacy.getOrNull()?.let { mergeThreads(session, root, it, acpOnly = false) }
+        if (root == null && acp.hasSession() && workflowRepository.session.value == session) {
+            val threads = acp.listRemoteThreads().map {
+                it.copy(jobId = ACP_PREFIX + it.jobId, threadRoot = ACP_PREFIX + it.threadRoot)
+            }
+            mergeThreads(session, null, threads, acpOnly = true)
+        }
+        legacy.getOrThrow()
+    }
+
+    private suspend fun mergeThreads(
+        session: WorkflowSession, root: String?, remoteThreads: List<RemoteAgentThread>, acpOnly: Boolean,
+    ) {
         database.withTransaction {
             if (workflowRepository.session.value != session) return@withTransaction
             for (thread in remoteThreads) {
@@ -243,7 +271,7 @@ class AgentRepository(
                 val nextUpdateAt = if (existing != null && sameJob && existing.updateAt > 0L) {
                     existing.updateAt
                 } else {
-                    remoteTime(thread.created, existing?.updateAt ?: created)
+                    remoteTime(if (acpOnly) thread.updated else thread.created, existing?.updateAt ?: created)
                 }
                 val updated = AgentConversationEntity(
                     id = existing?.id ?: fallbackId,
@@ -270,7 +298,7 @@ class AgentRepository(
             } else {
                 val roots = remoteThreads.mapTo(HashSet()) { it.threadRoot }
                 for (local in conversationDao.getAll()) {
-                    if (local.remoteThreadRoot != null && local.remoteThreadRoot !in roots) {
+                    if (local.remoteThreadRoot != null && local.remoteThreadRoot.isAcpId() == acpOnly && local.remoteThreadRoot !in roots) {
                         conversationDao.deleteById(local.id)
                     }
                 }
@@ -296,7 +324,11 @@ class AgentRepository(
         val stored = conversationDao.getById(id.toString()) ?: return@withLock null
         if (stored.remoteJobId != jobId) return@withLock null
         // A manual refresh can have committed a newer job status since this worker last fetched it.
-        val remote = cloudClient.fetchThreadConversation(jobId, previous, refreshJob || stored.remoteStatus != previous?.job?.status)
+        val remote = if (jobId.isAcpId()) {
+            withContext(Dispatchers.Default) {
+                acp.fetchThreadConversation(jobId.removePrefix(ACP_PREFIX), previous)
+            }
+        } else cloudClient.fetchThreadConversation(jobId, previous, refreshJob || stored.remoteStatus != previous?.job?.status)
         // Room observers can stop this worker as soon as the terminal status is committed.
         withContext(NonCancellable) {
             val completion = database.withTransaction {
@@ -316,7 +348,7 @@ class AgentRepository(
                     (succeeded && existing.remoteStatus in setOf("failed", "partial"))
                 val latestUserAt = remote.messageNodes.latestUserMessageEpochMilli()
                 val updated = existing.copy(
-                    title = remote.job.title.ifBlank { existing.title },
+                    title = if (jobId.isAcpId()) existing.title else remote.job.title.ifBlank { existing.title },
                     updateAt = latestUserAt ?: existing.updateAt,
                     remoteStatus = status,
                     lastRemoteMessageId = remote.message?.id,
@@ -340,6 +372,7 @@ class AgentRepository(
                 event to usage
             }
             if (completion != null && workflowRepository.session.value == session) {
+                _approvals.update { if (remote.approval == null) it - id else it + (id to remote.approval) }
                 val (event, usage) = completion
                 event?.let(appEventBus::tryEmit)
                 if (usage != null) appScope.launch {
@@ -363,6 +396,9 @@ class AgentRepository(
         thinkingLevel: String? = null,
         systemPrompt: String? = null,
         initialHistory: List<RemoteHistoryTurn> = emptyList(),
+        acpTarget: AcpTarget? = null,
+        acpModel: String? = null,
+        acpThought: String? = null,
     ): Deferred<Result<Unit>> {
         val session = workflowRepository.session.value
         val startedAt = System.currentTimeMillis()
@@ -374,7 +410,18 @@ class AgentRepository(
                 runCatching {
                     threadSyncMutex.withLock {
                         check(session != null && workflowRepository.session.value == session) { "请先连接 AnyWorkflow" }
-                        val submitted = cloudClient.submitMessage(
+                        val stored = conversationDao.getById(conversation.id.toString())
+                        val root = stored?.remoteThreadRoot
+                        val submitted = if (root.isAcpId() || (stored?.remoteJobId == null && acp.hasSession())) {
+                            val result = acp.submitMessage(
+                                prompt = prompt, sources = sources, images = images,
+                                threadRoot = root?.removePrefix(ACP_PREFIX), target = acpTarget,
+                                replacesMessageId = replacesMessageId, title = title.ifBlank { conversation.title },
+                                modelOverride = acpModel, thinkingLevelOverride = acpThought,
+                                systemPromptOverride = systemPrompt, initialHistory = initialHistory,
+                            )
+                            result.copy(jobId = ACP_PREFIX + result.jobId, threadRoot = ACP_PREFIX + result.threadRoot)
+                        } else cloudClient.submitMessage(
                             prompt = prompt,
                             sources = sources,
                             images = images,
@@ -403,7 +450,7 @@ class AgentRepository(
         val existing = conversationDao.getById(id.toString()) ?: return@runCatching
         val jobId = existing.remoteJobId ?: return@runCatching
         if (PocketBaseAgentCloudClient.isActiveStatus(existing.remoteStatus.orEmpty())) {
-            cloudClient.cancelJob(jobId)
+            if (jobId.isAcpId()) acp.cancelJob(jobId.removePrefix(ACP_PREFIX)) else cloudClient.cancelJob(jobId)
             syncConversationFromRemote(id).getOrThrow()
         }
     }.onFailure { if (it is CancellationException) throw it }
@@ -494,7 +541,8 @@ class AgentRepository(
         val existing = conversationDao.getById(id.toString())
         val remoteJobId = existing?.remoteJobId
         if (!remoteJobId.isNullOrBlank() && cloudClient.hasSession()) {
-            runCatching { cloudClient.updateThreadMetadata(remoteJobId, title = title) }
+            if (remoteJobId.isAcpId()) acp.updateThreadMetadata(remoteJobId.removePrefix(ACP_PREFIX), title = title)
+            else runCatching { cloudClient.updateThreadMetadata(remoteJobId, title = title) }
         }
         conversationDao.updateTitle(
             id = id.toString(),
@@ -507,7 +555,8 @@ class AgentRepository(
         val existing = conversationDao.getById(id.toString())
         val remoteJobId = existing?.remoteJobId
         if (!remoteJobId.isNullOrBlank() && cloudClient.hasSession()) {
-            runCatching { cloudClient.updateThreadMetadata(remoteJobId, pinned = pinned) }
+            if (remoteJobId.isAcpId()) acp.updateThreadMetadata(remoteJobId.removePrefix(ACP_PREFIX), pinned = pinned)
+            else runCatching { cloudClient.updateThreadMetadata(remoteJobId, pinned = pinned) }
         }
         conversationDao.updatePinned(id = id.toString(), isPinned = pinned)
     }
@@ -519,7 +568,7 @@ class AgentRepository(
         conversationDao.updateFolderId(convIdStr, folderIdStr, now)
         val existing = conversationDao.getById(convIdStr)
         val remoteJobId = existing?.remoteJobId
-        if (!remoteJobId.isNullOrBlank() && cloudClient.hasSession()) {
+        if (!remoteJobId.isNullOrBlank() && !remoteJobId.isAcpId() && cloudClient.hasSession()) {
             runCatching { cloudClient.updateThreadMetadata(remoteJobId, folderId = folderIdStr ?: "") }
         }
     }
@@ -529,7 +578,8 @@ class AgentRepository(
         val existing = conversationDao.getById(id.toString())
         val remoteJobId = existing?.remoteJobId
         if (!remoteJobId.isNullOrBlank() && cloudClient.hasSession()) {
-            runCatching { cloudClient.deleteThread(remoteJobId) }
+            if (remoteJobId.isAcpId()) acp.deleteThread(remoteJobId.removePrefix(ACP_PREFIX))
+            else runCatching { cloudClient.deleteThread(remoteJobId) }
         }
         conversationLock(id).withLock { conversationDao.deleteById(id.toString()) }
     }

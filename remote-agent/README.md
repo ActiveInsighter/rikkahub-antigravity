@@ -9,9 +9,11 @@ Worker 提供客户端 API 与任务派发。PocketBase 保存项目、会话、
 | 方法和路径 | 请求与结果 |
 | --- | --- |
 | `GET /v1/projects` | 返回当前账号可访问的项目和启用的 Agent |
-| `GET /v1/sessions` | 返回持久化会话列表 |
+| `GET /v1/sessions` | 返回持久化会话列表和每个会话的最新任务摘要 |
 | `POST /v1/sessions` | 提交 `projectId`、`agent`、`title`，返回会话 |
 | `GET /v1/sessions/{id}` | 返回会话及最近一次 ACP 声明的配置项 |
+| `POST /v1/sessions/{id}/metadata` | 更新 `title` 或 `pinned`，返回会话 |
+| `POST /v1/sessions/{id}/delete` | 将已结束的会话移出列表并阻止新任务，保留服务端记录 |
 | `GET /v1/sessions/{id}/tasks` | 按最新优先返回会话轮次 |
 | `POST /v1/sessions/{id}/tasks` | 提交 `prompt`，可选 `runAt`（Unix 毫秒）、`config` 和 `files`，返回任务 |
 | `GET /v1/tasks/{id}` | 返回任务状态、事件游标和待处理审批 |
@@ -67,3 +69,5 @@ npm test
 ```
 
 设置 `RIKKA_TEST_REAL_CONFIG` 指向以 Agent ID 为键的启动配置 JSON，并通过 `RIKKA_TEST_AGENT_HOME` 指定已经授权的测试账号目录，即可测试真实适配器。测试使用临时 PocketBase、R2 模拟绑定和临时 Git 仓库，要求 Agent 读取已提交文件、调用 `git --version`，再通过新的 ACP 进程续聊。
+
+Android 项目完成首次 Debug 构建后，在上面的测试命令中额外设置 `RIKKA_TEST_ANDROID=1`，可让 Android 的 Kotlin 客户端连接本次测试启动的本地 Worker。测试使用临时账号在第二个工作区发起任务，检查会话列表、跨进程续聊、历史消息和思考级别。单独运行 Android 单元测试时，此用例会因缺少临时服务而跳过。

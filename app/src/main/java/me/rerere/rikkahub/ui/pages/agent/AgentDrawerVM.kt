@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.pages.agent
 
 import android.app.Application
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -183,8 +185,20 @@ class AgentDrawerVM(
         settingsStore.update { it.copy(conversationSortOrder = order) }
     }
 
-    fun setPinned(id: Uuid, pinned: Boolean) {
+    private fun editThread(action: suspend () -> Unit) {
         viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "更新远程会话失败", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun setPinned(id: Uuid, pinned: Boolean) {
+        editThread {
             repository.setPinned(id, pinned)
         }
     }
@@ -192,13 +206,13 @@ class AgentDrawerVM(
     fun rename(id: Uuid, title: String) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch {
+        editThread {
             repository.renameConversation(id, trimmed)
         }
     }
 
     fun delete(id: Uuid) {
-        viewModelScope.launch {
+        editThread {
             repository.deleteConversation(id)
         }
     }

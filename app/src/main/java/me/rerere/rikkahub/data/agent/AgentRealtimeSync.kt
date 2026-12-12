@@ -45,6 +45,9 @@ internal class AgentRealtimeSync(
 
     private suspend fun syncSession(session: WorkflowSession, selectedId: Flow<Uuid?>) = coroutineScope {
         val workers = mutableMapOf<String, Worker>()
+        // Carry finalized nodes across the worker change when the next task gets a new ID.
+        // The cache lives only for this account and synchronization session.
+        val acpHistory = LinkedHashMap<Uuid, RemoteThreadConversation>()
         val requests = Semaphore(4)
 
         launch {
@@ -72,15 +75,19 @@ internal class AgentRealtimeSync(
                         current.updates.setActive(target.active)
                         continue
                     }
-                    val updates = AgentJobInvalidations(target.active)
+                    val updates = AgentJobInvalidations(target.active, if (jobId.isAcpId()) 1_500L else 45_000L)
                     val task = launch {
-                        var previous: RemoteThreadConversation? = null
+                        var previous = if (jobId.isAcpId()) acpHistory.remove(target.id) else null
                         while (true) {
                             val refreshJob = updates.next()
                             val updated = requests.withPermit {
                                 retrySync { repository.syncRemoteJob(session, target.id, jobId, previous, refreshJob) }
                             }
                             if (updated != null) {
+                                if (jobId.isAcpId() && !updated.isActive && updated.acpHistoryComplete) {
+                                    acpHistory[target.id] = updated
+                                    if (acpHistory.size > 4) acpHistory.remove(acpHistory.keys.first())
+                                }
                                 previous = updated
                                 updates.setActive(updated.isActive)
                             } else {
@@ -166,7 +173,7 @@ internal class AgentRealtimeSync(
 
 // Running executors normally publish a persisted heartbeat every 30 seconds.
 // If one goes quiet, reconcile just this job to cover a stalled stream or a missed terminal event.
-internal class AgentJobInvalidations(initiallyActive: Boolean) {
+internal class AgentJobInvalidations(initiallyActive: Boolean, private val pollMs: Long = 45_000L) {
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var active = initiallyActive
     private var refreshJob = true
@@ -191,7 +198,7 @@ internal class AgentJobInvalidations(initiallyActive: Boolean) {
 
     suspend fun next(): Boolean {
         val timedOut = if (active) {
-            withTimeoutOrNull(45_000) { changes.receive() } == null
+            withTimeoutOrNull(pollMs) { changes.receive() } == null
         } else {
             changes.receive()
             false
