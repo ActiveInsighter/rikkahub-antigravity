@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -484,12 +486,14 @@ private fun BeszelDashboardScreen(
     onOpenAccount: () -> Unit,
     onSystemClick: (BeszelSystem) -> Unit,
 ) {
-    val filteredSystems = remember(state.systems, state.searchQuery, state.filter) {
+    val sortOptions = listOf("名称", "CPU", "内存", "磁盘", "带宽")
+    var sort by rememberSaveable { mutableStateOf(0) }
+    val filteredSystems = remember(state.systems, state.searchQuery, state.filter, sort) {
         state.systems.filter { s ->
             val matchesFilter = when (state.filter) {
                 BeszelSystemFilter.ALL -> true
                 BeszelSystemFilter.UP -> s.isUp
-                BeszelSystemFilter.DOWN -> !s.isUp
+                BeszelSystemFilter.DOWN -> s.isDown
             }
             val q = state.searchQuery.trim()
             val matchesQuery = q.isEmpty() ||
@@ -497,11 +501,20 @@ private fun BeszelDashboardScreen(
                 s.host.contains(q, ignoreCase = true) ||
                 (s.hostname?.contains(q, ignoreCase = true) == true)
             matchesFilter && matchesQuery
+        }.sortedByDescending { host ->
+            when {
+                sort == 0 -> 0.0 // The API already sorts by name.
+                !host.isUp || host.hasNoData -> -1.0
+                sort == 1 -> host.cpuPercent
+                sort == 2 -> host.memoryPercent
+                sort == 3 -> host.diskPercent
+                else -> host.bandwidthBytesPerSec
+            }
         }
     }
 
     val onlineCount = remember(state.systems) { state.systems.count { it.isUp } }
-    val offlineCount = remember(state.systems) { state.systems.count { !it.isUp } }
+    val offlineCount = remember(state.systems) { state.systems.count { it.isDown } }
 
     Scaffold(
         topBar = {
@@ -615,12 +628,12 @@ private fun BeszelDashboardScreen(
                         SummaryStatChip(
                             label = "在线",
                             value = onlineCount.toString(),
-                            containerColor = Color(0xFF16A34A).copy(alpha = 0.14f),
-                            contentColor = Color(0xFF15803D),
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.weight(1f),
                         )
                         SummaryStatChip(
-                            label = "异常/离线",
+                            label = "离线",
                             value = offlineCount.toString(),
                             containerColor = if (offlineCount > 0) {
                                 MaterialTheme.colorScheme.errorContainer
@@ -708,6 +721,23 @@ private fun BeszelDashboardScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                item(key = "sort") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("排序", style = MaterialTheme.typography.labelMedium)
+                        sortOptions.forEachIndexed { index, label ->
+                            FilterChip(
+                                selected = index == sort,
+                                onClick = { sort = index },
+                                label = { Text(if (index == sort && index > 0) "$label ↓" else label) },
+                            )
                         }
                     }
                 }
@@ -913,7 +943,14 @@ private fun BeszelSystemCard(
             }
 
             // Metrics bars (CPU, Memory, Disk)
-            if (!system.hasNoData) {
+            if (system.hasNoData || !system.isUp) {
+                Text(
+                    text = if (system.hasNoData) "暂无资源采样" else "最后更新 · ${BeszelFormatters.formatRelativeTime(me.rerere.rikkahub.data.beszel.parsePbInstant(system.updated))}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            if (!system.hasNoData && system.isUp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricProgressRow(
                         label = "CPU",

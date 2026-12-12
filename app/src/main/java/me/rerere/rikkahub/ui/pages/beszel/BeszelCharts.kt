@@ -42,7 +42,7 @@ import me.rerere.rikkahub.data.beszel.BeszelChartRange
 import me.rerere.rikkahub.data.beszel.BeszelFormatters
 import me.rerere.rikkahub.ui.theme.CustomColors
 import java.time.Instant
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 data class BeszelChartSeries(
     val label: String,
@@ -62,7 +62,13 @@ fun BeszelMetricChartCard(
     modifier: Modifier = Modifier,
 ) {
     val pointCount = times.size
-    var selectedIndex by remember(times.size, range) { mutableIntStateOf(-1) }
+    val expectedMs = if (range == BeszelChartRange.LIVE) 2000L else range.type.removeSuffix("m").toLong() * 60000L
+    val positions = remember(times) {
+        val start = times.firstOrNull()?.toEpochMilli() ?: 0L
+        val span = ((times.lastOrNull()?.toEpochMilli() ?: start) - start).coerceAtLeast(1L)
+        times.map { (it.toEpochMilli() - start).toFloat() / span }
+    }
+    var selectedIndex by remember(times, range) { mutableIntStateOf(-1) }
     val activeIdx = if (selectedIndex in 0 until pointCount) selectedIndex else pointCount - 1
 
     val allValues = remember(series) { series.flatMap { it.values } }
@@ -127,7 +133,7 @@ fun BeszelMetricChartCard(
             }
 
             // Legend & active values row
-            if (series.isNotEmpty()) {
+            if (series.isNotEmpty() && pointCount > 0) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -136,6 +142,7 @@ fun BeszelMetricChartCard(
                     series.forEach { s ->
                         val currentVal = s.values.getOrNull(activeIdx) ?: 0.0
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -203,18 +210,18 @@ fun BeszelMetricChartCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(140.dp)
-                            .pointerInput(pointCount) {
+                            .pointerInput(positions) {
                                 detectTapGestures { offset ->
                                     val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                    selectedIndex = (ratio * (pointCount - 1)).roundToInt()
+                                    selectedIndex = positions.indices.minByOrNull { abs(positions[it] - ratio) } ?: -1
                                 }
                             }
-                            .pointerInput(pointCount) {
+                            .pointerInput(positions) {
                                 detectHorizontalDragGestures(
                                     onHorizontalDrag = { change, _ ->
                                         change.consume()
                                         val ratio = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                        selectedIndex = (ratio * (pointCount - 1)).roundToInt()
+                                        selectedIndex = positions.indices.minByOrNull { abs(positions[it] - ratio) } ?: -1
                                     },
                                 )
                             },
@@ -240,14 +247,18 @@ fun BeszelMetricChartCard(
                             val linePath = Path()
                             val fillPath = Path()
                             val points = s.values.mapIndexed { idx, v ->
-                                val x = if (pointCount <= 1) 0f else idx.toFloat() / (pointCount - 1) * w
+                                val x = positions[idx] * w
                                 val norm = (v / maxVal).coerceIn(0.0, 1.0).toFloat()
                                 val y = h - norm * h
                                 Offset(x, y)
                             }
 
                             points.forEachIndexed { idx, pt ->
-                                if (idx == 0) {
+                                if (idx == 0 || times[idx].toEpochMilli() - times[idx - 1].toEpochMilli() > expectedMs * 2) {
+                                    if (idx > 0) {
+                                        fillPath.lineTo(points[idx - 1].x, h)
+                                        fillPath.close()
+                                    }
                                     linePath.moveTo(pt.x, pt.y)
                                     fillPath.moveTo(pt.x, h)
                                     fillPath.lineTo(pt.x, pt.y)
@@ -298,7 +309,7 @@ fun BeszelMetricChartCard(
 
                         // Vertical crosshair at selected index
                         if (selectedIndex in 0 until pointCount) {
-                            val x = selectedIndex.toFloat() / (pointCount - 1) * w
+                            val x = positions[selectedIndex] * w
                             drawLine(
                                 color = crosshairColor,
                                 start = Offset(x, 0f),
@@ -321,7 +332,7 @@ fun BeszelMetricChartCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (times.size > 2) {
+                    if (times.size > 2 && range == BeszelChartRange.LIVE) {
                         Text(
                             text = BeszelFormatters.formatChartTime(times[times.size / 2], range),
                             style = MaterialTheme.typography.labelSmall,

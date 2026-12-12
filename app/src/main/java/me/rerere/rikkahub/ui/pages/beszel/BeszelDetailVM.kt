@@ -2,12 +2,16 @@ package me.rerere.rikkahub.ui.pages.beszel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.beszel.BeszelChartRange
@@ -42,6 +46,8 @@ data class BeszelDetailUiState(
     val isRefreshing: Boolean = false,
     val isRefreshingSmart: Boolean = false,
     val error: String? = null,
+    val chartError: String? = null,
+    val loadingChart: Boolean = false,
     val containerSearch: String = "",
     val inspectorSheet: BeszelInspectorSheetState? = null,
 ) {
@@ -57,7 +63,9 @@ class BeszelDetailVM(
     private val _uiState = MutableStateFlow(BeszelDetailUiState(systemId = systemId))
     val uiState: StateFlow<BeszelDetailUiState> = _uiState.asStateFlow()
 
-    private var liveJob: Job? = null
+    private var chartJob: Job? = null
+    private var metadataJob: Job? = null
+    private var inspectorJob: Job? = null
 
     init {
         loadAll(initial = true)
@@ -65,14 +73,7 @@ class BeszelDetailVM(
 
     fun selectRange(range: BeszelChartRange) {
         if (_uiState.value.range == range) return
-        _uiState.update { it.copy(range = range) }
-        if (range == BeszelChartRange.LIVE) {
-            loadHistoryForRange(range)
-            startLiveStream()
-        } else {
-            stopLiveStream()
-            loadHistoryForRange(range)
-        }
+        loadChart(range)
     }
 
     fun refresh() {
@@ -94,7 +95,8 @@ class BeszelDetailVM(
                 ),
             )
         }
-        viewModelScope.launch {
+        inspectorJob?.cancel()
+        inspectorJob = viewModelScope.launch {
             runCatching {
                 client.fetchContainerLogs(session, systemId, container.id)
             }.onSuccess { logs ->
@@ -107,6 +109,7 @@ class BeszelDetailVM(
                     )
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.update { state ->
                     state.copy(
                         inspectorSheet = state.inspectorSheet?.copy(
@@ -130,7 +133,8 @@ class BeszelDetailVM(
                 ),
             )
         }
-        viewModelScope.launch {
+        inspectorJob?.cancel()
+        inspectorJob = viewModelScope.launch {
             runCatching {
                 client.fetchContainerInfo(session, systemId, container.id)
             }.onSuccess { info ->
@@ -143,6 +147,7 @@ class BeszelDetailVM(
                     )
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.update { state ->
                     state.copy(
                         inspectorSheet = state.inspectorSheet?.copy(
@@ -166,7 +171,8 @@ class BeszelDetailVM(
                 ),
             )
         }
-        viewModelScope.launch {
+        inspectorJob?.cancel()
+        inspectorJob = viewModelScope.launch {
             runCatching {
                 client.fetchServiceLogs(session, systemId, service.name)
             }.onSuccess { logs ->
@@ -179,6 +185,7 @@ class BeszelDetailVM(
                     )
                 }
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _uiState.update { state ->
                     state.copy(
                         inspectorSheet = state.inspectorSheet?.copy(
@@ -192,6 +199,7 @@ class BeszelDetailVM(
     }
 
     fun closeInspectorSheet() {
+        inspectorJob?.cancel()
         _uiState.update { it.copy(inspectorSheet = null) }
     }
 
@@ -206,119 +214,89 @@ class BeszelDetailVM(
                 _uiState.update {
                     it.copy(smartDevices = devices, isRefreshingSmart = false)
                 }
-            }.onFailure {
-                _uiState.update { it.copy(isRefreshingSmart = false) }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isRefreshingSmart = false, error = err.message ?: "SMART 刷新失败") }
             }
         }
     }
 
     private fun loadAll(initial: Boolean) {
-        val session = settingsStore.session.value ?: return
-        viewModelScope.launch {
+        val session = settingsStore.session.value
+        if (session == null) {
+            _uiState.update { it.copy(isLoading = false, error = "请重新登录 Beszel") }
+            return
+        }
+        loadChart(_uiState.value.range)
+        if (metadataJob?.isActive == true) return
+        metadataJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = initial, isRefreshing = !initial, error = null) }
+            val system = async { runCatching { client.fetchSystem(session, systemId) } }
+            val containers = async { runCatching { client.fetchContainers(session, systemId) } }
+            val services = async { runCatching { client.fetchServices(session, systemId) } }
+            val smart = async { runCatching { client.fetchSmartDevices(session, systemId) } }
+            val host = system.await()
             _uiState.update {
                 it.copy(
-                    isLoading = initial,
-                    isRefreshing = !initial,
-                    error = null,
+                    system = host.getOrDefault(it.system),
+                    isLoading = false,
+                    error = host.exceptionOrNull()?.message,
                 )
             }
-            runCatching {
-                coroutineScope {
-                    val systemsDeferred = async { client.fetchSystems(session) }
-                    val statsDeferred = async { client.fetchStats(session, systemId, _uiState.value.range) }
-                    val containersDeferred = async { runCatching { client.fetchContainers(session, systemId) }.getOrDefault(emptyList()) }
-                    val servicesDeferred = async { runCatching { client.fetchServices(session, systemId) }.getOrDefault(emptyList()) }
-                    val smartDeferred = async { runCatching { client.fetchSmartDevices(session, systemId) }.getOrDefault(emptyList()) }
-
-                    val system = systemsDeferred.await().firstOrNull { it.id == systemId }
-                    val details = system?.let { client.fetchSystemDetails(session, it) }
-                    val stats = statsDeferred.await()
-                    val containers = containersDeferred.await()
-                    val services = servicesDeferred.await()
-                    val smart = smartDeferred.await()
-
-                    DetailLoadResult(system, details, stats, containers, services, smart)
-                }
-            }.onSuccess { res ->
-                _uiState.update {
-                    it.copy(
-                        system = res.system ?: it.system,
-                        details = res.details ?: it.details,
-                        stats = res.stats,
-                        containers = res.containers,
-                        services = res.services,
-                        smartDevices = res.smart,
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = null,
-                    )
-                }
-                if (_uiState.value.range == BeszelChartRange.LIVE && liveJob == null) {
-                    startLiveStream()
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        error = err.message ?: "加载服务器详情失败",
-                    )
-                }
+            val details = host.getOrNull()?.let { client.fetchSystemDetails(session, it) }
+            val docker = containers.await()
+            val units = services.await()
+            val devices = smart.await()
+            val missing = listOfNotNull(
+                "容器".takeIf { docker.isFailure },
+                "服务".takeIf { units.isFailure },
+                "SMART".takeIf { devices.isFailure },
+            )
+            _uiState.update {
+                it.copy(
+                    details = details ?: it.details,
+                    containers = docker.getOrDefault(it.containers),
+                    services = units.getOrDefault(it.services),
+                    smartDevices = devices.getOrDefault(it.smartDevices),
+                    isRefreshing = false,
+                    error = it.error ?: missing.takeIf { list -> list.isNotEmpty() }?.joinToString("、", postfix = "未能更新"),
+                )
             }
         }
     }
 
-    private fun loadHistoryForRange(range: BeszelChartRange) {
+    @OptIn(FlowPreview::class)
+    private fun loadChart(range: BeszelChartRange) {
         val session = settingsStore.session.value ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true) }
-            runCatching {
-                client.fetchStats(session, systemId, range)
-            }.onSuccess { points ->
-                _uiState.update {
-                    it.copy(
-                        stats = points,
-                        isRefreshing = false,
-                    )
+        chartJob?.cancel()
+        _uiState.update {
+            it.copy(
+                range = range,
+                stats = if (it.range == range && range != BeszelChartRange.LIVE) it.stats else emptyList(),
+                livePoint = null,
+                loadingChart = true,
+                chartError = null,
+            )
+        }
+        chartJob = viewModelScope.launch {
+            try {
+                if (range == BeszelChartRange.LIVE) {
+                    client.observeLiveMetrics(session, systemId).timeout(20.seconds).collect { point ->
+                        _uiState.update { state ->
+                            val recent = state.stats.dropWhile { it.time.isBefore(point.time.minusSeconds(60)) }
+                            state.copy(stats = (recent + point).takeLast(60), livePoint = point, loadingChart = false)
+                        }
+                    }
+                } else {
+                    val points = client.fetchStats(session, systemId, range)
+                    _uiState.update { it.copy(stats = points, loadingChart = false) }
                 }
-            }.onFailure {
-                _uiState.update { it.copy(isRefreshing = false) }
+            } catch (_: TimeoutCancellationException) {
+                _uiState.update { it.copy(loadingChart = false, chartError = "20 秒内未收到实时数据") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                _uiState.update { it.copy(loadingChart = false, chartError = err.message ?: "指标加载失败") }
             }
         }
     }
-
-    private fun startLiveStream() {
-        val session = settingsStore.session.value ?: return
-        liveJob?.cancel()
-        liveJob = viewModelScope.launch {
-            client.observeLiveMetrics(session, systemId).collect { point ->
-                _uiState.update { state ->
-                    val updated = (state.stats + point).takeLast(60)
-                    state.copy(
-                        stats = updated,
-                        livePoint = point,
-                    )
-                }
-            }
-        }
-    }
-
-    private fun stopLiveStream() {
-        liveJob?.cancel()
-        liveJob = null
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        stopLiveStream()
-    }
-
-    private data class DetailLoadResult(
-        val system: BeszelSystem?,
-        val details: BeszelSystemDetails?,
-        val stats: List<BeszelStatsPoint>,
-        val containers: List<BeszelContainer>,
-        val services: List<BeszelSystemdService>,
-        val smart: List<BeszelSmartDevice>,
-    )
 }

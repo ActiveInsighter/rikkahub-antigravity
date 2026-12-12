@@ -173,13 +173,15 @@ class PocketBaseClient(
     }
 
     suspend fun listCollections(session: PocketBaseSession): List<PbCollection> = withContext(Dispatchers.IO) {
-        val json = getJsonObject(
-            session = session,
-            path = "/api/collections",
-            query = mapOf("page" to "1", "perPage" to "200"),
-        )
-        val items = json["items"] as? JsonArray ?: JsonArray(emptyList())
-        items.mapNotNull { (it as? JsonObject)?.let(::parseCollection) }
+        val collections = mutableListOf<PbCollection>()
+        var page = 1
+        do {
+            val result = getJsonObject(session, "/api/collections", mapOf("page" to page.toString(), "perPage" to "200"))
+            val items = result["items"] as? JsonArray ?: error("数据表列表格式异常")
+            items.mapTo(collections) { parseCollection(it.jsonObject) }
+            page++
+        } while (page <= (result["totalPages"]?.jsonPrimitive?.intOrNull ?: 1))
+        collections
     }
 
     suspend fun getCollection(session: PocketBaseSession, idOrName: String): PbCollection = withContext(Dispatchers.IO) {
@@ -275,14 +277,14 @@ class PocketBaseClient(
     ): List<PbLogStat> = withContext(Dispatchers.IO) {
         val query = if (!filter.isNullOrBlank()) mapOf("filter" to filter.trim()) else emptyMap()
         val element = getJsonElement(session, "/api/logs/stats", query)
-        val arr = element as? JsonArray ?: return@withContext emptyList()
-        arr.mapNotNull { el ->
-            val obj = el as? JsonObject ?: return@mapNotNull null
+        val arr = element as? JsonArray ?: error("日志统计格式异常")
+        arr.map {
+            val obj = it.jsonObject
             PbLogStat(
-                date = obj.stringOrNull("date").orEmpty(),
-                total = obj["total"]?.jsonPrimitive?.intOrNull ?: 0,
+                date = obj.stringOrNull("date")?.also { logHour(it) } ?: error("缺少统计时间"),
+                total = obj["total"]?.jsonPrimitive?.intOrNull ?: error("日志计数异常"),
             )
-        }
+        }.sortedBy { it.date }
     }
 
     suspend fun listBackups(session: PocketBaseSession): List<PbBackup> = withContext(Dispatchers.IO) {
@@ -334,17 +336,7 @@ class PocketBaseClient(
     suspend fun executeSql(session: PocketBaseSession, query: String): PbSqlResult = withContext(Dispatchers.IO) {
         val payload = buildJsonObject { put("query", query) }
         val json = sendJson(session, "POST", "/api/sql", payload)
-        val columns = (json["columns"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
-        val rows = (json["rows"] as? JsonArray)?.mapNotNull { rowEl ->
-            (rowEl as? JsonArray)?.toList()
-        } ?: emptyList()
-        PbSqlResult(
-            columns = columns,
-            rows = rows,
-            rowsAffected = json["rowsAffected"]?.jsonPrimitive?.intOrNull,
-            execTimeMs = json["execTime"]?.jsonPrimitive?.doubleOrNull,
-            rawJson = json,
-        )
+        parseSqlResult(json)
     }
 
     fun observeCollection(

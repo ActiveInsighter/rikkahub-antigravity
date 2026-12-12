@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.pages.pocketbase
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -17,7 +19,6 @@ import me.rerere.rikkahub.data.pocketbase.PbBackup
 import me.rerere.rikkahub.data.pocketbase.PbCollection
 import me.rerere.rikkahub.data.pocketbase.PbCron
 import me.rerere.rikkahub.data.pocketbase.PbHealthInfo
-import me.rerere.rikkahub.data.pocketbase.PbLogEntry
 import me.rerere.rikkahub.data.pocketbase.PbLogStat
 import me.rerere.rikkahub.data.pocketbase.PbLogsPage
 import me.rerere.rikkahub.data.pocketbase.PbSqlResult
@@ -26,6 +27,9 @@ import me.rerere.rikkahub.data.pocketbase.PocketBaseClient
 import me.rerere.rikkahub.data.pocketbase.PocketBaseConnection
 import me.rerere.rikkahub.data.pocketbase.PocketBaseSession
 import me.rerere.rikkahub.data.pocketbase.PocketBaseSettingsStore
+import me.rerere.rikkahub.data.pocketbase.logFilter
+import me.rerere.rikkahub.data.pocketbase.logSearch
+import me.rerere.rikkahub.data.pocketbase.requestFilter
 
 enum class PocketBaseTab(val label: String) {
     OVERVIEW("概览"),
@@ -44,7 +48,7 @@ enum class CollectionFilter(val label: String) {
 
 enum class LogFilterPreset(val label: String, val filterExpr: String?) {
     ALL("全部", null),
-    ERRORS("错误 (>=400)", "data.status >= 400"),
+    ERRORS("HTTP 错误", "data.status >= 400"),
     WARN_ERROR("警告/错误", "level >= 4"),
 }
 
@@ -69,6 +73,12 @@ data class PocketBaseUiState(
     val showSystemCollections: Boolean = false,
     // Logs
     val logsPage: PbLogsPage? = null,
+    val includeAdmins: Boolean = false,
+    val filteredStats: List<PbLogStat> = emptyList(),
+    val tablesAvailable: Boolean = false,
+    val opsAvailable: Boolean = false,
+    val statsError: String? = null,
+    val logsError: String? = null,
     val logStats: List<PbLogStat> = emptyList(),
     val errorStats: List<PbLogStat> = emptyList(),
     val logPreset: LogFilterPreset = LogFilterPreset.ALL,
@@ -103,6 +113,10 @@ class PocketBaseVM(
 
     private var autoRefreshJob: Job? = null
 
+    private var refreshJob: Job? = null
+    private var logsJob: Job? = null
+    private var appliedSearch: String? = null
+
     init {
         viewModelScope.launch {
             settingsStore.connections.collect { conns ->
@@ -111,25 +125,21 @@ class PocketBaseVM(
         }
         viewModelScope.launch {
             settingsStore.activeSession.collect { session ->
-                _uiState.update { it.copy(session = session, authError = null, errorMessage = null) }
+                refreshJob?.cancel()
+                logsJob?.cancel()
+                autoRefreshJob?.cancel()
+                appliedSearch = null
+                _uiState.update {
+                    PocketBaseUiState(
+                        session = session,
+                        connections = it.connections,
+                        autoRefreshEnabled = it.autoRefreshEnabled,
+                        realtimeEnabled = it.realtimeEnabled,
+                    )
+                }
                 if (session != null) {
                     refreshAll()
                     restartAutoRefreshIfNeeded()
-                } else {
-                    autoRefreshJob?.cancel()
-                    _uiState.update {
-                        it.copy(
-                            health = null,
-                            collections = emptyList(),
-                            logsPage = null,
-                            logStats = emptyList(),
-                            errorStats = emptyList(),
-                            backups = emptyList(),
-                            crons = emptyList(),
-                            serverSettings = null,
-                            sqlResult = null,
-                        )
-                    }
                 }
             }
         }
@@ -234,43 +244,51 @@ class PocketBaseVM(
 
     fun refreshAll() {
         val session = _uiState.value.session ?: return
-        viewModelScope.launch {
+        val state = _uiState.value
+        if (state.selectedTab == PocketBaseTab.LOGS && !state.isLoadingLogs) {
+            loadLogs(session, state.logsPage?.page ?: 1)
+        }
+        if (refreshJob?.isActive == true) return
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching {
-                coroutineScope {
-                    val healthDef = async { runCatching { client.getHealth(session) }.getOrNull() }
-                    val colsDef = async { client.listCollections(session) }
-                    val statsDef = async { runCatching { client.getLogStats(session) }.getOrDefault(emptyList()) }
-                    val errStatsDef = async {
-                        runCatching { client.getLogStats(session, "data.status >= 400") }.getOrDefault(emptyList())
-                    }
-                    val logsDef = async { runCatching { client.listLogs(session, page = 1, perPage = 40, filter = activeLogFilter()) }.getOrNull() }
-                    val backupsDef = async { runCatching { client.listBackups(session) }.getOrDefault(emptyList()) }
-                    val cronsDef = async { runCatching { client.listCrons(session) }.getOrDefault(emptyList()) }
-
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            health = healthDef.await(),
-                            collections = colsDef.await(),
-                            logStats = statsDef.await(),
-                            errorStats = errStatsDef.await(),
-                            logsPage = logsDef.await() ?: it.logsPage,
-                            backups = backupsDef.await(),
-                            crons = cronsDef.await(),
-                            lastRefreshedAt = System.currentTimeMillis(),
-                        )
-                    }
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "刷新失败",
-                    )
-                }
+            val now = Instant.now()
+            val filter = requestFilter(now)
+            val health = async { runCatching { client.getHealth(session) } }
+            val collections = async { runCatching { client.listCollections(session) } }
+            val totals = async { runCatching { client.getLogStats(session, filter) } }
+            val errors = async { runCatching { client.getLogStats(session, "$filter && data.status >= 400") } }
+            val backups = async { runCatching { client.listBackups(session) } }
+            val crons = async { runCatching { client.listCrons(session) } }
+            val totalStats = totals.await()
+            val errorStats = errors.await()
+            val statsFailure = totalStats.exceptionOrNull() ?: errorStats.exceptionOrNull()
+            val healthResult = health.await()
+            val tables = collections.await()
+            val backupResult = backups.await()
+            val cronResult = crons.await()
+            val failure = listOf(healthResult, tables, backupResult, cronResult).firstOrNull { it.isFailure }
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    health = healthResult.getOrNull(),
+                    collections = tables.getOrDefault(it.collections),
+                    tablesAvailable = tables.isSuccess,
+                    opsAvailable = backupResult.isSuccess && cronResult.isSuccess,
+                    logStats = totalStats.getOrDefault(emptyList()),
+                    errorStats = errorStats.getOrDefault(emptyList()),
+                    statsError = statsFailure?.let { err -> err.message ?: "统计不可用" },
+                    backups = backupResult.getOrDefault(it.backups),
+                    crons = cronResult.getOrDefault(it.crons),
+                    errorMessage = failure?.exceptionOrNull()?.message,
+                    lastRefreshedAt = if (statsFailure == null) now.toEpochMilli() else null,
+                )
             }
         }
+    }
+
+    fun setIncludeAdmins(include: Boolean) {
+        _uiState.update { it.copy(includeAdmins = include) }
+        _uiState.value.session?.let { loadLogs(it) }
     }
 
     fun setLogPreset(preset: LogFilterPreset) {
@@ -283,42 +301,41 @@ class PocketBaseVM(
     }
 
     fun applyLogSearch() {
+        appliedSearch = logSearch(_uiState.value.customLogFilter)
         _uiState.value.session?.let { loadLogs(it, page = 1) }
     }
 
     fun loadLogsPage(page: Int) {
-        _uiState.value.session?.let { loadLogs(it, page = page) }
+        _uiState.value.session?.let { loadLogs(it, page = page, refreshStats = false) }
     }
 
-    private fun activeLogFilter(): String? {
-        val preset = _uiState.value.logPreset.filterExpr
-        val custom = _uiState.value.customLogFilter.trim().takeIf { it.isNotEmpty() }
-        return when {
-            preset != null && custom != null -> "($preset) && ($custom)"
-            preset != null -> preset
-            custom != null -> custom
-            else -> null
-        }
-    }
-
-    private fun loadLogs(session: PocketBaseSession, page: Int = 1) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingLogs = true, errorMessage = null) }
-            runCatching {
-                val filter = activeLogFilter()
-                coroutineScope {
-                    val logsDef = async { client.listLogs(session, page = page, perPage = 50, filter = filter) }
-                    val statsDef = async { runCatching { client.getLogStats(session, filter) }.getOrDefault(emptyList()) }
-                    _uiState.update {
-                        it.copy(
-                            isLoadingLogs = false,
-                            logsPage = logsDef.await(),
-                            logStats = statsDef.await(),
-                        )
-                    }
+    private fun loadLogs(session: PocketBaseSession, page: Int = 1, refreshStats: Boolean = true) {
+        logsJob?.cancel()
+        val state = _uiState.value
+        val filter = logFilter(state.includeAdmins, state.logPreset.filterExpr, appliedSearch)
+        logsJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingLogs = true, logsError = null, filteredStats = emptyList()) }
+            try {
+                val stats = async {
+                    if (refreshStats || state.logsError != null) runCatching { client.getLogStats(session, filter) }
+                    else Result.success(state.filteredStats)
                 }
-            }.onFailure { err ->
-                _uiState.update { it.copy(isLoadingLogs = false, errorMessage = err.message ?: "加载日志失败") }
+                val logs = client.listLogs(session, page = page, perPage = 50, filter = filter)
+                val result = stats.await()
+                _uiState.update {
+                    it.copy(
+                        isLoadingLogs = false,
+                        logsPage = logs,
+                        filteredStats = result.getOrDefault(emptyList()),
+                        logsError = result.exceptionOrNull()?.let { err -> "统计失败 · ${err.message}" },
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                _uiState.update {
+                    it.copy(isLoadingLogs = false, logsPage = null, logsError = err.message ?: "加载日志失败")
+                }
             }
         }
     }

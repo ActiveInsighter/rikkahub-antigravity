@@ -187,6 +187,7 @@ fun PocketBasePage(vm: PocketBaseVM = koinViewModel()) {
             onCollectionSearchChange = vm::setCollectionSearch,
             onCollectionFilterChange = vm::setCollectionFilter,
             onToggleSystemCollections = vm::toggleShowSystemCollections,
+            onIncludeAdmins = vm::setIncludeAdmins,
             onLogPresetChange = vm::setLogPreset,
             onCustomLogFilterChange = vm::setCustomLogFilter,
             onApplyLogSearch = vm::applyLogSearch,
@@ -598,6 +599,7 @@ private fun PocketBaseConsoleScaffold(
     onCollectionSearchChange: (String) -> Unit,
     onCollectionFilterChange: (CollectionFilter) -> Unit,
     onToggleSystemCollections: () -> Unit,
+    onIncludeAdmins: (Boolean) -> Unit,
     onLogPresetChange: (LogFilterPreset) -> Unit,
     onCustomLogFilterChange: (String) -> Unit,
     onApplyLogSearch: () -> Unit,
@@ -708,6 +710,7 @@ private fun PocketBaseConsoleScaffold(
                 )
                 PocketBaseTab.LOGS -> LogsTab(
                     state = state,
+                    onIncludeAdmins = onIncludeAdmins,
                     onPresetChange = onLogPresetChange,
                     onCustomFilterChange = onCustomLogFilterChange,
                     onApplySearch = onApplyLogSearch,
@@ -744,8 +747,8 @@ private fun OverviewTab(
     val nonSystemCollections = remember(state.collections) {
         state.collections.filterNot { it.system || it.name.startsWith("_") }
     }
-    val totalRequests24h = remember(state.logStats) { state.logStats.sumOf { it.total } }
-    val totalErrors24h = remember(state.errorStats) { state.errorStats.sumOf { it.total } }
+    val totalRequests24h = remember(state.logStats) { state.logStats.sumOf { it.total.toLong() } }
+    val totalErrors24h = remember(state.errorStats) { state.errorStats.sumOf { it.total.toLong() } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -770,6 +773,7 @@ private fun OverviewTab(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -789,19 +793,21 @@ private fun OverviewTab(
                             }
                             Column {
                                 Text(
-                                    text = if (health?.code == 200) "服务运行正常" else "等待健康检查",
+                                    text = if (health?.code == 200) "服务运行正常" else if (state.isLoading) "正在检查" else "健康检查失败",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = health?.message ?: "GET /api/health",
+                                    text = state.session?.name.orEmpty(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                         PbBadgePill(
-                            text = if (health?.canBackup == true) "可备份" else "在线",
+                            text = if (health?.code != 200) "未知" else if (health.canBackup == true) "可备份" else "在线",
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -813,21 +819,21 @@ private fun OverviewTab(
                     ) {
                         MetricTile(
                             label = "业务表",
-                            value = "${nonSystemCollections.size}",
-                            sub = "共 ${state.collections.size} 张表",
+                            value = if (state.tablesAvailable) "${nonSystemCollections.size}" else "—",
+                            sub = if (state.tablesAvailable) "共 ${state.collections.size} 张表" else "暂无统计",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenCollections,
                         )
                         MetricTile(
-                            label = "近期请求",
-                            value = "$totalRequests24h",
-                            sub = "错误 $totalErrors24h",
+                            label = "24h 请求",
+                            value = if (state.lastRefreshedAt == null) "—" else "$totalRequests24h",
+                            sub = if (state.lastRefreshedAt == null) "暂无统计" else "错误 $totalErrors24h",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenLogs,
                         )
                         MetricTile(
                             label = "备份 / Cron",
-                            value = "${state.backups.size} / ${state.crons.size}",
+                            value = if (state.opsAvailable) "${state.backups.size} / ${state.crons.size}" else "—",
                             sub = "运维中心",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenOps,
@@ -854,7 +860,7 @@ private fun OverviewTab(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "请求量与错误趋势",
+                            text = "近 24 小时 · HTTP 请求",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -862,10 +868,16 @@ private fun OverviewTab(
                             Text("查看日志")
                         }
                     }
-                    PbLogStatsChart(
-                        stats = state.logStats,
-                        errorStats = state.errorStats,
+                    Text(
+                        "仅统计已记录的请求，排除超级用户",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    when {
+                        state.statsError != null -> Text(state.statsError, color = MaterialTheme.colorScheme.error)
+                        state.lastRefreshedAt == null -> Text("正在获取统计…")
+                        else -> PbLogStatsChart(state.logStats, state.errorStats, endMillis = state.lastRefreshedAt)
+                    }
                 }
             }
         }
@@ -958,7 +970,7 @@ private fun MetricTile(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
+                style = if (value.length > 5) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -1163,6 +1175,7 @@ private fun CollectionCard(
 @Composable
 private fun LogsTab(
     state: PocketBaseUiState,
+    onIncludeAdmins: (Boolean) -> Unit,
     onPresetChange: (LogFilterPreset) -> Unit,
     onCustomFilterChange: (String) -> Unit,
     onApplySearch: () -> Unit,
@@ -1194,7 +1207,7 @@ private fun LogsTab(
                 OutlinedTextField(
                     value = state.customLogFilter,
                     onValueChange = onCustomFilterChange,
-                    placeholder = { Text("PB 筛选表达式，如 data.method=\"POST\"") },
+                    placeholder = { Text("搜索关键词或筛选表达式", maxLines = 1) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -1218,7 +1231,21 @@ private fun LogsTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    PbLogStatsChart(stats = state.logStats, errorStats = state.errorStats)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (state.isLoadingLogs) "加载中…" else state.logsPage?.let { "匹配 ${it.totalItems} 条日志" } ?: "日志不可用",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text("全部保留期 · 包含超级用户", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(checked = state.includeAdmins, onCheckedChange = onIncludeAdmins)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    when {
+                        state.logsError != null -> Text(state.logsError, color = MaterialTheme.colorScheme.error)
+                        !state.isLoadingLogs -> PbLogStatsChart(state.filteredStats, emptyList())
+                    }
                 }
             }
         }
@@ -1235,6 +1262,8 @@ private fun LogsTab(
                     CircularProgressIndicator()
                 }
             }
+        } else if (logsPage == null && state.logsError != null) {
+            return@LazyColumn
         } else if (logsPage == null || logsPage.items.isEmpty()) {
             item {
                 EmptyPlaceholderCard(
@@ -1367,7 +1396,6 @@ private fun SqlConsoleTab(
         listOf(
             "所有表" to "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name;",
             "表记录数" to "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '_%' AND name NOT LIKE 'sqlite_%';",
-            "最近日志" to "SELECT created, level, message FROM _logs ORDER BY created DESC LIMIT 20;",
         )
     }
 
@@ -1493,11 +1521,13 @@ private fun SqlConsoleTab(
                         ) {
                             val meta = buildString {
                                 append("${res.rows.size} 行")
+                                if (res.rows.size > 100) append(" · 显示前 100 行")
                                 res.rowsAffected?.let { append(" · 影响 $it 行") }
                                 res.execTimeMs?.let { append(" · ${String.format("%.2f", it)} ms") }
                             }
                             Text(
                                 text = meta,
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )

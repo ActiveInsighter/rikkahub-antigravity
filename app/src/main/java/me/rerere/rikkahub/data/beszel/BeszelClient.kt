@@ -223,18 +223,22 @@ class BeszelClient(
             .get()
             .build()
         val items = executePocketBaseList(request)
-        items.map { r ->
-            BeszelSystem(
-                id = r.stringOrNull("id").orEmpty(),
-                name = r.stringOrNull("name").orEmpty(),
-                host = r.stringOrNull("host").orEmpty(),
-                port = r.stringOrNull("port").orEmpty(),
-                status = r.stringOrNull("status").orEmpty(),
-                updated = r.stringOrNull("updated").orEmpty(),
-                info = r.objectOrNull("info") ?: JsonObject(emptyMap()),
-            )
-        }
+        items.map(::parseSystem)
     }
+
+    suspend fun fetchSystem(session: BeszelSession, id: String): BeszelSystem = withContext(Dispatchers.IO) {
+        parseSystem(executeJsonObject(authorizedGet(session, "/api/collections/systems/records/$id")))
+    }
+
+    private fun parseSystem(r: JsonObject) = BeszelSystem(
+        id = r.stringOrNull("id").orEmpty(),
+        name = r.stringOrNull("name").orEmpty(),
+        host = r.stringOrNull("host").orEmpty(),
+        port = r.stringOrNull("port").orEmpty(),
+        status = r.stringOrNull("status").orEmpty(),
+        updated = r.stringOrNull("updated").orEmpty(),
+        info = r.objectOrNull("info") ?: JsonObject(emptyMap()),
+    )
 
     suspend fun fetchSystemDetails(
         session: BeszelSession,
@@ -466,7 +470,7 @@ class BeszelClient(
             .header("Authorization", "Bearer ${session.token}")
             .get()
             .build()
-        executePocketBaseList(request).map { r ->
+        executePocketBaseList(request, allPages = false).map { r ->
             val expandedSystemName = r.objectOrNull("expand")
                 ?.objectOrNull("system")
                 ?.stringOrNull("name")
@@ -594,7 +598,7 @@ class BeszelClient(
         clientId: String,
         systemId: String,
     ) {
-        val topic = "${"rt_metrics"}?system=$systemId"
+        val topic = liveMetricsTopic(systemId)
         val body = buildJsonObject {
             put("clientId", clientId)
             putJsonArray("subscriptions") {
@@ -608,7 +612,8 @@ class BeszelClient(
             .build()
         http.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("Realtime subscribe failed (HTTP ${response.code})")
+                if (response.code in 400..499) error("实时订阅失败 (HTTP ${response.code})")
+                throw IOException("实时订阅失败 (HTTP ${response.code})")
             }
         }
     }
@@ -634,10 +639,18 @@ class BeszelClient(
         }
     }
 
-    private suspend fun executePocketBaseList(request: Request): List<JsonObject> {
-        val json = executeJsonObject(request)
-        val items = json["items"] as? JsonArray ?: return emptyList()
-        return items.mapNotNull { it as? JsonObject }
+    private suspend fun executePocketBaseList(request: Request, allPages: Boolean = true): List<JsonObject> {
+        val result = mutableListOf<JsonObject>()
+        var page = 1
+        do {
+            val url = request.url.newBuilder().setQueryParameter("page", page.toString()).build()
+            val json = executeJsonObject(request.newBuilder().url(url).build())
+            val items = json["items"] as? JsonArray ?: throw IOException("服务器列表格式异常")
+            items.mapNotNullTo(result) { it as? JsonObject }
+            if (!allPages) break
+            page++
+        } while (page <= (json.intOrNull("totalPages") ?: 1))
+        return result
     }
 
     private fun parseJsonObjectOrNull(raw: String): JsonObject? {
@@ -669,4 +682,11 @@ class BeszelClient(
         private const val FRESHNESS_MS = 70_000L
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
     }
+}
+
+internal fun liveMetricsTopic(systemId: String): String {
+    val options = buildJsonObject {
+        put("query", buildJsonObject { put("system", systemId) })
+    }
+    return "rt_metrics?options=$options"
 }

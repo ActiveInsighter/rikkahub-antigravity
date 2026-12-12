@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.beszel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,11 +71,13 @@ class BeszelVM(
     )
     val uiState: StateFlow<BeszelUiState> = _uiState.asStateFlow()
 
+    private var dashboardJob: Job? = null
     private var pollingJob: Job? = null
 
     init {
         viewModelScope.launch {
             settingsStore.session.collect { session ->
+                dashboardJob?.cancel()
                 _uiState.update { it.copy(session = session) }
                 if (session != null) {
                     loadDashboard(showSpinner = _uiState.value.systems.isEmpty())
@@ -245,51 +248,40 @@ class BeszelVM(
 
     private fun loadDashboard(showSpinner: Boolean) {
         val session = _uiState.value.session ?: return
-        viewModelScope.launch {
+        if (dashboardJob?.isActive == true) return
+        dashboardJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingSystems = showSpinner, isRefreshing = !showSpinner, systemsError = null) }
+            val info = async { runCatching { client.fetchHubInfo(session) }.getOrNull() }
+            val rules = async { runCatching { client.fetchAlertRules(session) }.getOrNull() }
+            val history = async { runCatching { client.fetchAlertHistory(session, perPage = 50) }.getOrNull() }
+            refreshSystems(session)
+            val hub = info.await()
+            val alerts = rules.await()
+            val events = history.await()
             _uiState.update {
                 it.copy(
-                    isLoadingSystems = showSpinner,
-                    isRefreshing = !showSpinner,
-                    systemsError = null,
+                    hubInfo = hub ?: it.hubInfo,
+                    alertRules = alerts ?: it.alertRules,
+                    alertHistory = events ?: it.alertHistory,
                 )
             }
-            runCatching {
-                val systems = client.fetchSystems(session)
-                val info = runCatching { client.fetchHubInfo(session) }.getOrNull()
-                val rules = runCatching { client.fetchAlertRules(session) }.getOrDefault(emptyList())
-                val history = runCatching { client.fetchAlertHistory(session, perPage = 50) }.getOrDefault(emptyList())
-                Triple(systems, info, rules to history)
-            }.onSuccess { (systems, info, alerts) ->
-                _uiState.update {
-                    it.copy(
-                        systems = systems,
-                        hubInfo = info ?: it.hubInfo,
-                        alertRules = alerts.first,
-                        alertHistory = alerts.second,
-                        isLoadingSystems = false,
-                        isRefreshing = false,
-                        systemsError = null,
-                    )
-                }
-            }.onFailure { error ->
-                if (error is BeszelAuthException) {
-                    settingsStore.clearSession()
-                    _uiState.update {
-                        it.copy(
-                            isLoadingSystems = false,
-                            isRefreshing = false,
-                            loginError = error.message,
-                        )
-                    }
-                } else {
-                    _uiState.update {
-                        it.copy(
-                            isLoadingSystems = false,
-                            isRefreshing = false,
-                            systemsError = error.message ?: "获取服务器列表失败",
-                        )
-                    }
-                }
+        }
+    }
+
+    private suspend fun refreshSystems(session: BeszelSession) {
+        try {
+            val systems = client.fetchSystems(session)
+            _uiState.update {
+                it.copy(systems = systems, systemsError = null, isLoadingSystems = false, isRefreshing = false)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: BeszelAuthException) {
+            settingsStore.clearSession()
+            _uiState.update { it.copy(isLoadingSystems = false, isRefreshing = false, loginError = error.message) }
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(isLoadingSystems = false, isRefreshing = false, systemsError = error.message ?: "服务器列表更新失败")
             }
         }
     }
@@ -302,15 +294,7 @@ class BeszelVM(
                 delay(5_000L)
                 val session = _uiState.value.session ?: break
                 if (!_uiState.value.autoRefreshEnabled) break
-                runCatching {
-                    client.fetchSystems(session)
-                }.onSuccess { systems ->
-                    _uiState.update { it.copy(systems = systems, systemsError = null) }
-                }.onFailure { error ->
-                    if (error is BeszelAuthException) {
-                        settingsStore.clearSession()
-                    }
-                }
+                if (dashboardJob?.isActive != true) refreshSystems(session)
             }
         }
     }

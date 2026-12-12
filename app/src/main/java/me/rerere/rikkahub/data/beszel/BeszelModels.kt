@@ -110,7 +110,7 @@ data class BeszelSystem(
     val agentVersion: String? get() = info.stringOrNull("v")?.takeIf { it.isNotBlank() }
 
     val hasNoData: Boolean
-        get() = agentVersion == null && uptimeSeconds == 0L && cpuPercent == 0.0
+        get() = listOf("cpu", "mp", "dp").none { info.doubleOrNull(it) != null }
 
     val hasLegacyDetails: Boolean
         get() = info.stringOrNull("m") != null
@@ -248,13 +248,17 @@ data class BeszelStatsPoint(
     val cpuCores: List<Double> get() = stats.doubleList("cpus")
     val loadAvg: List<Double> get() = stats.doubleList("la")
 
-    val memTotalGb: Double get() = stats.doubleValue("m")
-    val memUsedGb: Double get() = stats.doubleValue("mu")
+    private fun capacityGb(array: String, index: Int, legacy: String): Double =
+        (stats.arrayOrNull(array)?.getOrNull(index) as? JsonPrimitive)?.doubleOrNull?.div(1073741824.0)
+            ?: stats.doubleValue(legacy)
+
+    val memTotalGb: Double get() = capacityGb("mem", 0, "m")
+    val memUsedGb: Double get() = capacityGb("mem", 1, "mu")
     val memPercent: Double get() = stats.doubleValue("mp")
-    val memBuffCacheGb: Double get() = stats.doubleValue("mb")
-    val memZfsArcGb: Double get() = stats.doubleValue("mz")
-    val swapTotalGb: Double get() = stats.doubleValue("s")
-    val swapUsedGb: Double get() = stats.doubleValue("su")
+    val memBuffCacheGb: Double get() = capacityGb("mem", 2, "mb")
+    val memZfsArcGb: Double get() = capacityGb("mem", 3, "mz")
+    val swapTotalGb: Double get() = capacityGb("swap", 0, "s")
+    val swapUsedGb: Double get() = capacityGb("swap", 1, "su")
 
     val diskTotalGb: Double get() = stats.doubleValue("d")
     val diskUsedGb: Double get() = stats.doubleValue("du")
@@ -474,7 +478,7 @@ internal fun JsonObject.doubleList(key: String): List<Double> =
     (this[key] as? JsonArray)?.map { it.asDoubleValue() } ?: emptyList()
 
 private val PB_DATE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).withZone(ZoneOffset.UTC)
 
 internal fun formatPbTimestamp(instant: Instant): String =
     PB_DATE_FORMATTER.format(instant)

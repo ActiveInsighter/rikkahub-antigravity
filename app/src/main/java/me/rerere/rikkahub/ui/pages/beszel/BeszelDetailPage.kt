@@ -36,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,7 +71,6 @@ import me.rerere.rikkahub.data.beszel.BeszelSmartDevice
 import me.rerere.rikkahub.data.beszel.BeszelSystemdService
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
 import me.rerere.rikkahub.ui.context.LocalToaster
@@ -155,7 +155,7 @@ fun BeszelDetailPage(
                 navigationIcon = { BackButton() },
                 actions = {
                     IconButton(onClick = vm::refresh) {
-                        if (state.isRefreshing) {
+                        if (state.isRefreshing || state.loadingChart) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
@@ -189,6 +189,16 @@ fun BeszelDetailPage(
                     .fillMaxSize()
                     .padding(padding),
             ) {
+                listOfNotNull(state.error, state.chartError).forEach { reason ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        onClick = vm::refresh,
+                    ) {
+                        Text("$reason · 点按重试", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 PagerTabs(
                     pagerState = pagerState,
                     tabs = tabs,
@@ -251,14 +261,31 @@ private fun OverviewTab(
     ) {
         // Time range selector
         item(key = "range_selector") {
-            ConnectedChoiceButtons(
-                options = BeszelChartRange.entries,
-                selected = state.range,
-                onSelect = onSelectRange,
-                minHeight = 40.dp,
-            ) { option, _ ->
-                Text(option.label, maxLines = 1)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BeszelChartRange.entries.forEach { option ->
+                    FilterChip(
+                        selected = state.range == option,
+                        onClick = { onSelectRange(option) },
+                        label = { Text(option.label) },
+                    )
+                }
             }
+            Text(
+                text = when {
+                    state.loadingChart && state.range == BeszelChartRange.LIVE -> "正在连接实时数据…"
+                    state.loadingChart -> "正在更新采样…"
+                    latest == null -> "此时段暂无采样"
+                    else -> {
+                        val source = if (state.range == BeszelChartRange.LIVE) "实时" else "${state.range.type} 采样"
+                        "$source · ${state.stats.size} 个点 · 最近 ${BeszelFormatters.formatRelativeTime(latest.time)}"
+                    }
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // Quick 4-stat summary grid
@@ -269,15 +296,15 @@ private fun OverviewTab(
             ) {
                 QuickMetricTile(
                     label = "CPU",
-                    value = BeszelFormatters.formatPercent(latest?.cpu ?: system?.cpuPercent ?: 0.0),
-                    sub = system?.loadAvg?.takeIf { it.isNotEmpty() }?.let {
+                    value = latest?.cpu?.let(BeszelFormatters::formatPercent) ?: "—",
+                    sub = latest?.loadAvg?.takeIf { it.isNotEmpty() }?.let {
                         "负载 ${String.format("%.2f", it[0])}"
                     },
                     modifier = Modifier.weight(1f),
                 )
                 QuickMetricTile(
                     label = "内存",
-                    value = BeszelFormatters.formatPercent(latest?.memPercent ?: system?.memoryPercent ?: 0.0),
+                    value = latest?.memPercent?.let(BeszelFormatters::formatPercent) ?: "—",
                     sub = if (latest != null && latest.memTotalGb > 0) {
                         "${BeszelFormatters.formatGb(latest.memUsedGb)} / ${BeszelFormatters.formatGb(latest.memTotalGb)}"
                     } else {
@@ -285,6 +312,25 @@ private fun OverviewTab(
                     },
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        if (latest != null) {
+            item(key = "io_summary") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickMetricTile(
+                        label = "根分区",
+                        value = BeszelFormatters.formatPercent(latest.diskPercent),
+                        sub = "${BeszelFormatters.formatGb(latest.diskUsedGb)} / ${BeszelFormatters.formatGb(latest.diskTotalGb)}",
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickMetricTile(
+                        label = "网络 · 下载",
+                        value = BeszelFormatters.formatBytesPerSec(latest.netRecvBytesPerSec),
+                        sub = "上传 ${BeszelFormatters.formatBytesPerSec(latest.netSentBytesPerSec)}",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -510,7 +556,7 @@ private fun QuickMetricTile(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
+                style = if (value.length > 7) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmallEmphasized,
                 fontWeight = FontWeight.Bold,
             )
             if (!sub.isNullOrBlank()) {
@@ -518,7 +564,7 @@ private fun QuickMetricTile(
                     text = sub,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
