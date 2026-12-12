@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.components.message.tools
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,7 +38,6 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.richtext.HighlightCodeBlock
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.utils.jsonPrimitiveOrNull
-import me.rerere.ui.components.FormItem
 
 /**
  * 工具调用的渲染上下文, 预解析好工具入参与输出, 避免各渲染器重复解析
@@ -173,9 +173,8 @@ private fun FormattedToolPreview(
     Column(
         modifier = Modifier
             .fillMaxHeight(0.8f)
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -185,7 +184,9 @@ private fun FormattedToolPreview(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = formatted.title.ifBlank { stringResource(R.string.chat_message_tool_call_title) },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,
                 )
                 val metaParts = listOfNotNull(
@@ -210,34 +211,28 @@ private fun FormattedToolPreview(
             headerActions?.invoke()
         }
 
-        if (formatted.inputSections.isNotEmpty()) {
-            FormItem(
-                label = {
-                    Text(stringResource(R.string.chat_message_tool_call_label, toolName))
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (formatted.inputSections.isNotEmpty()) {
+                ToolSectionGroup("输入", formatted.inputSections)
+            }
+            if (formatted.outputSections.isNotEmpty() || images.isNotEmpty()) {
+                ToolSectionGroup(if (formatted.isError) "执行异常" else "输出", formatted.outputSections)
+                images.fastForEach { part ->
+                    ZoomableAsyncImage(model = part.url, contentDescription = null, modifier = Modifier.fillMaxWidth())
                 }
-            ) {
-                ToolDetailSections(formatted.inputSections)
             }
         }
+    }
+}
 
-        if (formatted.outputSections.isNotEmpty() || images.isNotEmpty()) {
-            FormItem(
-                label = {
-                    Text(stringResource(R.string.chat_message_tool_call_result))
-                }
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ToolDetailSections(formatted.outputSections)
-                    images.fastForEach { part ->
-                        ZoomableAsyncImage(
-                            model = part.url,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
+@Composable
+private fun ToolSectionGroup(title: String, sections: List<ToolDetailSection>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        ToolDetailSections(sections)
     }
 }
 
@@ -248,7 +243,12 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
         sections.forEach { section ->
             when (section) {
                 is ToolDetailSection.Metadata -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         section.items.forEach { (key, value) ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -281,6 +281,8 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
                             )
                         }
                         HighlightCodeBlock(
+                            expandInDialog = true,
+                            completeCodeBlock = false,
                             code = section.code,
                             language = section.language,
                         )
@@ -297,6 +299,8 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
                             )
                         }
                         HighlightCodeBlock(
+                            expandInDialog = true,
+                            completeCodeBlock = false,
                             code = section.diff,
                             language = "diff",
                         )

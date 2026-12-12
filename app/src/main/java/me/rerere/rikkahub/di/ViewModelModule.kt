@@ -126,6 +126,7 @@ val viewModelModule = module {
     viewModelOf(::WorkflowSettingsVM)
     viewModel<me.rerere.rikkahub.ui.pages.agent.AgentVM> { params ->
         me.rerere.rikkahub.ui.pages.agent.AgentVM(
+            catalog = get(),
             id = params.get(),
             repository = get(),
             settingsStore = get(),
@@ -143,6 +144,7 @@ val viewModelModule = module {
     }
     viewModel {
         me.rerere.rikkahub.ui.pages.agent.AgentWorkflowVM(
+            catalog = get(),
             cloudClient = get(),
             settingsStore = get(),
             workflowRepository = get(),

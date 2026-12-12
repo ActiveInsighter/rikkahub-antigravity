@@ -200,6 +200,7 @@ class AgentDrawerVM(
     fun delete(id: Uuid) {
         viewModelScope.launch {
             repository.deleteConversation(id)
+            settingsStore.setThreadModel(id, null)
         }
     }
 

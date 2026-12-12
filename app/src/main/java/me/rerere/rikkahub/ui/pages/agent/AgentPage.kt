@@ -113,8 +113,6 @@ import me.rerere.hugeicons.stroke.ViewOff
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.agent.AgentModelCategory
 import me.rerere.rikkahub.data.agent.AgentModelEntity
-import me.rerere.rikkahub.data.agent.DEFAULT_ANTIGRAVITY_SUB_MODELS
-import me.rerere.rikkahub.data.agent.DEFAULT_CODEX_SUB_MODELS
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
 import me.rerere.rikkahub.data.agent.isAntigravityAgentModel
 import me.rerere.rikkahub.data.agent.isCodexAgentModel
@@ -170,8 +168,9 @@ fun AgentPage(id: Uuid) {
     val uiSettings by vm.uiSettings.collectAsStateWithLifecycle()
     val initialDraft by vm.initialDraft.collectAsStateWithLifecycle()
     val baseSettings = LocalSettings.current
-    val composedSettings = remember(uiSettings, baseSettings) {
-        uiSettings.toCompositionSettings(baseSettings)
+    val providers by vm.providers.collectAsStateWithLifecycle()
+    val composedSettings = remember(uiSettings, baseSettings, providers) {
+        uiSettings.toCompositionSettings(baseSettings).copy(providers = providers)
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -403,6 +402,7 @@ fun AgentPage(id: Uuid) {
                                         previewMode = previewMode,
                                         hasSession = session != null,
                                         onTogglePreview = { previewMode = !previewMode },
+                                        onRefreshModels = { vm.refreshCatalog(force = true) },
                                         onSyncOrConnect = {
                                             if (session == null) {
                                                 vm.openConnectDialog()
@@ -779,6 +779,7 @@ private fun AgentPageMenu(
     previewMode: Boolean,
     hasSession: Boolean,
     onTogglePreview: () -> Unit,
+    onRefreshModels: () -> Unit,
     onSyncOrConnect: () -> Unit,
     onRename: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -827,7 +828,7 @@ private fun AgentPageMenu(
                     text = if (previewMode) "返回对话" else "对话概览",
                     icon = HugeIcons.LeftToRightListBullet,
                     index = 0,
-                    count = 4,
+                    count = 5,
                     enabled = hasMessages,
                     onClick = onTogglePreview,
                 )
@@ -835,21 +836,28 @@ private fun AgentPageMenu(
                     text = if (hasSession) "同步远端记录" else "连接云端账号",
                     icon = HugeIcons.Refresh,
                     index = 1,
-                    count = 4,
+                    count = 5,
                     onClick = onSyncOrConnect,
+                )
+                MenuItem(
+                    text = "刷新模型列表",
+                    icon = HugeIcons.Refresh,
+                    index = 2,
+                    count = 5,
+                    onClick = onRefreshModels,
                 )
                 MenuItem(
                     text = "重命名会话",
                     icon = HugeIcons.PencilEdit01,
-                    index = 2,
-                    count = 4,
+                    index = 3,
+                    count = 5,
                     onClick = onRename,
                 )
                 MenuItem(
                     text = "Agent 设置",
                     icon = HugeIcons.Settings03,
-                    index = 3,
-                    count = 4,
+                    index = 4,
+                    count = 5,
                     onClick = onOpenSettings,
                 )
             }

@@ -191,6 +191,7 @@ fun ChatMessage(
             LocalWorkspaceId provides assistant?.workspaceId?.toString(),
         ) {
             MessagePartsBlock(
+                compactTools = onOpenAgentInsights != null,
                 assistant = assistant,
                 role = message.role,
                 parts = message.parts,
@@ -317,6 +318,7 @@ fun ChatMessage(
 @OptIn(FlowPreview::class)
 @Composable
 private fun MessagePartsBlock(
+    compactTools: Boolean,
     assistant: Assistant?,
     role: MessageRole,
     model: Model?,
@@ -412,7 +414,7 @@ private fun MessagePartsBlock(
 
                             is ThinkingStep.ServerToolStep -> {
                                 key(step.tool.toolCallId.ifBlank { step.hashCode().toString() }) {
-                                    ChatMessageServerToolStep(tool = step.tool)
+                                    ChatMessageServerToolStep(tool = step.tool, compact = compactTools)
                                 }
                             }
 

@@ -94,7 +94,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
 @Composable
-fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool) {
+fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool, compact: Boolean) {
     val loading = !tool.isFinished
     val formatted = remember(tool) { formatServerTool(tool) }
     val failed = tool.status == me.rerere.ai.ui.ServerToolStatus.FAILED || formatted.isError
@@ -102,7 +102,19 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
         formatted.inputSections.isNotEmpty() || formatted.outputSections.isNotEmpty()
     var showResult by remember { mutableStateOf(false) }
 
-    val hasSummary = formatted.summaryCode != null || !formatted.subtitle.isNullOrBlank()
+    val hasSummary = !compact && (formatted.summaryCode != null || !formatted.subtitle.isNullOrBlank())
+    val title = if (!compact) formatted.title else when (formatted.category) {
+        ServerToolCategory.COMMAND_EXECUTION -> "执行命令"
+        ServerToolCategory.CODE_EXECUTION -> "执行代码"
+        ServerToolCategory.FILE_READ -> "读取文件"
+        ServerToolCategory.FILE_ADD -> "新建文件"
+        ServerToolCategory.FILE_EDIT -> "编辑文件"
+        ServerToolCategory.FILE_DELETE -> "删除文件"
+        ServerToolCategory.SEARCH_FILES -> "搜索文件"
+        ServerToolCategory.WEB_SEARCH -> "网页搜索"
+        ServerToolCategory.URL_FETCH -> "读取网页"
+        else -> formatted.title
+    }
 
     ChainOfThoughtStep(
         icon = {
@@ -126,14 +138,14 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
             val inlineSubtitle = formatted.subtitle?.takeIf { it.isNotBlank() && it != formatted.title }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = formatted.title,
+                    text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.shimmer(isLoading = loading),
-                    maxLines = 2,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (inlineSubtitle != null) {
+                if (!compact && inlineSubtitle != null) {
                     Text(
                         text = inlineSubtitle,
                         style = MaterialTheme.typography.bodySmall.copy(

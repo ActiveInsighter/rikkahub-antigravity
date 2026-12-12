@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheetTopBar
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -132,6 +137,7 @@ fun HighlightCodeBlock(
     completeCodeBlock: Boolean = true,
     svgPreviewByDefault: Boolean = false,
     showContainer: Boolean = true,
+    expandInDialog: Boolean = false,
 ) {
     val darkMode = LocalDarkMode.current
     val colorPalette = if (darkMode) AtomOneDarkPalette else AtomOneLightPalette
@@ -327,6 +333,7 @@ fun HighlightCodeBlock(
             )
         } else {
             CodeBlockModalSheet(
+                inDialog = expandInDialog,
                 code = code,
                 language = language,
                 colorPalette = colorPalette,
@@ -586,6 +593,7 @@ internal fun AnimatedCopyIcon(
 
 @Composable
 private fun CodeBlockModalSheet(
+    inDialog: Boolean,
     code: String,
     language: String,
     colorPalette: HighlightTextColorPalette,
@@ -607,11 +615,10 @@ private fun CodeBlockModalSheet(
         if (trimmed.isNotEmpty()) "$trimmed 代码" else "代码"
     }
 
-    RikkaBottomSheet(
-        onDismissRequest = onDismiss,
-        allowPartialExpand = true,
-        containerColor = codeBlockBackground(),
+    CodeViewer(
+        inDialog = inDialog,
         title = title,
+        onDismiss = onDismiss,
         actions = {
             AnimatedCopyIcon(
                 iconTint = MaterialTheme.colorScheme.onSurface,
@@ -694,6 +701,34 @@ private fun CodeBlockModalSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CodeViewer(
+    inDialog: Boolean,
+    title: String,
+    onDismiss: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (inDialog) {
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxSize(), color = codeBlockBackground()) {
+                Column {
+                    RikkaBottomSheetTopBar(title = title, onNavigationClick = onDismiss, actions = actions)
+                    content()
+                }
+            }
+        }
+    } else {
+        RikkaBottomSheet(
+            onDismissRequest = onDismiss,
+            allowPartialExpand = true,
+            containerColor = codeBlockBackground(),
+            title = title,
+            actions = actions,
+        ) { content() }
     }
 }
 

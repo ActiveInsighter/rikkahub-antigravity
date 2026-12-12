@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.data.datastore
 
+private val legacyAgentId = Regex("b100000[1-8]-0000-4000-8000-00000000000[1-6]")
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
@@ -22,10 +24,11 @@ internal fun Settings.withBuiltInDefaults(): Settings {
         val defaultProvider = DEFAULT_PROVIDERS.find { it.id == provider.id }
         val recommendedProvider = RECOMMENDED_PROVIDERS.find { it.id == provider.id }
         when {
-            defaultProvider != null && isClaudeCodeProvider(provider.id) ->
-                defaultProvider.copyProvider(enabled = provider.enabled)
-
             defaultProvider != null -> provider.copyProvider(
+                // Only the old bundled models used these fixed UUIDs. Keep user-created models.
+                models = if (provider.id in TOP_AGENT_PROVIDER_IDS) {
+                    provider.models.filterNot { legacyAgentId.matches(it.id.toString()) }
+                } else provider.models,
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
                 shortDescription = defaultProvider.shortDescription,

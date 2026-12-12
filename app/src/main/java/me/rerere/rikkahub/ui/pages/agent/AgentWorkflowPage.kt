@@ -115,7 +115,7 @@ fun AgentWorkflowPage() {
                         id = "",
                         title = "",
                         prompt = "",
-                        model = availableModels.firstOrNull() ?: "Antigravity",
+                        model = availableModels.firstOrNull().orEmpty(),
                         thinkingLevel = "",
                         cron = "0 9 * * *",
                         timezone = "Asia/Shanghai",
@@ -595,14 +595,14 @@ private fun ScheduleEditorSheet(
                                 title = title.trim().ifBlank { "未命名定时任务" },
                                 prompt = prompt.trim(),
                                 systemPrompt = systemPrompt.trim(),
-                                model = model.trim().ifBlank { "Antigravity" },
+                                model = model.trim(),
                                 thinkingLevel = if (model.isManagedAgentModel()) "" else thinkingLevel,
                                 cron = cron.trim().ifBlank { "0 9 * * *" },
                                 timezone = timezone.trim().ifBlank { "Asia/Shanghai" },
                             )
                         )
                     },
-                    enabled = prompt.isNotBlank(),
+                    enabled = prompt.isNotBlank() && model.isNotBlank(),
                 ) {
                     Text("保存")
                 }
