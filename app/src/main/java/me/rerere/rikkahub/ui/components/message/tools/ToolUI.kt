@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -148,21 +149,6 @@ fun DefaultToolPreview(
 }
 
 @Composable
-fun ServerToolPreview(
-    tool: UIMessagePart.ServerTool,
-    formatted: FormattedServerTool = remember(tool) { formatServerTool(tool) },
-    headerActions: (@Composable () -> Unit)? = null,
-) {
-    FormattedToolPreview(
-        toolName = tool.toolName,
-        formatted = formatted,
-        truncated = (tool.metadata?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true,
-        images = emptyList(),
-        headerActions = headerActions,
-    )
-}
-
-@Composable
 private fun FormattedToolPreview(
     toolName: String,
     formatted: FormattedServerTool,
@@ -229,16 +215,32 @@ private fun FormattedToolPreview(
 }
 
 @Composable
-private fun ToolSectionGroup(title: String, sections: List<ToolDetailSection>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        ToolDetailSections(sections)
+internal fun ToolSectionGroup(
+    title: String,
+    sections: List<ToolDetailSection>,
+    isError: Boolean = false,
+    onExpand: ((ToolDetailSection.Code) -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (isError) colors.error else colors.primary,
+            )
+            HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant.copy(alpha = 0.55f))
+        }
+        ToolDetailSections(sections, onExpand)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ToolDetailSections(sections: List<ToolDetailSection>) {
+private fun ToolDetailSections(
+    sections: List<ToolDetailSection>,
+    onExpand: ((ToolDetailSection.Code) -> Unit)?,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         sections.forEach { section ->
             when (section) {
@@ -257,6 +259,7 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
                             ) {
                                 Text(
                                     text = key,
+                                    modifier = Modifier.fillMaxWidth(0.32f),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -271,41 +274,11 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
                     }
                 }
 
-                is ToolDetailSection.Code -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        section.label?.takeIf { it.isNotBlank() }?.let { label ->
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        HighlightCodeBlock(
-                            expandInDialog = true,
-                            completeCodeBlock = false,
-                            code = section.code,
-                            language = section.language,
-                        )
-                    }
-                }
-
-                is ToolDetailSection.Diff -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        section.path?.takeIf { it.isNotBlank() }?.let { path ->
-                            Text(
-                                text = path,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        HighlightCodeBlock(
-                            expandInDialog = true,
-                            completeCodeBlock = false,
-                            code = section.diff,
-                            language = "diff",
-                        )
-                    }
-                }
+                is ToolDetailSection.Code -> ToolCodeBlock(section, onExpand)
+                is ToolDetailSection.Diff -> ToolCodeBlock(
+                    ToolDetailSection.Code(section.path, section.diff, "diff"),
+                    onExpand,
+                )
 
                 is ToolDetailSection.Text -> {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -374,5 +347,28 @@ private fun ToolDetailSections(sections: List<ToolDetailSection>) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ToolCodeBlock(
+    block: ToolDetailSection.Code,
+    onExpand: ((ToolDetailSection.Code) -> Unit)?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        block.label?.takeIf { it.isNotBlank() }?.let { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        HighlightCodeBlock(
+            code = block.code,
+            language = block.language,
+            completeCodeBlock = false,
+            onExpand = onExpand?.let { open -> { open(block) } },
+        )
     }
 }

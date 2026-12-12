@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +130,7 @@ import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
@@ -283,6 +285,7 @@ fun AgentPage(id: Uuid) {
     var showClearConfirm by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<UIMessage?>(null) }
     var editingText by remember { mutableStateOf("") }
+    var selectedTool by remember(id) { mutableStateOf<AgentToolSelection?>(null) }
     var insightsMessageId by remember(id) { mutableStateOf<Uuid?>(null) }
     var showLiveInsights by remember { mutableStateOf(false) }
 
@@ -507,11 +510,17 @@ fun AgentPage(id: Uuid) {
                                 },
                                 onProcessingStatusClick = { showLiveInsights = true },
                                 onOpenAgentInsights = { msg -> insightsMessageId = msg.id },
+                                onOpenServerTool = { message, tool -> selectedTool = AgentToolSelection(message, tool) },
                             )
                         }
                     }
                 }
             }
+        }
+
+        selectedTool?.let { selected ->
+            val message = conversation.getMessageNodeByMessageId(selected.messageId)?.currentMessage
+            AgentToolDetails(selected, message, onDismiss = { selectedTool = null })
         }
     }
 
@@ -771,6 +780,15 @@ private fun AgentConnectDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun AgentToolDetails(selection: AgentToolSelection, message: UIMessage?, onDismiss: () -> Unit) {
+    // Keep the last available result through transient gaps in the remote timeline.
+    var lastKnown by remember(selection) { mutableStateOf(selection) }
+    val latest = lastKnown.refreshed(message)
+    if (latest !== lastKnown) SideEffect { lastKnown = latest }
+    ServerToolSheet(tool = latest.tool, onDismiss = onDismiss)
 }
 
 @Composable

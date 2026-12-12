@@ -73,7 +73,7 @@ import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.ui.components.message.tools.DefaultToolPreview
 import me.rerere.rikkahub.ui.components.message.tools.ServerToolCategory
-import me.rerere.rikkahub.ui.components.message.tools.ServerToolPreview
+import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.components.message.tools.formatServerTool
@@ -94,7 +94,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
 @Composable
-fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool, compact: Boolean = false) {
+fun ChainOfThoughtScope.ChatMessageServerToolStep(
+    tool: UIMessagePart.ServerTool,
+    onOpen: ((UIMessagePart.ServerTool) -> Unit)? = null,
+) {
+    val compact = onOpen != null
     val loading = !tool.isFinished
     val formatted = remember(tool) { formatServerTool(tool) }
     val failed = tool.status == me.rerere.ai.ui.ServerToolStatus.FAILED || formatted.isError
@@ -170,7 +174,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
             }
         },
         onClick = if (hasDetails) {
-            { showResult = true }
+            { if (onOpen != null) onOpen(tool) else showResult = true }
         } else {
             null
         },
@@ -212,19 +216,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
     )
 
     if (showResult) {
-        RikkaBottomSheet(
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-            ),
-            onDismissRequest = { showResult = false },
-            content = {
-                ServerToolPreview(
-                    tool = tool,
-                    formatted = formatted,
-                )
-            },
-        )
+        ServerToolSheet(tool = tool, onDismiss = { showResult = false })
     }
 }
 
