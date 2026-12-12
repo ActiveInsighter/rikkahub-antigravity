@@ -139,6 +139,15 @@ class AgentSettingsStore(context: Context) {
 
     fun threadModel(id: Uuid): Uuid? = prefs.getString("model.$id", null)?.let { Uuid.parse(it) }
 
+    fun lastSelectedModel(): Uuid? = prefs.getString("lastSelectedModel", null)?.let { Uuid.parse(it) }
+
+    fun selectModel(id: Uuid, model: Uuid) {
+        prefs.edit {
+            putString("model.$id", model.toString())
+            putString("lastSelectedModel", model.toString())
+        }
+    }
+
     fun setThreadModel(id: Uuid, model: Uuid?) {
         prefs.edit { putString("model.$id", model?.toString()) }
     }

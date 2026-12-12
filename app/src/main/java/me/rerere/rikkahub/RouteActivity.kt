@@ -169,6 +169,9 @@ private const val EXTRA_AGENT_CONVERSATION_ID = "agentConversationId"
 fun conversationIntent(context: Context, conversationId: String, agent: Boolean = false): Intent =
     Intent(context, RouteActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        // PendingIntent identity excludes extras. Keep every conversation and route distinct.
+        val route = if (agent) "agent" else "chat"
+        data = "rikkahub://$route/$conversationId".toUri()
         putExtra(if (agent) EXTRA_AGENT_CONVERSATION_ID else EXTRA_CONVERSATION_ID, conversationId)
     }
 
@@ -204,7 +207,7 @@ class RouteActivity : ComponentActivity() {
             finish()
             return
         }
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null || intent.hasExtra(EXTRA_AGENT_CONVERSATION_ID)) {
             handleIntent(intent)
         }
         setContent {
@@ -268,7 +271,10 @@ class RouteActivity : ComponentActivity() {
                 ?: intent.getStringExtra(EXTRA_AGENT_CONVERSATION_ID)?.let { Screen.Agent(it) }
                 ?: intent.getStringExtra(EXTRA_CONVERSATION_ID)?.let { Screen.Chat(it) }
         }
-        if (destination != null && backStack.lastOrNull() != destination) {
+        intent.removeExtra(EXTRA_AGENT_CONVERSATION_ID)
+        if (destination is Screen.Agent && backStack.lastOrNull() != destination) {
+            Navigator(backStack).navigate(destination) { popUpTo(Screen.Home) }
+        } else if (destination != null && backStack.lastOrNull() != destination) {
             backStack.add(destination)
         }
     }
@@ -303,7 +309,7 @@ class RouteActivity : ComponentActivity() {
                     is AppEvent.ChatGenerationUpdate -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.ChatGenerationEnded -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.AgentJobFinished -> {
-                        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
+                        if (!event.viewing || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
                         val label = event.title.ifBlank { "Agent" }
                         if (event.success) {
                             toastState.show(
@@ -333,7 +339,7 @@ class RouteActivity : ComponentActivity() {
         val navigator = remember(backStack) { Navigator(backStack) }
         val agentRealtime = koinInject<AgentRealtimeSync>()
         LaunchedEffect(agentRealtime, backStack) {
-            agentRealtime.keepSynced(
+            agentRealtime.trackVisibility(
                 combine(
                     lifecycle.currentStateFlow,
                     snapshotFlow { (backStack.lastOrNull() as? Screen.Agent)?.id },

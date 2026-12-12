@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import me.rerere.rikkahub.ui.pages.chat.ConversationResultBadge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -366,13 +367,8 @@ fun HomePage() {
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            if (hasUnread) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(8.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary)
-                                                )
+                                            if (hasUnread && !isActive) {
+                                                ConversationResultBadge(failed = agentStatusMap[conv.id]?.remoteStatus == "failed")
                                             }
                                             Icon(
                                                 imageVector = HugeIcons.ArrowRight01,

@@ -11,7 +11,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentJobInvalidationsTest {
     @Test
-    fun pushesKeepActiveJobIncrementalUntilStreamGoesQuiet() = runTest {
+    fun quietActiveJobDoesNotPollAndBurstsPreserveJobRefresh() = runTest {
         val updates = AgentJobInvalidations(initiallyActive = true)
         assertTrue(updates.next())
 
@@ -24,8 +24,13 @@ class AgentJobInvalidationsTest {
         }
 
         val next = async { updates.next() }
-        advanceTimeBy(44_999)
+        advanceTimeBy(180_000)
         assertFalse(next.isCompleted)
+        updates.invalidate(refreshJob = false)
+        updates.invalidate(refreshJob = true)
+        updates.invalidate(refreshJob = false)
+        advanceTimeBy(50)
+        assertTrue(next.isCompleted)
         assertTrue(next.await())
     }
 

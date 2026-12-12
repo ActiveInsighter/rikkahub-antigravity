@@ -5,6 +5,8 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -162,6 +164,7 @@ class AgentRepository(
         .createFlow("agent_conversation", "agent_message_node")
         .map { getConversationSnapshot(id) }
         .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     private suspend fun getConversationSnapshot(id: Uuid): AgentConversationSnapshot? {
         val (entity, storedNodes) = database.withTransaction {
@@ -322,7 +325,18 @@ class AgentRepository(
                     lastRemoteMessageId = remote.message?.id,
                     hasUnread = id != visibleConversation && (existing.hasUnread || becameUnread),
                 )
-                saveNodesForConversation(existing.id, remote.messageNodes)
+                // Cached cloud snapshots reuse every ancestor and replace only the final assistant.
+                val nodes = remote.messageNodes
+                val last = nodes.lastOrNull()
+                if (previous != null && last != null && previous.message?.id == remote.message?.id &&
+                    previous.messageNodes.size == nodes.size && previous.messageNodes.last().id == last.id
+                ) {
+                    if (previous.messageNodes.last() != last) {
+                        messageNodeDao.upsertAll(listOf(last.toAgentEntity(existing.id, nodes.lastIndex)))
+                    }
+                } else {
+                    saveNodesForConversation(existing.id, nodes)
+                }
                 val usage = if (finished) saveCompletedUsage(existing, remote) else null
                 val event = if (finished && (succeeded || status == "failed")) {
                     val preview = if (succeeded) {
@@ -330,7 +344,7 @@ class AgentRepository(
                     } else {
                         remote.message?.error.orEmpty().ifBlank { remote.job.error.ifBlank { "任务执行失败" } }
                     }
-                    AppEvent.AgentJobFinished(id, updated.title, succeeded, preview.trim().replace('\n', ' ').take(60))
+                    AppEvent.AgentJobFinished(id, updated.title, succeeded, preview.trim().replace('\n', ' ').take(60), viewing = id == visibleConversation)
                 } else {
                     null
                 }
@@ -341,7 +355,7 @@ class AgentRepository(
             }
             if (completion != null && workflowRepository.session.value == session) {
                 val (event, usage) = completion
-                event?.let(appEventBus::tryEmit)
+                if (event != null) appEventBus.emit(event)
                 if (usage != null) appScope.launch {
                     if (workflowRepository.session.value == session) uploadUsage(usage)
                 }
@@ -474,16 +488,16 @@ class AgentRepository(
     private fun remoteTime(value: String, fallback: Long): Long =
         PocketBaseAgentCloudClient.parseIsoMillis(value).takeIf { it > 0 } ?: fallback
 
+    private fun MessageNode.toAgentEntity(convId: String, index: Int): AgentMessageNodeEntity {
+        val encoded = JsonInstant.encodeToString(messages)
+        decodedNodeCache[id.toString()] = encoded to messages
+        return AgentMessageNodeEntity(id.toString(), convId, index, encoded, selectIndex)
+    }
+
     private suspend fun saveNodesForConversation(convId: String, nodes: List<MessageNode>) {
         val existing = messageNodeDao.getByConversationId(convId).associateByTo(HashMap()) { it.id }
         val changed = nodes.mapIndexedNotNull { index, node ->
-            val entity = AgentMessageNodeEntity(
-                id = node.id.toString(),
-                conversationId = convId,
-                nodeIndex = index,
-                messages = JsonInstant.encodeToString(node.messages),
-                selectIndex = node.selectIndex,
-            )
+            val entity = node.toAgentEntity(convId, index)
             entity.takeUnless { it == existing.remove(it.id) }
         }
         if (existing.isNotEmpty()) messageNodeDao.deleteNodes(existing.values.toList())
@@ -925,7 +939,7 @@ class AgentRepository(
                         conversationDao.updateUnread(convId.toString(), true)
                         val preview = workingConv.messageNodes.lastOrNull()?.currentMessage?.toText().orEmpty()
                             .trim().replace('\n', ' ').take(60)
-                        appEventBus.tryEmit(AppEvent.AgentJobFinished(convId, workingConv.title.ifBlank { "Chat" }, true, preview))
+                        appEventBus.emit(AppEvent.AgentJobFinished(convId, workingConv.title.ifBlank { "Chat" }, true, preview))
                     }
                 }
             } catch (e: CancellationException) {
@@ -944,7 +958,7 @@ class AgentRepository(
                     saveConversation(failedConv)
                     if (convId != visibleConversation) {
                         conversationDao.updateUnread(convId.toString(), true)
-                        appEventBus.tryEmit(AppEvent.AgentJobFinished(convId, failedConv.title.ifBlank { "Chat" }, false, msg.take(60)))
+                        appEventBus.emit(AppEvent.AgentJobFinished(convId, failedConv.title.ifBlank { "Chat" }, false, msg.take(60)))
                     }
                 }
             }
@@ -1014,7 +1028,7 @@ class AgentRepository(
                         if (convId != visibleConversation) {
                             conversationDao.updateUnread(convId.toString(), true)
                             val preview = res.summaryMarkdown.trim().replace('\n', ' ').take(60)
-                            appEventBus.tryEmit(AppEvent.AgentJobFinished(convId, doneConv.title.ifBlank { "Decision" }, true, preview))
+                            appEventBus.emit(AppEvent.AgentJobFinished(convId, doneConv.title.ifBlank { "Decision" }, true, preview))
                         }
                     }
                 }.onFailure { err ->

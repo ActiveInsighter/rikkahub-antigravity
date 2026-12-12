@@ -145,7 +145,7 @@ val repositoryModule = module {
     }
 
     single {
-        me.rerere.rikkahub.data.agent.AgentRealtimeSync(get(), get(), get())
+        me.rerere.rikkahub.data.agent.AgentRealtimeSync(get(), get(), get(), get())
     }
 
     single {

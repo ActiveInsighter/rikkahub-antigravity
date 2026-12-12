@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
+import me.rerere.hugeicons.stroke.CheckmarkCircle02
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -332,43 +332,9 @@ private fun ConversationItem(
                         )
                     }
                 }
-                statusBadge == ConversationStatusBadge.COMPLETED_UNREAD -> {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .semantics { contentDescription = "Unread" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
-                    }
-                }
-                statusBadge == ConversationStatusBadge.FAILED -> {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .semantics { contentDescription = "Failed" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = HugeIcons.AlertCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                statusBadge == ConversationStatusBadge.COMPLETED_UNREAD ||
+                    statusBadge == ConversationStatusBadge.FAILED -> {
+                    ConversationResultBadge(failed = statusBadge == ConversationStatusBadge.FAILED)
                 }
                 loading -> {
                     Box(
@@ -463,5 +429,21 @@ private fun ConversationItem(
                 }
             )
         }
+    }
+}
+
+@Composable
+internal fun ConversationResultBadge(failed: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (failed) colors.errorContainer else colors.primaryContainer,
+        contentColor = if (failed) colors.onErrorContainer else colors.onPrimaryContainer,
+    ) {
+        Icon(
+            imageVector = if (failed) HugeIcons.AlertCircle else HugeIcons.CheckmarkCircle02,
+            contentDescription = if (failed) "执行失败，未读" else "已完成，未读",
+            modifier = Modifier.padding(3.dp).size(16.dp),
+        )
     }
 }

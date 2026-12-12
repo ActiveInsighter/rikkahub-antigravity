@@ -93,7 +93,7 @@ class ChatNotificationManager(
     }
 
     private fun handleAgentJobFinished(event: AppEvent.AgentJobFinished) {
-        if (isForeground.value) return
+        if (event.viewing) return
         if (!settingsStore.settingsFlow.value.displaySetting.enableNotificationOnMessageGeneration) return
         val title = if (event.success) {
             "Agent 已完成：${event.title.ifBlank { "Agent" }}"

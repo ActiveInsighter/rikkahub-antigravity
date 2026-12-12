@@ -30,5 +30,6 @@ sealed class AppEvent {
         val title: String,
         val success: Boolean,
         val preview: String,
+        val viewing: Boolean = false,
     ) : AppEvent()
 }

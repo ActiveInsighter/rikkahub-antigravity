@@ -10,12 +10,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import me.rerere.rikkahub.AppScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.rikkahub.data.workflow.WorkflowApiException
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
@@ -25,16 +24,25 @@ internal class AgentRealtimeSync(
     private val realtime: PocketBaseAgentRealtime,
     private val repository: AgentRepository,
     private val workflowRepository: WorkflowRepository,
+    appScope: AppScope,
 ) {
-    suspend fun keepSynced(selectedId: Flow<Uuid?>) = coroutineScope {
-        val selected = selectedId.stateIn(this, SharingStarted.Eagerly, null)
-        launch {
-            try {
-                selected.collect { repository.showConversation(it) }
-            } finally {
-                repository.showConversation(null)
-            }
+    private val selected = MutableStateFlow<Uuid?>(null)
+
+    init {
+        // One subscription per process. Active jobs outlive the Activity and its navigation stack.
+        appScope.launch { keepSynced() }
+    }
+
+    suspend fun trackVisibility(ids: Flow<Uuid?>) {
+        try {
+            ids.collect { selected.value = it }
+        } finally {
+            selected.value = null
         }
+    }
+
+    private suspend fun keepSynced() = coroutineScope {
+        launch { selected.collect { repository.showConversation(it) } }
         combine(selected, repository.observeActiveConversationIds(), repository.submittingIds, workflowRepository.session) {
                 visible, active, submitting, session ->
             session.takeIf { visible != null || active.isNotEmpty() || submitting.isNotEmpty() }
@@ -164,8 +172,6 @@ internal class AgentRealtimeSync(
 }
 
 
-// Running executors normally publish a persisted heartbeat every 30 seconds.
-// If one goes quiet, reconcile just this job to cover a stalled stream or a missed terminal event.
 internal class AgentJobInvalidations(initiallyActive: Boolean) {
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var active = initiallyActive
@@ -190,15 +196,10 @@ internal class AgentJobInvalidations(initiallyActive: Boolean) {
     }
 
     suspend fun next(): Boolean {
-        val timedOut = if (active) {
-            withTimeoutOrNull(45_000) { changes.receive() } == null
-        } else {
-            changes.receive()
-            false
-        }
-        // A transaction can publish several notifications for the same update.
-        if (!timedOut) delay(450)
+        changes.receive()
+        // Coalesce transaction bursts without postponing delivery on a continuous stream.
+        delay(40)
         changes.tryReceive()
-        return (timedOut || refreshJob).also { refreshJob = false }
+        return refreshJob.also { refreshJob = false }
     }
 }

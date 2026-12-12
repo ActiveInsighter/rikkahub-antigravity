@@ -271,6 +271,10 @@ class AgentVM(
                         newConversation = true,
                     )
                 }
+                // A missing preference alone does not mean a new thread (e.g. cloud history).
+                if (_isInitialLoading.value && cached == null && localGen == null) {
+                    savedModel.compareAndSet(null, settingsStore.lastSelectedModel())
+                }
                 snapshot.value = cached
                 _isInitialLoading.value = false
             }
@@ -305,7 +309,7 @@ class AgentVM(
 
     fun updateAgentModel(model: Model) {
         savedModel.value = model.id
-        settingsStore.setThreadModel(conversationId, model.id)
+        settingsStore.selectModel(conversationId, model.id)
     }
 
     fun updateAgentAssistant(assistant: Assistant) {
@@ -402,7 +406,10 @@ class AgentVM(
             _errorMessage.value = "请为本对话选择可用模型。原模型可能已下架或停用。"
             return null
         }
-        if (savedModel.value == null) updateAgentModel(current)
+        if (savedModel.value == null) {
+            settingsStore.setThreadModel(conversationId, current.id)
+            savedModel.value = current.id
+        }
         val effectiveProvider = current.findProvider(providers = all, checkOverwrite = true)
         val apiKeyProvider = effectiveProvider as? ProviderSetting.ApiKey
         val baseUrl = apiKeyProvider?.baseUrl?.ifBlank { null }
