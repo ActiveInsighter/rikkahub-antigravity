@@ -279,7 +279,6 @@ class AgentVM(
             val draft = repository.getDraft(conversationId)
             _initialDraft.compareAndSet(null, draft ?: ChatDraft())
             _agentAssistant.value = repository.ensureDefaultAssistant().toDomainAssistant()
-
         }
     }
 

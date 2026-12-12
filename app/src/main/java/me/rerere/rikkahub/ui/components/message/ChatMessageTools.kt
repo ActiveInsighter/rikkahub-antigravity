@@ -94,7 +94,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
 @Composable
-fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool, compact: Boolean) {
+fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool, compact: Boolean = false) {
     val loading = !tool.isFinished
     val formatted = remember(tool) { formatServerTool(tool) }
     val failed = tool.status == me.rerere.ai.ui.ServerToolStatus.FAILED || formatted.isError
@@ -113,6 +113,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(tool: UIMessagePart.ServerTool
         ServerToolCategory.SEARCH_FILES -> "搜索文件"
         ServerToolCategory.WEB_SEARCH -> "网页搜索"
         ServerToolCategory.URL_FETCH -> "读取网页"
+        ServerToolCategory.BUILTIN_TOOL -> formatted.title.substringBefore(": ")
         else -> formatted.title
     }
 

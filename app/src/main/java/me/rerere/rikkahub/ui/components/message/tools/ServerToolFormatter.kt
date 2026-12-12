@@ -71,7 +71,7 @@ fun formatServerTool(tool: UIMessagePart.ServerTool): FormattedServerTool {
     val isFailed = tool.status == ServerToolStatus.FAILED
     val isLoading = tool.status == ServerToolStatus.IN_PROGRESS
 
-    return formatToolPayload(
+    val formatted = formatToolPayload(
         rawToolName = tool.toolName,
         normalizedKey = normalizedTool,
         input = input,
@@ -79,6 +79,10 @@ fun formatServerTool(tool: UIMessagePart.ServerTool): FormattedServerTool {
         metadata = tool.metadata,
         isFailed = isFailed,
         isLoading = isLoading,
+    )
+    return formatted.copy(
+        inputSections = formatted.inputSections.ifEmpty { input?.let { extractGenericSections(it) }.orEmpty() },
+        outputSections = formatted.outputSections.ifEmpty { output?.let { extractGenericSections(it) }.orEmpty() },
     )
 }
 
@@ -249,7 +253,10 @@ private fun formatCommandTool(
             outcome?.takeIf { exitCode == null }?.let { add("状态" to formatOutcomeLabel(it)) }
         }
         if (meta.isNotEmpty()) add(ToolDetailSection.Metadata(meta))
-        if (!stdout.isNullOrBlank()) {
+        val structured = stdout?.let { unwrapJsonElement(JsonPrimitive(it)) }
+        if (structured is JsonObject || structured is JsonArray) {
+            addAll(nestedSections(structured, "输出"))
+        } else if (!stdout.isNullOrBlank()) {
             val detectionSample = if (isReadFileCommand) stripLineNumbersForDetection(stdout) else stdout
             val outLang = inferCodeLanguage(
                 explicitLang = null,
@@ -376,7 +383,10 @@ private fun formatCodeExecutionTool(
             outcome?.takeIf { exitCode == null }?.let { add("状态" to formatOutcomeLabel(it)) }
         }
         if (meta.isNotEmpty()) add(ToolDetailSection.Metadata(meta))
-        if (!stdout.isNullOrBlank()) {
+        val structured = stdout?.let { unwrapJsonElement(JsonPrimitive(it)) }
+        if (structured is JsonObject || structured is JsonArray) {
+            addAll(nestedSections(structured, "输出"))
+        } else if (!stdout.isNullOrBlank()) {
             val outLang = inferCodeLanguage(explicitLang = null, path = null, code = stdout, defaultLanguage = "bash")
             add(ToolDetailSection.Code(label = "输出", code = stdout, language = outLang))
         }
@@ -663,6 +673,8 @@ private fun formatFileEditTool(
                 val diff = file.firstString("diff", "patch")
                 if (!diff.isNullOrBlank()) {
                     add(ToolDetailSection.Diff(path = filePath, diff = diff))
+                } else if (file.firstString("content", "code", "new_string", "old_string") != null) {
+                    addAll(nestedSections(file, filePath))
                 } else if (!filePath.isNullOrBlank()) {
                     add(ToolDetailSection.Text(text = filePath))
                 }
@@ -932,7 +944,9 @@ private fun formatMcpTool(
         }
         val mcpText = extractMcpContentText(resultElement ?: rawOutput)
         val structured = mcpText?.let { unwrapJsonElement(JsonPrimitive(it)) }
-        if (structured is JsonObject || structured is JsonArray) {
+        if (resultElement is JsonArray && resultElement.size > 1) {
+            addAll(nestedSections(resultElement, "返回结果"))
+        } else if (structured is JsonObject || structured is JsonArray) {
             addAll(nestedSections(structured, "返回结果"))
         } else if (!mcpText.isNullOrBlank()) {
             val lang = inferCodeLanguage(null, null, mcpText, "bash")
@@ -1057,26 +1071,51 @@ private val languageKeys = setOf(
 )
 private val fencedCode = Regex("""\x60{3}([\w+#.-]*)\s*\n([\s\S]*?)\n?\x60{3}""")
 
+private fun extractRemainingObject(
+    obj: JsonObject,
+    excludedKeys: Set<String>,
+    defaultLanguage: String = "plaintext",
+): List<ToolDetailSection> {
+    // Specialized formatters consume scalar fields, but e.g. "result" may itself be an object.
+    val rest = JsonObject(obj.filterNot { (key, value) -> key in excludedKeys && value is JsonPrimitive })
+    if (rest.isEmpty()) return emptyList()
+    return nestedSections(rest, null, defaultLanguage, keepMetadata = true)
+}
+
 // Bound both recursion and rendered section count. Preserve unrecognized payloads as JSON.
-private fun nestedSections(element: JsonElement, label: String?): List<ToolDetailSection> {
+private fun nestedSections(
+    element: JsonElement,
+    label: String?,
+    defaultLanguage: String = "plaintext",
+    keepMetadata: Boolean = false,
+): List<ToolDetailSection> {
     val sections = mutableListOf<ToolDetailSection>()
+    val metadata = mutableListOf<Pair<String, String>>()
     var remaining = 128
+
     fun visit(value: JsonElement, key: String, path: String?, lang: String?, depth: Int): Boolean {
         if (--remaining < 0 || depth > 8) return false
+        val field = key.substringAfterLast('.').substringBefore('[').lowercase()
         return when (val node = unwrapJsonElement(value)) {
             null -> true
-            is JsonArray -> node.withIndex().all { (i, item) ->
-                visit(item, "$key[$i]", path, lang, depth + 1)
+            is JsonArray -> {
+                if (node.size > remaining) return false
+                if (field !in CODE_LIKE_KEYS && node.all { it is JsonPrimitive && unwrapJsonElement(it) is JsonPrimitive }) {
+                    remaining -= node.size
+                    sections += ToolDetailSection.Chips(key, node.mapNotNull { it.jsonPrimitiveOrNull?.contentOrNull })
+                    true
+                } else {
+                    node.withIndex().all { (i, item) -> visit(item, "$key[$i]", path, lang, depth + 1) }
+                }
             }
             is JsonObject -> {
                 val file = node.firstString("path", "file_path", "filePath", "file", "filename", "TargetFile") ?: path
                 val language = node.firstString("language", "lang", "languageId") ?: lang
-                node.entries.all { (field, item) ->
-                    visit(item, if (key.isEmpty()) field else "$key.$field", file, language, depth + 1)
+                node.entries.all { (fieldName, item) ->
+                    visit(item, if (key.isEmpty()) fieldName else "$key.$fieldName", file, language, depth + 1)
                 }
             }
             is JsonPrimitive -> {
-                val field = key.substringAfterLast('.').substringBefore('[').lowercase()
                 val text = node.content
                 val fence = fencedCode.matchEntire(text.trim())
                 val explicit = when {
@@ -1086,63 +1125,22 @@ private fun nestedSections(element: JsonElement, label: String?): List<ToolDetai
                     else -> lang
                 }
                 if (node.isString && (field in CODE_LIKE_KEYS || field in languageKeys ||
-                        fence != null || '\n' in text || detectLanguageFromCode(text) != null)) {
+                        fence != null || '\n' in text || text.length > 120 || detectLanguageFromCode(text) != null)) {
                     val code = fence?.groupValues?.get(2) ?: text
-                    val fallback = if (field == "script") "bash" else "plaintext"
+                    val fallback = if (field == "script") "bash" else defaultLanguage
                     sections += ToolDetailSection.Code(key, code, inferCodeLanguage(explicit, path, code, fallback))
                 } else {
-                    sections += ToolDetailSection.Metadata(listOf(key to text))
+                    metadata += key to text
                 }
                 true
             }
         }
     }
-    if (visit(element, label.orEmpty(), null, null, 0) && sections.any { it is ToolDetailSection.Code }) {
+    if (visit(element, label.orEmpty(), null, null, 0) && (keepMetadata || sections.any { it is ToolDetailSection.Code })) {
+        if (metadata.isNotEmpty()) sections.add(0, ToolDetailSection.Metadata(metadata))
         return sections
     }
     return listOf(ToolDetailSection.Code(label, JsonInstantPretty.encodeToString(element), "json"))
-}
-
-private fun extractRemainingObject(
-    obj: JsonObject,
-    excludedKeys: Set<String>,
-    defaultLanguage: String = "plaintext",
-): List<ToolDetailSection> {
-    val metadata = mutableListOf<Pair<String, String>>()
-    val sections = mutableListOf<ToolDetailSection>()
-    val file = obj.firstString("path", "file_path", "filePath", "filename", "TargetFile")
-    val language = obj.firstString("language", "lang", "languageId")
-    for ((key, value) in obj) {
-        if (key in excludedKeys && value is JsonPrimitive) continue
-        val field = key.lowercase()
-        val decoded = unwrapJsonElement(value) ?: continue
-        if (decoded is JsonArray && decoded.all { it is JsonPrimitive } && field !in CODE_LIKE_KEYS) {
-            sections += ToolDetailSection.Chips(key, decoded.mapNotNull { it.jsonPrimitiveOrNull?.contentOrNull })
-        } else if (decoded is JsonPrimitive) {
-            val text = decoded.content
-            if (text.isBlank()) continue
-            val fence = fencedCode.matchEntire(text.trim())
-            if (field in CODE_LIKE_KEYS || field in languageKeys || '\n' in text || text.length > 120 || fence != null) {
-                val hint = when {
-                    fence != null -> fence.groupValues[1]
-                    field in languageKeys || field in setOf("diff", "patch") -> field
-                    field in setOf("command", "cmd", "commandline", "command_line") -> "bash"
-                    else -> language
-                }
-                val code = fence?.groupValues?.get(2) ?: text
-                val fallback = if (field == "script") "bash" else defaultLanguage
-                sections += ToolDetailSection.Code(key, code, inferCodeLanguage(hint, file, code, fallback))
-            } else {
-                metadata += key to text
-            }
-        } else {
-            sections += nestedSections(decoded, key)
-        }
-    }
-    return buildList {
-        if (metadata.isNotEmpty()) add(ToolDetailSection.Metadata(metadata))
-        addAll(sections)
-    }
 }
 
 private fun extractReadTargetFromActions(inputObj: JsonObject?, outputObj: JsonObject?): String? {

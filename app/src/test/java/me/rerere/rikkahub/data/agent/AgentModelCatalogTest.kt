@@ -38,4 +38,20 @@ class AgentModelCatalogTest {
         assertTrue(decodeCatalog("""{"version":1,"models":[]}""").isEmpty())
         assertTrue(runCatching { decodeCatalog("""{"version":1,"models":[{"provider":"other","id":"m"}]}""") }.isFailure)
     }
+
+    @Test
+    fun legacyDefaultsAreHiddenEvenOfflineWithoutEditingChatSettings() {
+        val old = local.copy(id = kotlin.uuid.Uuid.parse("b1000002-0000-4000-8000-000000000001"))
+        val original = listOf(providers.single().copyProvider(models = listOf(old, local)))
+        assertEquals(listOf(local), original.withCatalog(emptyMap()).single().models)
+        assertEquals(2, original.single().models.size)
+        assertTrue(isCatalogModelId(catalog.getValue(CODEX_PROVIDER_ID).single().id))
+    }
+
+    @Test
+    fun ambiguousHistoryNeverSelectsTheFirstProvider() {
+        val second = ProviderSetting.Google(models = listOf(Model(modelId = "local")))
+        assertNull(resolveThreadModel(providers + second, null, "local"))
+        assertEquals(local, resolveThreadModel(providers + second, local.id, "local"))
+    }
 }

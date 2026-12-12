@@ -32,6 +32,12 @@ import kotlin.uuid.Uuid
 
 private const val URL = "https://rikka-agent-models.2212148739lbw.workers.dev/v1/models"
 
+// Remote favorites live in settings, but remote model definitions only live in the catalog.
+private const val CATALOG_PREFIX = "b2000000-"
+internal fun isCatalogModelId(id: Uuid) = id.toString().startsWith(CATALOG_PREFIX)
+
+private val legacyAgentId = Regex("b100000[1-8]-0000-4000-8000-00000000000[1-6]")
+
 private val providerIds = mapOf(
     "chat" to CHAT_GATEWAY_PROVIDER_ID,
     "codex" to CODEX_PROVIDER_ID,
@@ -70,8 +76,9 @@ internal fun decodeCatalog(raw: String): Map<Uuid, List<Model>> {
     return catalog.models.groupBy({ providerIds.getValue(it.provider) }) { entry ->
         require(entry.id.isNotBlank() && entry.name.isNotBlank() && seen.add(entry.provider to entry.id))
         val key = "rikka-agent:${entry.provider}:${entry.id}"
+        val hash = UUID.nameUUIDFromBytes(key.encodeToByteArray()).toString()
         Model(
-            id = Uuid.parse(UUID.nameUUIDFromBytes(key.encodeToByteArray()).toString()),
+            id = Uuid.parse(CATALOG_PREFIX + hash.substringAfter('-')),
             modelId = entry.id,
             displayName = entry.name,
             type = agentModelType(providerIds.getValue(entry.provider)),
@@ -86,8 +93,10 @@ internal fun decodeCatalog(raw: String): Map<Uuid, List<Model>> {
 
 // Overlay only on the Agent page. Never write remote entries into editable provider settings.
 internal fun List<ProviderSetting>.withCatalog(catalog: Map<Uuid, List<Model>>) = map { provider ->
-    val remote = catalog[provider.id] ?: return@map provider
-    provider.copyProvider(models = (provider.models + remote).distinctBy { it.modelId })
+    if (provider.id !in providerIds.values) return@map provider
+    val local = provider.models.filterNot { legacyAgentId.matches(it.id.toString()) }
+    val models = (local + catalog[provider.id].orEmpty()).distinctBy { it.modelId }
+    if (models == provider.models) provider else provider.copyProvider(models = models)
 }
 
 internal fun resolveThreadModel(providers: List<ProviderSetting>, saved: Uuid?, historical: String?): Model? {

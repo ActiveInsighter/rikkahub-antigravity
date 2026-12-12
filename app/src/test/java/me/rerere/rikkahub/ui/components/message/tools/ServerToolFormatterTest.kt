@@ -336,4 +336,20 @@ class ServerToolFormatterTest {
         assertEquals("x = 1\nprint(x)", code[1].code)
         assertEquals("echo ok", code[2].code)
     }
+
+    @Test
+    fun commandOutputDecodesJsonOrKeepsRawText() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "shell",
+            toolName = "bash",
+            input = buildJsonObject { put("command", "echo ok") },
+            output = buildJsonObject { put("stdout", """{"files":[{"filename":"a.ts","content":"const x = 1"}]}""") },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val code = formatServerTool(tool).outputSections.filterIsInstance<ToolDetailSection.Code>().single()
+        assertEquals("typescript", code.language)
+        assertEquals("const x = 1", code.code)
+        val malformed = tool.copy(output = JsonPrimitive("{broken}"))
+        assertEquals("{broken}", formatServerTool(malformed).outputSections.filterIsInstance<ToolDetailSection.Code>().single().code)
+    }
 }

@@ -1,6 +1,6 @@
 package me.rerere.rikkahub.data.datastore
 
-private val legacyAgentId = Regex("b100000[1-8]-0000-4000-8000-00000000000[1-6]")
+import me.rerere.rikkahub.data.agent.isCatalogModelId
 
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
@@ -25,10 +25,6 @@ internal fun Settings.withBuiltInDefaults(): Settings {
         val recommendedProvider = RECOMMENDED_PROVIDERS.find { it.id == provider.id }
         when {
             defaultProvider != null -> provider.copyProvider(
-                // Only the old bundled models used these fixed UUIDs. Keep user-created models.
-                models = if (provider.id in TOP_AGENT_PROVIDER_IDS) {
-                    provider.models.filterNot { legacyAgentId.matches(it.id.toString()) }
-                } else provider.models,
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
                 shortDescription = defaultProvider.shortDescription,
@@ -101,7 +97,7 @@ internal fun Settings.withoutInvalidReferences(): Settings {
         selectedASRProviderId = settings.selectedASRProviderId
             ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
             ?: asrProviders.firstOrNull()?.id,
-        favoriteModels = settings.favoriteModels.filter { it in validModelIds }.distinct(),
+        favoriteModels = settings.favoriteModels.filter { it in validModelIds || isCatalogModelId(it) }.distinct(),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },
         quickMessages = settings.quickMessages.distinctBy { it.id },
