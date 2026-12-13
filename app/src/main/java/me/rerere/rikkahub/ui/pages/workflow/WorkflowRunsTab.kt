@@ -509,6 +509,15 @@ private fun RunCardItem(
                 }
             }
 
+            if (run.scheduledAt.isNotBlank() && run.status in listOf(DispatchStatus.DRAFT, DispatchStatus.QUEUED)) {
+                Text(
+                    "定时 · ${formatDateTime(run.scheduledAt)}" + (run.recurrence?.let { " · 每天 ${it.time}" } ?: ""),
+                    modifier = Modifier.padding(start = 54.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
             if (run.status.isActive || run.totalTasks > 0) {
                 val progress = if (run.totalTasks > 0) {
                     (run.completedTasks.toFloat() / run.totalTasks.toFloat()).coerceIn(0f, 1f)

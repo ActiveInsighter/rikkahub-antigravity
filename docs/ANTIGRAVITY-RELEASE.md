@@ -1,6 +1,17 @@
-基于官方 RikkaHub **3.3.1** 的 Antigravity Interactions API Debug 版。
+基于官方 RikkaHub **3.3.4** 的 Antigravity Interactions API Debug 版。
 
 ### 本次更新
+
+- 在 AnyWorkflow 运行详情右上角点下载图标，可将完整对话或仅 AI 回复导出为 Markdown ZIP。可以关闭面板，稍后回来查看进度、历史记录和文件到期时间。
+- 在工作流编辑器底部选择立即执行、指定日期时间、延时或每天执行。延时支持分钟、小时和天。草稿会保留预约时间，切回立即执行可取消预约。
+- 修复每天重复计划缺少首次执行时间的问题。
+
+### Updates
+
+- Export the full conversation or just AI replies from AnyWorkflow run details. Return to the download panel to check progress and save the Markdown ZIP.
+- Schedule a run for a specific date and time, after a delay, or daily. Drafts retain the scheduled time. Daily runs now include the first execution time.
+
+### Agent
 
 - 在 Agent 页右上角打开「更多选项 → ACP 远程开发」。使用已连接的 AnyWorkflow 账号选择授权项目与 Agent，提交后台任务、查看实时输出和审批工具调用。
 - ACP 入口支持 Claude Code、Codex、Antigravity、OpenCode 和 Command Code。模型和思考程度取决于所选 Agent 的会话配置。
@@ -8,7 +19,7 @@
 - Claude Code 和 Claude Code GPT 分组改用云端 Claude Code Agent，支持会话续接、实时输出、图片和 Markdown 附件。
 - 在 Agent 输入栏可调整思考深度。两个分组使用已连接的 PocketBase 账号。
 
-### Updates
+### Agent features
 
 - Open **Agent → More options → ACP remote development** with your connected AnyWorkflow account. Select an authorized project and Agent, submit background tasks, stream results, and approve tool calls.
 

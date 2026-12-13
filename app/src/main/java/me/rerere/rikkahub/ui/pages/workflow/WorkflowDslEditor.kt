@@ -35,7 +35,6 @@ import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -69,7 +68,6 @@ import me.rerere.hugeicons.stroke.Alert01
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowTurnBackward
 import me.rerere.hugeicons.stroke.Book02
-import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.CheckList
 import me.rerere.hugeicons.stroke.Code
@@ -79,7 +77,8 @@ import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.data.workflow.DEFAULT_START_PAGE_PRESETS
-import me.rerere.rikkahub.data.workflow.DailyRecurrence
+import me.rerere.rikkahub.data.workflow.WorkflowTiming
+import me.rerere.rikkahub.data.workflow.parseWorkflowInstant
 import me.rerere.rikkahub.data.workflow.DispatchExecutionMode
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.DispatchRunOrigin
@@ -93,7 +92,6 @@ import me.rerere.rikkahub.data.workflow.RuntimeDefaultsSnapshot
 import me.rerere.rikkahub.data.workflow.StartLink
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.data.workflow.createStarterPlan
-import me.rerere.rikkahub.data.workflow.defaultDailyRecurrence
 import me.rerere.rikkahub.data.workflow.duplicateCurrentLine
 import me.rerere.rikkahub.data.workflow.formatWorkflowDsl
 import me.rerere.rikkahub.data.workflow.insertActSnippet
@@ -120,7 +118,7 @@ fun WorkflowDslEditorPage(
     runtimeConfig: WorkflowRuntimeConfig?,
     onRuntimeConfigChange: (WorkflowRuntimeConfig?) -> Unit,
     startLinks: List<StartLink>,
-    onSubmit: (String, String, DispatchStatus, DailyRecurrence?, WorkflowRuntimeConfig?) -> Unit,
+    onSubmit: (String, String, DispatchStatus, WorkflowTiming, WorkflowRuntimeConfig?) -> Unit,
 ) {
     val source = when (target) {
         RunEditorTarget.Create, is RunEditorTarget.FromTemplate -> null
@@ -181,9 +179,10 @@ fun WorkflowDslEditorPage(
     val redoStack = remember(target) { mutableStateListOf<TextFieldValue>() }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
-    val defaultRecurrence = remember { defaultDailyRecurrence() }
-    var recurrenceEnabled by remember(target) { mutableStateOf(false) }
-    var recurrenceTime by remember(target) { mutableStateOf(defaultRecurrence.time) }
+    var timing by remember(target) {
+        val draft = (target as? RunEditorTarget.EditDraft)?.run
+        mutableStateOf(WorkflowTiming(draft?.scheduledAt?.let(::parseWorkflowInstant), draft?.recurrence))
+    }
     var showScheduleSheet by remember { mutableStateOf(false) }
 
     var showVariableSheet by remember { mutableStateOf(false) }
@@ -317,15 +316,6 @@ fun WorkflowDslEditorPage(
                                 }
                                 DropdownMenu(expanded = showEditorMenu, onDismissRequest = { showEditorMenu = false }) {
                                     DropdownMenuItem(
-                                        text = { Text(if (recurrenceEnabled) "每天 $recurrenceTime" else "定时执行") },
-                                        leadingIcon = { Icon(HugeIcons.Calendar03, contentDescription = null) },
-                                        onClick = {
-                                            showEditorMenu = false
-                                            hideKeyboard()
-                                            showScheduleSheet = true
-                                        },
-                                    )
-                                    DropdownMenuItem(
                                         text = { Text("语法帮助") },
                                         leadingIcon = { Icon(HugeIcons.Book02, contentDescription = null) },
                                         onClick = {
@@ -343,47 +333,48 @@ fun WorkflowDslEditorPage(
                     )
                 },
                 bottomBar = {
-                    val activeRecurrence = if (recurrenceEnabled) {
-                        defaultRecurrence.copy(time = recurrenceTime.trim())
-                    } else {
-                        null
-                    }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         tonalElevation = 2.dp,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    hideKeyboard()
-                                    onSubmit(title, editorValue.text, DispatchStatus.DRAFT, activeRecurrence, runtimeToWrite)
-                                },
-                                enabled = canSubmit && editorValue.text.isNotBlank(),
-                                modifier = Modifier.weight(1f),
-                                shape = CircleShape,
-                            ) {
-                                Text("存草稿", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column {
+                            TimingButton(timing) {
+                                hideKeyboard()
+                                showScheduleSheet = true
                             }
-                            Button(
-                                onClick = {
-                                    hideKeyboard()
-                                    if (inspection.hasErrors) {
-                                        showDiagnosticsSheet = true
-                                    } else {
-                                        onSubmit(title, editorValue.text, DispatchStatus.QUEUED, activeRecurrence, runtimeToWrite)
-                                    }
-                                },
-                                enabled = canSubmit && editorValue.text.isNotBlank(),
-                                modifier = Modifier.weight(1f),
-                                shape = CircleShape,
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text("运行", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                FilledTonalButton(
+                                    onClick = {
+                                        hideKeyboard()
+                                        onSubmit(title, editorValue.text, DispatchStatus.DRAFT, timing, runtimeToWrite)
+                                    },
+                                    enabled = canSubmit && editorValue.text.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                    shape = CircleShape,
+                                ) {
+                                    Text("存草稿", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Button(
+                                    onClick = {
+                                        hideKeyboard()
+                                        if (inspection.hasErrors) {
+                                            showDiagnosticsSheet = true
+                                        } else {
+                                            onSubmit(title, editorValue.text, DispatchStatus.QUEUED, timing, runtimeToWrite)
+                                        }
+                                    },
+                                    enabled = canSubmit && editorValue.text.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                    shape = CircleShape,
+                                ) {
+                                    Text(if (timing == WorkflowTiming()) "运行" else "预约运行", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -607,61 +598,9 @@ fun WorkflowDslEditorPage(
     }
 
     if (showScheduleSheet) {
-        RikkaBottomSheet(
-            onDismissRequest = { showScheduleSheet = false },
-            title = "每天重复计划",
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("启用每天自动执行", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "按固定时区 ${defaultRecurrence.formatUtcOffset()} 触发",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = recurrenceEnabled,
-                        onCheckedChange = { recurrenceEnabled = it },
-                    )
-                }
-                if (recurrenceEnabled) {
-                    OutlinedTextField(
-                        value = recurrenceTime,
-                        onValueChange = { recurrenceTime = it },
-                        label = { Text("每天执行时间（HH:mm）") },
-                        placeholder = { Text("09:00") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        isError = !defaultRecurrence.copy(time = recurrenceTime.trim()).isValid(),
-                        supportingText = {
-                            if (!defaultRecurrence.copy(time = recurrenceTime.trim()).isValid()) {
-                                Text("请输入 00:00 ~ 23:59 格式的时间")
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Button(
-                    onClick = { showScheduleSheet = false },
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("完成")
-                }
-                Spacer(Modifier.height(8.dp))
-            }
+        WorkflowTimingSheet(timing, onDismiss = { showScheduleSheet = false }) {
+            timing = it
+            showScheduleSheet = false
         }
     }
 

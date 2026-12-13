@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Download01
 import me.rerere.hugeicons.stroke.Alert01
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -122,6 +123,10 @@ fun WorkflowRunDetailPage(
 ) {
     var selectedTab by remember(run.id) {
         mutableStateOf(if (run.status == DispatchStatus.DRAFT) RunDetailTab.PLAN else RunDetailTab.EXECUTION)
+    }
+    var exporting by remember(run.id) { mutableStateOf(false) }
+    if (exporting) {
+        WorkflowExportSheet(run) { exporting = false }
     }
     var showRuntimeConfig by remember(run.id) { mutableStateOf(false) }
     var versionMenuExpanded by remember { mutableStateOf(false) }
@@ -208,6 +213,11 @@ fun WorkflowRunDetailPage(
                             WorkflowBackButton(onClick = onDismiss)
                         },
                         actions = {
+                            if (run.status != DispatchStatus.DRAFT) {
+                                IconButton(onClick = { exporting = true }) {
+                                    Icon(HugeIcons.Download01, contentDescription = "导出 AI 对话")
+                                }
+                            }
                             IconButton(onClick = onRefresh) {
                                 Icon(HugeIcons.Refresh03, contentDescription = "刷新详情")
                             }

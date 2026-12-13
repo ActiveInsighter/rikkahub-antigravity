@@ -38,6 +38,14 @@ AnyWorkflow 模块依赖两类服务端地址，**切勿混用**：
 - `WorkflowPage.kt`：顶层 `Scaffold`、5 栏 `NavigationBar`（`工作流` / `重复` / `收藏` / `资料库` / `转换`）、`consumeWindowInsets(innerPadding)` 布局。
 - 各 Tab 与 ViewModel 按功能拆分：`WorkflowRunsTab`、`WorkflowSchedulesTab`、`WorkflowLibraryTab`、`WorkflowFilesTab`、`WorkflowConverterTab`、`WorkflowSettingsDialog`。
 
+### 执行时间与导出对话
+
+- 编辑器底部可选择立即、定时、延时或每天。定时按设备时区选择日期和时间。延时从确认设置起计算，支持分钟、小时、天。两种方式都以 UTC 时间点写入 `scheduledAt`，草稿重新打开后保留原定时间。切回立即会清除原有时间和重复规则。
+- 每天执行同时提交固定时差的 `recurrence` 和下次执行的 `scheduledAt`。发布时会重新计算首次执行时间。云端负责调度，手机无需常驻，到时后仍需等待可用执行器。
+- 运行详情右上角下载按钮打开「导出 AI 对话」。按账号和当前版本查询 PocketBase `aw_run_exports`，选择完整对话或仅 AI 回复。任务在云端生成 Markdown ZIP，运行中的版本只包含已同步的消息。再次打开可查看进度和下载历史。
+- 保存时从 `/api/files/token` 获取临时令牌，下载受保护文件，检查大小和 ZIP 目录后写入系统选择的位置。文件到期后可重新生成。
+- 测试命令为 `./gradlew :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.workflow.*'`。
+
 ## 4. 本地与 CI 视觉/接口自动化验证
 
 ### 本地验证脚本 (`tools/antigravity/verify-workflow-e2e.py`)

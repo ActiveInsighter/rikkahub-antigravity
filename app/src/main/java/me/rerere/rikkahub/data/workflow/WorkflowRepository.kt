@@ -234,7 +234,7 @@ class WorkflowRepository(
         status: DispatchStatus,
         parentRun: String = "",
         origin: DispatchRunOrigin? = null,
-        recurrence: DailyRecurrence? = null,
+        timing: WorkflowTiming = WorkflowTiming(),
         runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
@@ -246,10 +246,6 @@ class WorkflowRepository(
             if (checkedPlan.isEmpty()) {
                 throw WorkflowApiException("工作流定义不能为空", 400)
             }
-            if (recurrence != null && !recurrence.isValid()) {
-                throw WorkflowApiException("每天重复的时间或时区无效", 400)
-            }
-
             val meta = parsePlanMeta(checkedPlan, fallbackTitle = titleInput)
             val runId = newRunId()
             val body = buildJsonObject {
@@ -268,16 +264,7 @@ class WorkflowRepository(
                     put("parentRun", parentRun)
                     put("origin", origin.wireValue)
                 }
-                if (recurrence != null) {
-                    put(
-                        "recurrence",
-                        buildJsonObject {
-                            put("frequency", recurrence.frequency)
-                            put("time", recurrence.time)
-                            put("utcOffsetMinutes", recurrence.utcOffsetMinutes)
-                        }
-                    )
-                }
+                timing.writeTo(this)
             }
 
             val root = executeJson(
@@ -297,8 +284,7 @@ class WorkflowRepository(
         titleInput: String,
         planText: String,
         publish: Boolean = false,
-        recurrence: DailyRecurrence? = null,
-        clearRecurrence: Boolean = false,
+        timing: WorkflowTiming = WorkflowTiming(),
         runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
@@ -314,9 +300,6 @@ class WorkflowRepository(
             if (checkedPlan.isEmpty()) {
                 throw WorkflowApiException("工作流定义不能为空", 400)
             }
-            if (recurrence != null && !recurrence.isValid()) {
-                throw WorkflowApiException("每天重复的时间或时区无效", 400)
-            }
             val meta = parsePlanMeta(checkedPlan, fallbackTitle = titleInput)
             val body = buildJsonObject {
                 runtimeConfig?.let { put("runtimeConfig", it.toJson()) }
@@ -328,18 +311,7 @@ class WorkflowRepository(
                 if (publish) {
                     put("status", DispatchStatus.QUEUED.wireValue)
                 }
-                if (recurrence != null) {
-                    put(
-                        "recurrence",
-                        buildJsonObject {
-                            put("frequency", recurrence.frequency)
-                            put("time", recurrence.time)
-                            put("utcOffsetMinutes", recurrence.utcOffsetMinutes)
-                        }
-                    )
-                } else if (clearRecurrence) {
-                    put("recurrence", kotlinx.serialization.json.JsonNull)
-                }
+                timing.writeTo(this, previous = current.scheduledAt)
             }
             val root = executeJson(
                 baseUrl = activeSession.baseUrl,
@@ -357,7 +329,7 @@ class WorkflowRepository(
         titleInput: String,
         planText: String,
         status: DispatchStatus,
-        recurrence: DailyRecurrence? = null,
+        timing: WorkflowTiming = WorkflowTiming(),
         runtimeConfig: WorkflowRuntimeConfig? = null,
     ): Result<WorkflowRun> = withContext(Dispatchers.IO) {
         runCatching {
@@ -371,7 +343,7 @@ class WorkflowRepository(
                 status = status,
                 parentRun = source.id,
                 origin = DispatchRunOrigin.EDITED_RERUN,
-                recurrence = recurrence,
+                timing = timing,
                 runtimeConfig = runtimeConfig,
             ).getOrThrow()
         }
@@ -869,7 +841,7 @@ class WorkflowRepository(
     internal fun quoteFilter(value: String): String =
         value.replace("\\", "\\\\").replace("\"", "\\\"")
 
-    private fun newRunId(): String {
+    internal fun newRunId(): String {
         val sb = StringBuilder(15)
         while (sb.length < 15) {
             val b = random.nextInt(256)
@@ -948,6 +920,9 @@ class WorkflowRepository(
             requestedAction = DispatchRequestedAction.fromWire(obj.str("requestedAction")),
             commandVersion = obj.int("commandVersion"),
             scheduledAt = obj.str("scheduledAt"),
+            recurrence = (obj["recurrence"] as? JsonObject)?.let { rule ->
+                DailyRecurrence(rule.str("frequency"), rule.str("time"), rule.int("utcOffsetMinutes"))
+            },
             totalTasks = obj.int("totalTasks"),
             completedTasks = obj.int("completedTasks"),
             lastError = obj.str("lastError"),

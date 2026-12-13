@@ -510,22 +510,22 @@ fun WorkflowPage(
                         runtimeConfig = editorRuntimeConfig,
                         onRuntimeConfigChange = { editorRuntimeConfig = it },
                         startLinks = settingsState.preferences.startLinks,
-                        onSubmit = { title, planText, status, recurrence, runtimeConfig ->
+                        onSubmit = { title, planText, status, timing, runtimeConfig ->
                             val onDone: (WorkflowRun) -> Unit = {
                                 popSubRoute()
-                                if (recurrence != null) {
+                                if (timing.daily != null) {
                                     schedulesVm.refresh()
                                 }
                             }
                             when (target) {
                                 RunEditorTarget.Create, is RunEditorTarget.FromTemplate ->
-                                    vm.createRun(title, planText, status, recurrence, runtimeConfig, onDone)
+                                    vm.createRun(title, planText, status, timing, runtimeConfig, onDone)
                                 is RunEditorTarget.EditDraft -> vm.updateDraft(
                                     runId = target.run.id,
                                     title = title,
                                     planText = planText,
                                     publish = status == DispatchStatus.QUEUED,
-                                    recurrence = recurrence,
+                                    timing = timing,
                                     runtimeConfig = runtimeConfig,
                                     onSuccess = onDone,
                                 )
@@ -534,7 +534,7 @@ fun WorkflowPage(
                                     title = title,
                                     planText = planText,
                                     status = status,
-                                    recurrence = recurrence,
+                                    timing = timing,
                                     runtimeConfig = runtimeConfig,
                                     onSuccess = onDone,
                                 )

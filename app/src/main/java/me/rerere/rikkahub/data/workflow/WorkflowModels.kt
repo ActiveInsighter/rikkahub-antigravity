@@ -143,6 +143,7 @@ data class WorkflowRun(
     val requestedAction: DispatchRequestedAction,
     val commandVersion: Int,
     val scheduledAt: String,
+    val recurrence: DailyRecurrence? = null,
     val totalTasks: Int,
     val completedTasks: Int,
     val lastError: String,
@@ -187,7 +188,10 @@ data class WorkflowRun(
         }
         return when (status) {
             DispatchStatus.DRAFT -> StatusMeta("草稿", StatusTone.NEUTRAL)
-            DispatchStatus.QUEUED -> StatusMeta("排队中", StatusTone.INFO)
+            DispatchStatus.QUEUED -> {
+                val waiting = parseWorkflowInstant(scheduledAt)?.isAfter(java.time.Instant.now()) == true
+                StatusMeta(if (waiting) "待定时执行" else "排队中", StatusTone.INFO)
+            }
             DispatchStatus.RUNNING -> StatusMeta("进行中", StatusTone.WARNING)
             DispatchStatus.SUCCEEDED -> StatusMeta("已完成", StatusTone.SUCCESS)
             DispatchStatus.FAILED -> StatusMeta("失败", StatusTone.DANGER)
