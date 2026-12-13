@@ -253,7 +253,7 @@ private fun ExportRecord(row: WorkflowExport, now: Instant, saving: WorkflowExpo
     val status = if (!available && row.status == ExportStatus.SUCCEEDED) ExportStatus.EXPIRED else row.status
     val tone = when (status) {
         ExportStatus.SUCCEEDED -> StatusTone.SUCCESS
-        ExportStatus.FAILED -> StatusTone.ERROR
+        ExportStatus.FAILED -> StatusTone.DANGER
         ExportStatus.EXPIRED -> StatusTone.NEUTRAL
         else -> StatusTone.INFO
     }
