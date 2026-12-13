@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -16,8 +17,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Calendar03
+import me.rerere.hugeicons.stroke.Clock01
+import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.data.workflow.WorkflowTiming
 import me.rerere.rikkahub.data.workflow.defaultDailyRecurrence
+import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
+import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import java.time.Instant
 import java.time.LocalDate
@@ -28,6 +33,10 @@ import java.util.Locale
 
 private enum class TimingMode(val label: String) {
     NOW("立即"), AT("定时"), AFTER("延时"), DAILY("每天")
+}
+
+private enum class DelayUnit(val minutes: Int, val label: String) {
+    MINUTE(1, "分钟"), HOUR(60, "小时"), DAY(1440, "天")
 }
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
@@ -69,8 +78,8 @@ internal fun WorkflowTimingSheet(initial: WorkflowTiming, onDismiss: () -> Unit,
     }
     var rule by remember { mutableStateOf(initial.daily ?: defaultDailyRecurrence()) }
     var amount by remember { mutableStateOf("30") }
-    var unitMinutes by remember { mutableIntStateOf(1) }
-    val minutes = amount.toLongOrNull()?.takeIf { it > 0 }?.times(unitMinutes)
+    var delayUnit by remember { mutableStateOf(DelayUnit.MINUTE) }
+    val minutes = amount.toLongOrNull()?.takeIf { it > 0 }?.times(delayUnit.minutes)
     val target = when (mode) {
         TimingMode.NOW -> null
         TimingMode.AT -> selected.atZone(zone).takeIf { it.toLocalDateTime() == selected }?.toInstant()
@@ -83,10 +92,17 @@ internal fun WorkflowTimingSheet(initial: WorkflowTiming, onDismiss: () -> Unit,
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TimingMode.entries.forEach { option ->
-                    FilterChip(mode == option, { mode = option }, { Text(option.label) }, Modifier.weight(1f))
-                }
+            ConnectedChoiceButtons(
+                options = TimingMode.entries,
+                selected = mode,
+                onSelect = { mode = it },
+                minHeight = 44.dp,
+            ) { option, isSelected ->
+                ConnectedChoiceLabel(
+                    text = option.label,
+                    selected = isSelected,
+                    icon = HugeIcons.Tick01,
+                )
             }
             if (mode == TimingMode.AFTER) {
                 OutlinedTextField(
@@ -96,39 +112,59 @@ internal fun WorkflowTimingSheet(initial: WorkflowTiming, onDismiss: () -> Unit,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = minutes == null,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "分钟", 60 to "小时", 1440 to "天").forEach { (value, name) ->
-                        FilterChip(unitMinutes == value, { unitMinutes = value }, { Text(name) }, Modifier.weight(1f))
-                    }
+                ConnectedChoiceButtons(
+                    options = DelayUnit.entries,
+                    selected = delayUnit,
+                    onSelect = { delayUnit = it },
+                    minHeight = 42.dp,
+                ) { option, isSelected ->
+                    ConnectedChoiceLabel(
+                        text = option.label,
+                        selected = isSelected,
+                    )
                 }
             }
             if (mode == TimingMode.AT || mode == TimingMode.DAILY) {
                 val daily = mode == TimingMode.DAILY
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!daily) {
-                        FilledTonalButton(onClick = {
-                            DatePickerDialog(context, { _, y, m, d ->
-                                selected = LocalDate.of(y, m + 1, d).atTime(selected.toLocalTime())
-                            }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
-                                datePicker.minDate = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
-                                show()
-                            }
-                        }, modifier = Modifier.weight(1.5f)) { Text(selected.format(dateFormat)) }
+                        FilledTonalButton(
+                            onClick = {
+                                DatePickerDialog(context, { _, y, m, d ->
+                                    selected = LocalDate.of(y, m + 1, d).atTime(selected.toLocalTime())
+                                }, selected.year, selected.monthValue - 1, selected.dayOfMonth).apply {
+                                    datePicker.minDate = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+                                    show()
+                                }
+                            },
+                            modifier = Modifier.weight(1.3f),
+                            shape = CircleShape,
+                        ) {
+                            Icon(HugeIcons.Calendar03, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(selected.format(dateFormat))
+                        }
                     }
-                    FilledTonalButton(onClick = {
-                        val time = if (daily && rule.isValid()) LocalTime.parse(rule.time) else selected.toLocalTime()
-                        TimePickerDialog(context, { _, h, m ->
-                            val picked = LocalTime.of(h, m)
-                            if (daily) rule = rule.copy(time = picked.format(timeFormat))
-                            else selected = selected.toLocalDate().atTime(picked)
-                        }, time.hour, time.minute, true).show()
-                    }, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(
+                        onClick = {
+                            val time = if (daily && rule.isValid()) LocalTime.parse(rule.time) else selected.toLocalTime()
+                            TimePickerDialog(context, { _, h, m ->
+                                val picked = LocalTime.of(h, m)
+                                if (daily) rule = rule.copy(time = picked.format(timeFormat))
+                                else selected = selected.toLocalDate().atTime(picked)
+                            }, time.hour, time.minute, true).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                    ) {
+                        Icon(HugeIcons.Clock01, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(if (daily) "每天 ${rule.time} · ${rule.formatUtcOffset()}" else selected.format(timeFormat))
                     }
                 }
             }
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = if (valid) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
             ) {
                 Text(
@@ -142,12 +178,19 @@ internal fun WorkflowTimingSheet(initial: WorkflowTiming, onDismiss: () -> Unit,
                             "$prefix · ${local.format(dateFormat)} ${local.format(timeFormat)}\n设备时间 · $zone"
                         }
                     },
-                    Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium,
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (valid) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
-            Button(onClick = {
-                onApply(if (mode == TimingMode.DAILY) WorkflowTiming(daily = rule) else WorkflowTiming(at = target))
-            }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("确定") }
+            Button(
+                onClick = {
+                    onApply(if (mode == TimingMode.DAILY) WorkflowTiming(daily = rule) else WorkflowTiming(at = target))
+                },
+                enabled = valid,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = CircleShape,
+            ) { Text("确定") }
         }
     }
 }

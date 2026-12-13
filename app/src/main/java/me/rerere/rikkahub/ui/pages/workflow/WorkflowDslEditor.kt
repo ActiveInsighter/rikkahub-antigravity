@@ -1,19 +1,23 @@
 package me.rerere.rikkahub.ui.pages.workflow
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +31,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -49,7 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -59,8 +63,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
@@ -68,6 +70,7 @@ import me.rerere.hugeicons.stroke.Alert01
 import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowTurnBackward
 import me.rerere.hugeicons.stroke.Book02
+import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.CheckList
 import me.rerere.hugeicons.stroke.Code
@@ -75,6 +78,7 @@ import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Link01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Refresh03
+import me.rerere.hugeicons.stroke.SlidersHorizontal
 import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.rikkahub.data.workflow.DEFAULT_START_PAGE_PRESETS
 import me.rerere.rikkahub.data.workflow.WorkflowTiming
@@ -107,6 +111,7 @@ import me.rerere.rikkahub.data.workflow.inspectWorkflowDsl
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.theme.CustomColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkflowDslEditorPage(
     target: RunEditorTarget,
@@ -273,6 +278,16 @@ fun WorkflowDslEditorPage(
         applyEdit(editorValue.copy(text = updated, selection = clampedSelection))
     }
 
+    val isImeVisible = WindowInsets.isImeVisible
+    var isTitleFocused by remember { mutableStateOf(false) }
+    val showExpandedChrome = !isImeVisible || isTitleFocused
+    val hasSchedule = timing != WorkflowTiming()
+    val timingPillLabel = when {
+        timing.daily != null -> "每天 ${timing.daily!!.time}"
+        timing.at != null -> "已定时"
+        else -> "立即执行"
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -297,93 +312,141 @@ fun WorkflowDslEditorPage(
                 navigationIcon = {
                     WorkflowBackButton(onClick = onDismiss)
                 },
-                        actions = {
-                            IconButton(
-                                onClick = {
-                                    hideKeyboard()
-                                    showDiagnosticsSheet = true
-                                },
-                            ) {
-                                Icon(
-                                    if (inspection.hasErrors) HugeIcons.Alert01 else HugeIcons.Tick01,
-                                    contentDescription = if (inspection.hasErrors) "语法问题 ${inspection.errorCount}" else "语法检查",
-                                    tint = if (inspection.hasErrors) colorScheme.error else colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Box {
-                                IconButton(onClick = { showEditorMenu = true }) {
-                                    Icon(HugeIcons.MoreVertical, contentDescription = "编辑工具")
-                                }
-                                DropdownMenu(expanded = showEditorMenu, onDismissRequest = { showEditorMenu = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("语法帮助") },
-                                        leadingIcon = { Icon(HugeIcons.Book02, contentDescription = null) },
-                                        onClick = {
-                                            showEditorMenu = false
-                                            hideKeyboard()
-                                            showHelpSheet = true
-                                        },
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = CustomColors.topBarColors.containerColor,
-                        ),
-                    )
-                },
-                bottomBar = {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 2.dp,
-                    ) {
-                        Column {
-                            TimingButton(timing) {
-                                hideKeyboard()
-                                showScheduleSheet = true
-                            }
+                actions = {
+                    if (isImeVisible && !isTitleFocused) {
+                        Surface(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(CircleShape)
+                                .clickable { hideKeyboard() },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        hideKeyboard()
-                                        onSubmit(title, editorValue.text, DispatchStatus.DRAFT, timing, runtimeToWrite)
-                                    },
-                                    enabled = canSubmit && editorValue.text.isNotBlank(),
-                                    modifier = Modifier.weight(1f),
-                                    shape = CircleShape,
-                                ) {
-                                    Text("存草稿", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Button(
-                                    onClick = {
-                                        hideKeyboard()
-                                        if (inspection.hasErrors) {
-                                            showDiagnosticsSheet = true
-                                        } else {
-                                            onSubmit(title, editorValue.text, DispatchStatus.QUEUED, timing, runtimeToWrite)
-                                        }
-                                    },
-                                    enabled = canSubmit && editorValue.text.isNotBlank(),
-                                    modifier = Modifier.weight(1f),
-                                    shape = CircleShape,
-                                ) {
-                                    Text(if (timing == WorkflowTiming()) "运行" else "预约运行", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Icon(HugeIcons.ArrowDown01, contentDescription = "收起键盘", modifier = Modifier.size(14.dp))
+                                Text("完成", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
+                    IconButton(
+                        onClick = {
+                            hideKeyboard()
+                            showDiagnosticsSheet = true
+                        },
+                    ) {
+                        Icon(
+                            if (inspection.hasErrors) HugeIcons.Alert01 else HugeIcons.Tick01,
+                            contentDescription = if (inspection.hasErrors) "语法问题 ${inspection.errorCount}" else "语法检查",
+                            tint = if (inspection.hasErrors) colorScheme.error else colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { showEditorMenu = true }) {
+                            Icon(HugeIcons.MoreVertical, contentDescription = "编辑工具")
+                        }
+                        DropdownMenu(expanded = showEditorMenu, onDismissRequest = { showEditorMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("语法帮助") },
+                                leadingIcon = { Icon(HugeIcons.Book02, contentDescription = null) },
+                                onClick = {
+                                    showEditorMenu = false
+                                    hideKeyboard()
+                                    showHelpSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("结构大纲 (${inspection.taskCount}/${inspection.eventCount})") },
+                                leadingIcon = { Icon(HugeIcons.CheckList, contentDescription = null) },
+                                onClick = {
+                                    showEditorMenu = false
+                                    hideKeyboard()
+                                    showOutlineSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("格式化缩进") },
+                                leadingIcon = { Icon(HugeIcons.Code, contentDescription = null) },
+                                onClick = {
+                                    showEditorMenu = false
+                                    val formatted = formatWorkflowDsl(editorValue.text)
+                                    if (formatted != editorValue.text) {
+                                        applyEdit(TextFieldValue(formatted, TextRange(formatted.length)))
+                                        feedbackMessage = "已格式化缩进"
+                                    } else {
+                                        feedbackMessage = "缩进已是最新"
+                                    }
+                                },
+                            )
+                        }
+                    }
                 },
-            ) { innerPadding ->
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = CustomColors.topBarColors.containerColor,
+                ),
+            )
+        },
+        bottomBar = {
+            AnimatedVisibility(visible = !isImeVisible) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                hideKeyboard()
+                                onSubmit(title, editorValue.text, DispatchStatus.DRAFT, timing, runtimeToWrite)
+                            },
+                            enabled = canSubmit && editorValue.text.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                        ) {
+                            Text("存草稿", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Button(
+                            onClick = {
+                                hideKeyboard()
+                                if (inspection.hasErrors) {
+                                    showDiagnosticsSheet = true
+                                } else {
+                                    onSubmit(title, editorValue.text, DispatchStatus.QUEUED, timing, runtimeToWrite)
+                                }
+                            },
+                            enabled = canSubmit && editorValue.text.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                if (!hasSchedule) "运行" else "预约运行",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            AnimatedVisibility(visible = showExpandedChrome) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedTextField(
                         value = title,
@@ -391,28 +454,40 @@ fun WorkflowDslEditorPage(
                             title = next
                             syncRunDirective(next)
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .onFocusChanged { isTitleFocused = it.isFocused },
                         label = { Text("工作流名称") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
-                            TextButton(onClick = {
-                                hideKeyboard()
-                                showModeMenu = true
-                            }) {
-                                Text(currentMode.label)
-                                Icon(HugeIcons.ArrowDown01, contentDescription = "执行模式", modifier = Modifier.size(16.dp))
-                            }
+                            EditorMetaPill(
+                                label = currentMode.label,
+                                trailingIcon = HugeIcons.ArrowDown01,
+                                onClick = {
+                                    hideKeyboard()
+                                    showModeMenu = true
+                                },
+                            )
                             DropdownMenu(expanded = showModeMenu, onDismissRequest = { showModeMenu = false }) {
                                 DispatchExecutionMode.entries.forEach { mode ->
                                     DropdownMenuItem(
                                         text = { Text(mode.label) },
+                                        trailingIcon = {
+                                            if (mode == currentMode) {
+                                                Icon(HugeIcons.Tick01, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        },
                                         onClick = {
                                             syncModeDirective(mode)
                                             showModeMenu = false
@@ -421,7 +496,16 @@ fun WorkflowDslEditorPage(
                                 }
                             }
                         }
-                        FilledTonalButton(
+
+                        EditorMetaPill(
+                            label = when {
+                                loadingRuntime -> "读取配置…"
+                                runtimeLoadFailed -> "重试读取配置"
+                                else -> "运行配置"
+                            },
+                            leadingIcon = HugeIcons.SlidersHorizontal,
+                            emphasized = runtimeLoadFailed,
+                            enabled = !loadingRuntime && !isMutating,
                             onClick = {
                                 hideKeyboard()
                                 if (runtimeLoadFailed) {
@@ -431,156 +515,224 @@ fun WorkflowDslEditorPage(
                                     showRuntimeConfig = true
                                 }
                             },
-                            enabled = !loadingRuntime && !isMutating,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                when {
-                                    loadingRuntime -> "读取配置…"
-                                    runtimeLoadFailed -> "重试读取配置"
-                                    else -> "运行配置"
-                                },
-                            )
-                        }
+                        )
+
+                        EditorMetaPill(
+                            label = timingPillLabel,
+                            leadingIcon = HugeIcons.Calendar03,
+                            emphasized = hasSchedule,
+                            onClick = {
+                                hideKeyboard()
+                                showScheduleSheet = true
+                            },
+                        )
                     }
+                    Spacer(Modifier.height(2.dp))
+                }
+            }
 
-                    // DSL 工具栏（双行可横滑）
-                    DslToolbar(
-                        canUndo = undoStack.isNotEmpty(),
-                        canRedo = redoStack.isNotEmpty(),
-                        taskCount = inspection.taskCount,
-                        eventCount = inspection.eventCount,
-                        onInsertStartPage = { preset -> applyInsert(insertLinkSnippet(editorValue, preset)) },
-                        onInsertTask = { applyInsert(insertTaskSnippet(editorValue)) },
-                        onInsertEvent = { applyInsert(insertEventSnippet(editorValue)) },
-                        onInsertAct = { applyInsert(insertActSnippet(editorValue)) },
-                        onInsertLoop = { tpl -> applyInsert(insertLoopSnippet(editorValue, tpl)) },
-                        onInsertVar = { applyInsert(insertVariableDeclSnippet(editorValue)) },
-                        onOpenVarRef = { showVariableSheet = true },
-                        onInsertMessage = { applyInsert(insertMessageBlockSnippet(editorValue)) },
-                        onInsertWait = { applyInsert(insertWaitSnippet(editorValue)) },
-                        onInsertLink = { applyInsert(insertLinkSnippet(editorValue, "<>")) },
-                        onUndo = ::undo,
-                        onRedo = ::redo,
-                        onFormat = {
-                            val formatted = formatWorkflowDsl(editorValue.text)
-                            if (formatted != editorValue.text) {
-                                applyEdit(TextFieldValue(formatted, TextRange(formatted.length)))
-                                feedbackMessage = "已格式化缩进"
-                            } else {
-                                feedbackMessage = "缩进已是最新"
-                            }
-                        },
-                        onDuplicate = { applyInsert(duplicateCurrentLine(editorValue)) },
-                        onOpenOutline = { showOutlineSheet = true },
-                    )
-
-                    AnimatedVisibility(visible = !errorMessage.isNullOrBlank()) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = HugeIcons.Alert01,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = errorMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                IconButton(
-                                    onClick = onClearError,
-                                    modifier = Modifier.size(24.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = HugeIcons.Cancel01,
-                                        contentDescription = "关闭错误提示",
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
+            // 单行精简 DSL 工具栏
+            DslToolbar(
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                taskCount = inspection.taskCount,
+                eventCount = inspection.eventCount,
+                onInsertStartPage = { preset -> applyInsert(insertLinkSnippet(editorValue, preset)) },
+                onInsertTask = { applyInsert(insertTaskSnippet(editorValue)) },
+                onInsertEvent = { applyInsert(insertEventSnippet(editorValue)) },
+                onInsertAct = { applyInsert(insertActSnippet(editorValue)) },
+                onInsertLoop = { tpl -> applyInsert(insertLoopSnippet(editorValue, tpl)) },
+                onInsertVar = { applyInsert(insertVariableDeclSnippet(editorValue)) },
+                onOpenVarRef = { showVariableSheet = true },
+                onInsertMessage = { applyInsert(insertMessageBlockSnippet(editorValue)) },
+                onInsertWait = { applyInsert(insertWaitSnippet(editorValue)) },
+                onInsertLink = { applyInsert(insertLinkSnippet(editorValue, "<>")) },
+                onUndo = ::undo,
+                onRedo = ::redo,
+                onFormat = {
+                    val formatted = formatWorkflowDsl(editorValue.text)
+                    if (formatted != editorValue.text) {
+                        applyEdit(TextFieldValue(formatted, TextRange(formatted.length)))
+                        feedbackMessage = "已格式化缩进"
+                    } else {
+                        feedbackMessage = "缩进已是最新"
                     }
+                },
+                onDuplicate = { applyInsert(duplicateCurrentLine(editorValue)) },
+                onOpenOutline = { showOutlineSheet = true },
+            )
 
-                    AnimatedVisibility(visible = feedbackMessage != null) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Text(
-                                text = feedbackMessage.orEmpty(),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-
-                    // 语法高亮代码编辑区
-                    Surface(
+            AnimatedVisibility(visible = !errorMessage.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        tonalElevation = 1.dp,
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val scrollState = rememberScrollState()
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(scrollState)
-                                .padding(14.dp),
+                        Icon(
+                            imageVector = HugeIcons.Alert01,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = onClearError,
+                            modifier = Modifier.size(24.dp),
                         ) {
-                            BasicTextField(
-                                value = editorValue,
-                                onValueChange = { next ->
-                                    applyEdit(next, recordHistory = true)
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 20.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                visualTransformation = visualTransformation,
-                                decorationBox = { innerTextField ->
-                                    if (editorValue.text.isEmpty()) {
-                                        Text(
-                                            text = "在这里编写 AnyWorkflow DSL…",
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 13.sp,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        )
-                                    }
-                                    innerTextField()
-                                },
+                            Icon(
+                                imageVector = HugeIcons.Cancel01,
+                                contentDescription = "关闭错误提示",
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }
                 }
             }
+
+            AnimatedVisibility(visible = feedbackMessage != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = feedbackMessage.orEmpty(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+
+            // 语法高亮代码编辑区
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                tonalElevation = 1.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    val scrollState = rememberScrollState()
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        BasicTextField(
+                            value = editorValue,
+                            onValueChange = { next ->
+                                applyEdit(next, recordHistory = true)
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            visualTransformation = visualTransformation,
+                            decorationBox = { innerTextField ->
+                                if (editorValue.text.isEmpty()) {
+                                    Text(
+                                        text = "在这里编写 AnyWorkflow DSL…",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 13.sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    )
+                                }
+                                innerTextField()
+                            },
+                        )
+                    }
+
+                    // 底部状态栏
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Task ${inspection.taskCount} · Event ${inspection.eventCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        hideKeyboard()
+                                        showOutlineSheet = true
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        hideKeyboard()
+                                        showDiagnosticsSheet = true
+                                    },
+                                shape = CircleShape,
+                                color = if (inspection.hasErrors) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                },
+                                contentColor = if (inspection.hasErrors) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (inspection.hasErrors) HugeIcons.Alert01 else HugeIcons.Tick01,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = if (inspection.hasErrors) "${inspection.errorCount} 个语法问题" else "语法正常",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     if (showRuntimeConfig) {
         WorkflowRuntimeConfigSheet(
@@ -803,6 +955,52 @@ fun WorkflowDslEditorPage(
 }
 
 @Composable
+private fun EditorMetaPill(
+    label: String,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    trailingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    emphasized: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = CircleShape,
+        color = when {
+            !enabled -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
+            emphasized -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            emphasized -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(15.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (trailingIcon != null) {
+                Icon(trailingIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+@Composable
 private fun DslToolbar(
     canUndo: Boolean,
     canRedo: Boolean,
@@ -834,13 +1032,47 @@ private fun DslToolbar(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column {
-            // 第一行：语法块快捷插入
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onUndo,
+                enabled = canUndo,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = HugeIcons.ArrowTurnBackward,
+                    contentDescription = "撤销",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            IconButton(
+                onClick = onRedo,
+                enabled = canRedo,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = HugeIcons.ArrowTurnBackward,
+                    contentDescription = "重做",
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { scaleX = -1f },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .width(1.dp)
+                    .height(18.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            )
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -895,21 +1127,6 @@ private fun DslToolbar(
                 ToolbarChip(label = "{ 消息 }", icon = null, onClick = onInsertMessage)
                 ToolbarChip(label = "<sleep>", icon = null, onClick = onInsertWait)
                 ToolbarChip(label = "<链接>", icon = null, onClick = onInsertLink)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            // 第二行：编辑与结构工具
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolbarChip(label = "撤销", icon = HugeIcons.ArrowTurnBackward, enabled = canUndo, onClick = onUndo)
-                ToolbarChip(label = "重做", icon = null, enabled = canRedo, onClick = onRedo)
                 ToolbarChip(label = "格式化", icon = HugeIcons.Code, onClick = onFormat)
                 ToolbarChip(label = "复制行", icon = HugeIcons.Copy01, onClick = onDuplicate)
                 ToolbarChip(label = "大纲 ($taskCount/$eventCount)", icon = HugeIcons.CheckList, onClick = onOpenOutline)

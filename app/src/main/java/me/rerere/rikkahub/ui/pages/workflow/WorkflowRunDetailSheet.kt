@@ -427,6 +427,36 @@ private fun ExecutionRecordsTab(
                                 trackColor = toneColors.container,
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                            ) {
+                                Text(
+                                    text = if (run.executionMode.wireValue == "parallel") {
+                                        "并行 · ${run.maxConcurrency} 并发"
+                                    } else {
+                                        "串行执行"
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (run.updated.isNotBlank()) {
+                                Text(
+                                    text = "更新于 ${formatDateTime(run.updated)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         if (run.lastError.isNotBlank()) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -601,8 +631,15 @@ private fun TaskRecordCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Text(
+                        text = task.displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -625,12 +662,6 @@ private fun TaskRecordCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = task.displayTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
                 Icon(
                     imageVector = if (expanded) HugeIcons.ArrowDown01 else HugeIcons.ArrowRight01,
