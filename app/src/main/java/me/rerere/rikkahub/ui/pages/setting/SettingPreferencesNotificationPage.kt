@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.pages.setting
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,7 @@ import java.time.Instant
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.BuildConfig
+import me.rerere.rikkahub.CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.update.usesAntigravityUpdates
@@ -81,10 +83,12 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
     PermissionManager(permissionState = permissionState)
 
     val context = LocalContext.current
+    var blockedAction by remember { mutableStateOf(blockedNotificationAction(context)) }
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var ignoringBatteryOptimizations by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     // 从系统设置页授权回来后刷新
     LifecycleResumeEffect(Unit) {
+        blockedAction = blockedNotificationAction(context)
         canDrawOverlays = Settings.canDrawOverlays(context)
         ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context)
         onPauseOrDispose {}
@@ -161,6 +165,23 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                         headlineContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated)) },
                     )
                     if (displaySetting.enableNotificationOnMessageGeneration) {
+                        blockedAction?.let { action ->
+                            item(
+                                onClick = {
+                                    val intent = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    if (action == Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
+                                        intent.putExtra(Settings.EXTRA_CHANNEL_ID, CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID)
+                                    }
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (_: ActivityNotFoundException) {
+                                        permissionState.openAppSettings()
+                                    }
+                                },
+                                headlineContent = { Text(stringResource(R.string.setting_page_preferences_notification_blocked)) },
+                                trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
+                            )
+                        }
                         switchItem(
                             checked = displaySetting.enableLiveUpdateNotification,
                             onCheckedChange = {
@@ -271,6 +292,16 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                 }
             },
         )
+    }
+}
+
+private fun blockedNotificationAction(context: Context): String? {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return null
+    return when {
+        !manager.areNotificationsEnabled() -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+        manager.getNotificationChannel(CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE ->
+            Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+        else -> null
     }
 }
 

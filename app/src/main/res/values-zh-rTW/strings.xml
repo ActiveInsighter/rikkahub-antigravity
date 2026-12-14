@@ -641,7 +641,7 @@
   <string name="setting_display_page_message_jumper_position_desc">將訊息跳轉按鈕移至左側</string>
   <string name="setting_display_page_message_jumper_position_title">訊息跳轉位置</string>
   <string name="setting_display_page_notification_message_generated">在訊息產生後啟用通知</string>
-  <string name="setting_display_page_notification_message_generated_desc">當應用程式不在前景時，若產生新訊息則顯示通知</string>
+  <string name="setting_display_page_notification_message_generated_desc">聊天在背景產生完成，或未在檢視的 Agent 對話有結果時傳送通知</string>
   <string name="setting_display_page_paste_long_text_as_file_desc">貼上文字超過上限時，自動儲存為檔案附件</string>
   <string name="setting_display_page_paste_long_text_as_file_title">貼上長文字為檔案</string>
   <string name="setting_display_page_paste_long_text_threshold_title">文字長度閾值</string>
@@ -1937,4 +1937,5 @@
   <string name="setting_display_page_chat_scroll_mode_desc">讓您的訊息保持在頂端，或隨回覆一起捲動</string>
   <string name="setting_display_page_chat_scroll_mode_pin">釘選我的訊息</string>
   <string name="setting_display_page_chat_scroll_mode_follow">跟隨回覆</string>
+  <string name="setting_page_preferences_notification_blocked">系統已封鎖完成通知，點選前往系統設定</string>
 </resources>
