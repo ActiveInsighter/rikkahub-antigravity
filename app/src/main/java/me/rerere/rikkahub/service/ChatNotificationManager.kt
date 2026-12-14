@@ -63,6 +63,7 @@ class ChatNotificationManager(
                     is AppEvent.ChatGenerationUpdate -> handleGenerationUpdate(event)
                     is AppEvent.ChatGenerationEnded -> handleGenerationEnded(event)
                     is AppEvent.AgentJobFinished -> handleAgentJobFinished(event)
+                    is AppEvent.AgentConversationOpened -> context.cancelNotification(agentNotificationId(event.conversationId))
                     else -> {}
                 }
             }
@@ -100,7 +101,10 @@ class ChatNotificationManager(
         } else {
             "Agent 执行失败：${event.title.ifBlank { "Agent" }}"
         }
-        sendGenerationDoneNotification(event.conversationId, title, event.preview, agent = true)
+        val body = event.preview.ifBlank {
+            if (event.success) "点击查看对话" else "任务执行失败，点击查看详情"
+        }
+        sendGenerationDoneNotification(event.conversationId, title, body, agent = true)
     }
 
     private fun sendGenerationDoneNotification(
@@ -111,7 +115,7 @@ class ChatNotificationManager(
     ) {
         context.sendNotification(
             channelId = CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID,
-            notificationId = if (agent) conversationId.hashCode() else 1
+            notificationId = if (agent) agentNotificationId(conversationId) else 1
         ) {
             title = senderName
             content = contentPreview
@@ -184,9 +188,12 @@ class ChatNotificationManager(
     private fun getPendingIntent(context: Context, conversationId: Uuid, agent: Boolean = false): PendingIntent {
         return PendingIntent.getActivity(
             context,
-            conversationId.hashCode(),
+            if (agent) agentNotificationId(conversationId) else conversationId.hashCode(),
             conversationIntent(context, conversationId.toString(), agent),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
+
+    private fun agentNotificationId(conversationId: Uuid): Int =
+        100_000 + (conversationId.hashCode() and 0x0FFFFFFF)
 }

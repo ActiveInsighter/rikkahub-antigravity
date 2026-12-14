@@ -15,6 +15,7 @@ import me.rerere.rikkahub.AppScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.rikkahub.data.workflow.WorkflowApiException
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
@@ -66,7 +67,7 @@ internal class AgentRealtimeSync(
                     val id = Uuid.parse(conversation.id)
                     val active = PocketBaseAgentCloudClient.isActiveStatus(conversation.remoteStatus.orEmpty())
                     if (id !in submitting && (id == selected || active)) {
-                        jobId to Target(id, active)
+                        jobId to Target(id, active, selected = id == selected)
                     } else {
                         null
                     }
@@ -78,6 +79,10 @@ internal class AgentRealtimeSync(
                     val current = workers[jobId]
                     if (current != null) {
                         current.updates.setActive(target.active)
+                        if (target.selected && !current.wasSelected) {
+                            current.updates.invalidate(refreshJob = true)
+                        }
+                        current.wasSelected = target.selected
                         continue
                     }
                     val updates = AgentJobInvalidations(target.active)
@@ -96,7 +101,7 @@ internal class AgentRealtimeSync(
                             }
                         }
                     }
-                    workers[jobId] = Worker(task, updates)
+                    workers[jobId] = Worker(task, updates, wasSelected = target.selected)
                 }
             }
         }
@@ -147,9 +152,9 @@ internal class AgentRealtimeSync(
         }
     }
 
-    private data class Target(val id: Uuid, val active: Boolean)
+    private data class Target(val id: Uuid, val active: Boolean, val selected: Boolean)
 
-    private data class Worker(val task: Job, val updates: AgentJobInvalidations)
+    private data class Worker(val task: Job, val updates: AgentJobInvalidations, var wasSelected: Boolean)
 
     private suspend fun <T> retrySync(sync: suspend () -> T): T? {
         repeat(3) { attempt ->
@@ -171,6 +176,8 @@ internal class AgentRealtimeSync(
     }
 }
 
+
+private const val ACTIVE_RECONCILE_TIMEOUT_MS = 30_000L
 
 internal class AgentJobInvalidations(initiallyActive: Boolean) {
     private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -196,10 +203,15 @@ internal class AgentJobInvalidations(initiallyActive: Boolean) {
     }
 
     suspend fun next(): Boolean {
-        changes.receive()
+        val timedOut = if (active) {
+            withTimeoutOrNull(ACTIVE_RECONCILE_TIMEOUT_MS) { changes.receive() } == null
+        } else {
+            changes.receive()
+            false
+        }
         // Coalesce transaction bursts without postponing delivery on a continuous stream.
-        delay(40)
+        if (!timedOut) delay(40)
         changes.tryReceive()
-        return refreshJob.also { refreshJob = false }
+        return (timedOut || refreshJob).also { refreshJob = false }
     }
 }

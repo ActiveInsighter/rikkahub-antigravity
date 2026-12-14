@@ -364,8 +364,8 @@ class PocketBaseAgentCloudClient(
             fetchJobView(session, latestJobId)
         }
         val message = messageIds.firstOrNull()?.let { fetchMessage(session, latestJobId, it) }
-        val job = if (useCachedJob && message != null && isActiveStatus(snapshotJob.status) &&
-            isActiveStatus(previousMessage?.status.orEmpty()) && !isActiveStatus(message.status)
+        val job = if (useCachedJob && isActiveStatus(snapshotJob.status) &&
+            (message == null || !isActiveStatus(message.status))
         ) {
             fetchJobView(session, latestJobId).first
         } else {

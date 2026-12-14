@@ -11,21 +11,27 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentJobInvalidationsTest {
     @Test
-    fun quietActiveJobDoesNotPollAndBurstsPreserveJobRefresh() = runTest {
+    fun activeJobReconcilesAfterFallbackTimeoutAndBurstsPreserveJobRefresh() = runTest {
         val updates = AgentJobInvalidations(initiallyActive = true)
         assertTrue(updates.next())
 
-        repeat(3) {
+        repeat(2) {
             val next = async { updates.next() }
-            advanceTimeBy(30_000)
+            advanceTimeBy(20_000)
             assertFalse(next.isCompleted)
             updates.invalidate(refreshJob = false)
             assertFalse(next.await())
         }
 
+        // Fallback reconciliation fires after 30s of silence so stalled SSE does not drop completion.
+        val fallback = async { updates.next() }
+        advanceTimeBy(29_000)
+        assertFalse(fallback.isCompleted)
+        advanceTimeBy(2_000)
+        assertTrue(fallback.isCompleted)
+        assertTrue(fallback.await())
+
         val next = async { updates.next() }
-        advanceTimeBy(180_000)
-        assertFalse(next.isCompleted)
         updates.invalidate(refreshJob = false)
         updates.invalidate(refreshJob = true)
         updates.invalidate(refreshJob = false)

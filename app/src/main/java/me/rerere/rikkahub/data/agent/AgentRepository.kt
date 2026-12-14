@@ -454,7 +454,10 @@ class AgentRepository(
 
     internal suspend fun showConversation(id: Uuid?) {
         visibleConversation = id
-        if (id != null) conversationDao.updateUnread(id.toString(), false)
+        if (id != null) {
+            conversationDao.updateUnread(id.toString(), false)
+            appEventBus.tryEmit(AppEvent.AgentConversationOpened(id))
+        }
     }
 
     suspend fun getDraft(conversationId: Uuid): ChatDraft? = draftMutex.withLock {

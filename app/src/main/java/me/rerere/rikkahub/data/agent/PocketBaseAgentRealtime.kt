@@ -37,7 +37,7 @@ internal sealed interface AgentRealtimeEvent {
 
 internal class PocketBaseAgentRealtime(private val http: OkHttpClient) {
     private val events = EventSources.createFactory(
-        http.newBuilder().readTimeout(6, TimeUnit.MINUTES).build()
+        http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build()
     )
 
     fun observe(session: WorkflowSession): Flow<AgentRealtimeEvent> = flow {

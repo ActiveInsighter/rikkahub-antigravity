@@ -207,7 +207,12 @@ class RouteActivity : ComponentActivity() {
             finish()
             return
         }
-        if (savedInstanceState == null || intent.hasExtra(EXTRA_AGENT_CONVERSATION_ID)) {
+        if (
+            savedInstanceState == null ||
+            intent.hasExtra(EXTRA_AGENT_CONVERSATION_ID) ||
+            intent.hasExtra(EXTRA_CONVERSATION_ID) ||
+            intent.data?.scheme == "rikkahub"
+        ) {
             handleIntent(intent)
         }
         setContent {
@@ -254,6 +259,14 @@ class RouteActivity : ComponentActivity() {
             pendingIntents.addLast(intent)
             return
         }
+        val uriDestination = intent.data?.takeIf { it.scheme == "rikkahub" }?.let { uri ->
+            val id = uri.lastPathSegment?.takeIf { it.isNotBlank() }
+            when (uri.host) {
+                "agent" -> id?.let { Screen.Agent(it) }
+                "chat" -> id?.let { Screen.Chat(it) }
+                else -> null
+            }
+        }
         val destination = when (intent.action) {
             ACTION_TRANSLATE -> Screen.Translator
             ACTION_MEDIA_CREATION -> {
@@ -270,8 +283,13 @@ class RouteActivity : ComponentActivity() {
             else -> mediaCreationDestination(intent)
                 ?: intent.getStringExtra(EXTRA_AGENT_CONVERSATION_ID)?.let { Screen.Agent(it) }
                 ?: intent.getStringExtra(EXTRA_CONVERSATION_ID)?.let { Screen.Chat(it) }
+                ?: uriDestination
         }
         intent.removeExtra(EXTRA_AGENT_CONVERSATION_ID)
+        intent.removeExtra(EXTRA_CONVERSATION_ID)
+        if (intent.data?.scheme == "rikkahub") {
+            intent.data = null
+        }
         if (destination is Screen.Agent && backStack.lastOrNull() != destination) {
             Navigator(backStack).navigate(destination) { popUpTo(Screen.Home) }
         } else if (destination != null && backStack.lastOrNull() != destination) {
@@ -308,6 +326,7 @@ class RouteActivity : ComponentActivity() {
                     is AppEvent.OpenUsageAccessSettings -> this@RouteActivity.openUsageAccessSettings()
                     is AppEvent.ChatGenerationUpdate -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.ChatGenerationEnded -> Unit // 由 ChatNotificationManager 消费
+                    is AppEvent.AgentConversationOpened -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.AgentJobFinished -> {
                         if (!event.viewing || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
                         val label = event.title.ifBlank { "Agent" }

@@ -32,4 +32,9 @@ sealed class AppEvent {
         val preview: String,
         val viewing: Boolean = false,
     ) : AppEvent()
+
+    /** 用户打开了指定的 Agent 对话，用于清理该对话的未读完成通知。 */
+    data class AgentConversationOpened(
+        val conversationId: Uuid,
+    ) : AppEvent()
 }
