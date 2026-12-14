@@ -160,7 +160,7 @@ android {
         debug {
             applicationIdSuffix = debugApplicationIdSuffix
             resValue("string", "app_name", debugAppName)
-            val minifyDebug = System.getenv("CI") == "true" || project.hasProperty("rikka.minifyDebug")
+            val minifyDebug = project.hasProperty("rikka.minifyDebug")
             if (minifyDebug) {
                 optimization {
                     enable = true
