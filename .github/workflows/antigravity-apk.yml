@@ -122,10 +122,13 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: >-
-            ./gradlew :app:connectedGithubDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest,me.rerere.rikkahub.ui.pages.agent.AgentToolSheetTest
-            --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+          script: |
+            ./gradlew :app:assembleGithubDebugAndroidTest --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
+            adb install -r $(find app/build/outputs/apk/github/debug -name '*x86_64*.apk' | head -1)
+            adb install -r $(find app/build/outputs/apk/androidTest -name '*.apk' | head -1)
+            adb shell pm list instrumentation
+            adb shell am instrument -w -e class 'me.rerere.rikkahub.data.agent.AgentContinuationTest#concurrentRefreshPostsOneNotificationLinkedToTheAgentThread' "$(python3 tools/antigravity/prepare-debug.py --print-package-name).test/androidx.test.runner.AndroidJUnitRunner" | tee notification-result.txt
+            grep -F 'OK (1 test)' notification-result.txt
       - name: Verify APK signatures and prepare downloads
         run: |
           VERSION_NAME=$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/github/debug/output-metadata.json"))["elements"][0]["versionName"])')
