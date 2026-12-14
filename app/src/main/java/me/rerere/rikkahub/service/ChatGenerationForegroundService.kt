@@ -35,6 +35,7 @@ class ChatGenerationForegroundService : Service() {
         private const val EXTRA_CONVERSATION_ID = "conversation_id"
         private const val EXTRA_ACTIVITY = "activity"
 
+        private const val EXTRA_AGENT = "agent"
         const val NOTIFICATION_ID = 2002
 
         fun acquire(
@@ -42,12 +43,14 @@ class ChatGenerationForegroundService : Service() {
             generationId: Uuid,
             conversationId: Uuid,
             activity: SessionActivity = SessionActivity.Generating,
+            agent: Boolean = false,
         ): Boolean {
             val intent = Intent(context, ChatGenerationForegroundService::class.java).apply {
                 action = ACTION_ACQUIRE
                 putExtra(EXTRA_GENERATION_ID, generationId.toString())
                 putExtra(EXTRA_CONVERSATION_ID, conversationId.toString())
                 putExtra(EXTRA_ACTIVITY, activity.name)
+                putExtra(EXTRA_AGENT, agent)
             }
             return runCatching {
                 ContextCompat.startForegroundService(context, intent)
@@ -70,7 +73,7 @@ class ChatGenerationForegroundService : Service() {
         }
     }
 
-    private data class ActiveGeneration(val conversationId: String, val activity: SessionActivity)
+    private data class ActiveGeneration(val conversationId: String, val activity: SessionActivity, val agent: Boolean)
 
     private val activeGenerations = linkedMapOf<String, ActiveGeneration>()
     private var isForeground = false
@@ -100,6 +103,7 @@ class ChatGenerationForegroundService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.e(TAG, "Foreground service timed out (type=$fgsType)")
         activeGenerations.values
+            .filterNot { it.agent }
             .mapNotNull { runCatching { Uuid.parse(it.conversationId) }.getOrNull() }
             .distinct()
             .forEach { conversationId ->
@@ -116,7 +120,7 @@ class ChatGenerationForegroundService : Service() {
         val conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID) ?: return stopSelf(startId)
         val activity = SessionActivity.entries.find { it.name == intent.getStringExtra(EXTRA_ACTIVITY) }
             ?: SessionActivity.Generating
-        val generation = ActiveGeneration(conversationId, activity)
+        val generation = ActiveGeneration(conversationId, activity, intent.getBooleanExtra(EXTRA_AGENT, false))
         activeGenerations[generationId] = generation
         updateForegroundNotification(generation)
     }
@@ -174,17 +178,17 @@ class ChatGenerationForegroundService : Service() {
                     }
                 )
             )
-            .setContentIntent(getConversationPendingIntent(generation.conversationId))
+            .setContentIntent(getConversationPendingIntent(generation))
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
 
-    private fun getConversationPendingIntent(conversationId: String): PendingIntent {
+    private fun getConversationPendingIntent(generation: ActiveGeneration): PendingIntent {
         return PendingIntent.getActivity(
             this,
             NOTIFICATION_ID,
-            conversationIntent(this, conversationId),
+            conversationIntent(this, generation.conversationId, generation.agent),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }

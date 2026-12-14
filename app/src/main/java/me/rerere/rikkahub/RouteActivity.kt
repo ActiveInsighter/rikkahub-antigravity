@@ -328,7 +328,7 @@ class RouteActivity : ComponentActivity() {
                     is AppEvent.ChatGenerationEnded -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.AgentConversationOpened -> Unit // 由 ChatNotificationManager 消费
                     is AppEvent.AgentJobFinished -> {
-                        if (!event.viewing || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@collect
+                        if (!event.viewing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@collect
                         val label = event.title.ifBlank { "Agent" }
                         if (event.success) {
                             toastState.show(
@@ -363,7 +363,7 @@ class RouteActivity : ComponentActivity() {
                     lifecycle.currentStateFlow,
                     snapshotFlow { (backStack.lastOrNull() as? Screen.Agent)?.id },
                 ) { state, id ->
-                    id?.takeIf { state.isAtLeast(Lifecycle.State.STARTED) }?.let { Uuid.parse(it) }
+                    id?.takeIf { state.isAtLeast(Lifecycle.State.RESUMED) }?.let { Uuid.parse(it) }
                 }
             )
         }

@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -57,7 +58,7 @@ class ChatNotificationManager(
                 }
             )
         }
-        appScope.launch(Dispatchers.Default) {
+        appScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             eventBus.events.collect { event ->
                 when (event) {
                     is AppEvent.ChatGenerationUpdate -> handleGenerationUpdate(event)
@@ -93,9 +94,9 @@ class ChatNotificationManager(
         sendGenerationDoneNotification(event.conversationId, event.senderName, contentPreview)
     }
 
-    private fun handleAgentJobFinished(event: AppEvent.AgentJobFinished) {
-        if (event.viewing) return
-        if (!settingsStore.settingsFlow.value.displaySetting.enableNotificationOnMessageGeneration) return
+    private suspend fun handleAgentJobFinished(event: AppEvent.AgentJobFinished) {
+        if (event.viewing && isForeground.value) return
+        if (!settingsStore.awaitLoaded().displaySetting.enableNotificationOnMessageGeneration) return
         val title = if (event.success) {
             "Agent 已完成：${event.title.ifBlank { "Agent" }}"
         } else {

@@ -36,6 +36,9 @@ data class AgentConversationEntity(
     val hasUnread: Boolean = false,
 )
 
+internal fun AgentConversationEntity?.isTracking(job: String): Boolean =
+    this?.remoteJobId == job && PocketBaseAgentCloudClient.isActiveStatus(remoteStatus.orEmpty())
+
 @Entity(
     tableName = "agent_message_node",
     foreignKeys = [

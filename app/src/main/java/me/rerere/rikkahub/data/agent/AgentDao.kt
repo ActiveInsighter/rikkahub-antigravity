@@ -19,6 +19,9 @@ interface AgentConversationDao {
     @Query("SELECT * FROM agent_conversation WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): AgentConversationEntity?
 
+    @Query("SELECT * FROM agent_conversation WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<AgentConversationEntity?>
+
     @Query("SELECT * FROM agent_conversation WHERE remote_thread_root = :threadRoot LIMIT 1")
     suspend fun getByRemoteThreadRoot(threadRoot: String): AgentConversationEntity?
 

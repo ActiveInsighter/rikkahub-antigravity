@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.agent
 
+import android.app.Application
 import android.os.SystemClock
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
@@ -16,13 +17,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.ui.ModelSnapshot
@@ -39,6 +43,7 @@ import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.latestUserMessageEpochMilli
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
+import me.rerere.rikkahub.service.ChatGenerationForegroundService
 import me.rerere.rikkahub.utils.JsonInstant
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -73,6 +78,7 @@ class AgentRepository(
     private val appScope: AppScope,
     private val appEventBus: AppEventBus,
     private val gatewayClient: AgentGatewayClient,
+    private val application: Application,
 ) {
     private val conversationDao = database.conversationDao()
     private val messageNodeDao = database.messageNodeDao()
@@ -313,7 +319,7 @@ class AgentRepository(
                 } else {
                     remote.job.status
                 }
-                val finished = !remote.isActive && PocketBaseAgentCloudClient.isActiveStatus(existing.remoteStatus.orEmpty())
+                val finished = !remote.isActive && existing.isTracking(jobId)
                 val succeeded = status == "succeeded"
                 val becameUnread = (finished && (succeeded || status == "failed")) ||
                     (succeeded && existing.remoteStatus in setOf("failed", "partial"))
@@ -379,11 +385,13 @@ class AgentRepository(
         initialHistory: List<RemoteHistoryTurn> = emptyList(),
     ): Deferred<Result<Unit>> {
         val session = workflowRepository.session.value
+        val generationId = acquireForeground(conversation.id)
         val startedAt = System.currentTimeMillis()
         _submittingIds.update { it + conversation.id }
         _submittingStartedAt.update { it + (conversation.id to startedAt) }
         // Commit the job-to-conversation mapping even if navigation clears the submitting ViewModel.
         return appScope.async {
+            var trackedJob: String? = null
             try {
                 runCatching {
                     threadSyncMutex.withLock {
@@ -402,13 +410,35 @@ class AgentRepository(
                             initialHistory = initialHistory,
                         )
                         if (workflowRepository.session.value == session) {
-                            saveConversation(conversation, submitted.jobId, submitted.threadRoot, submitted.status)
+                            // A fast job can already be terminal in the POST response. Let the first
+                            // message sync commit its result and emit the completion exactly once.
+                            val initialStatus = submitted.status.takeIf(PocketBaseAgentCloudClient::isActiveStatus) ?: "queued"
+                            saveConversation(conversation, submitted.jobId, submitted.threadRoot, initialStatus)
+                            trackedJob = submitted.jobId
+                            AgentCompletionWorker.schedule(application, session, conversation.id, submitted.jobId)
                         }
                     }
                 }.onFailure { if (it is CancellationException) throw it }
             } finally {
                 _submittingIds.update { it - conversation.id }
                 _submittingStartedAt.update { it - conversation.id }
+                if (generationId != null) releaseAfterSync(generationId, conversation.id, session, trackedJob)
+            }
+        }
+    }
+
+    private fun releaseAfterSync(generationId: Uuid, id: Uuid, session: WorkflowSession?, jobId: String?) {
+        appScope.launch {
+            try {
+                if (jobId == null) return@launch
+                // Bound the foreground lifetime even if the server stays unreachable.
+                withTimeoutOrNull(60 * 60_000L) {
+                    combine(conversationDao.observeById(id.toString()), workflowRepository.session) { row, current ->
+                        current != session || !row.isTracking(jobId)
+                    }.first { it }
+                }
+            } finally {
+                ChatGenerationForegroundService.release(application, generationId)
             }
         }
     }
@@ -848,6 +878,10 @@ class AgentRepository(
         localGenerationJobs[conversationId]?.cancel()
     }
 
+    private fun acquireForeground(id: Uuid): Uuid? = Uuid.random().takeIf {
+        ChatGenerationForegroundService.acquire(application, it, id, agent = true)
+    }
+
     private fun launchLocalGeneration(conversation: Conversation, generate: suspend (Long) -> Unit) {
         val id = conversation.id
         val startedAt = System.currentTimeMillis()
@@ -856,10 +890,12 @@ class AgentRepository(
             job.cancel()
             return
         }
+        val generationId = acquireForeground(id)
         _localGenerations.update { it + (id to LocalGenerationState(conversation, startedAt)) }
         job.invokeOnCompletion {
             _localGenerations.update { it - id }
             localGenerationJobs.remove(id, job)
+            if (generationId != null) ChatGenerationForegroundService.release(application, generationId)
         }
         job.start()
     }
@@ -1044,6 +1080,10 @@ class AgentRepository(
                     val failedConv = initialConv.upsertMessage(nodeId, errMsg)
                     withContext(NonCancellable) {
                         saveConversation(failedConv)
+                        if (convId != visibleConversation) {
+                            conversationDao.updateUnread(convId.toString(), true)
+                            appEventBus.emit(AppEvent.AgentJobFinished(convId, failedConv.title.ifBlank { "Decision" }, false, msg.take(60)))
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
