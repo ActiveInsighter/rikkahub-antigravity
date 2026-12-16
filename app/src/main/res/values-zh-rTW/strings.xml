@@ -1948,7 +1948,6 @@
   <string name="home_page_tab_conversations">聊天</string>
   <string name="home_page_tab_assistants">助理</string>
   <string name="home_page_replying">回覆中…</string>
-  <string name="home_page_empty_hint">輕觸右下角的按鈕，開始你的第一次對話</string>
   <string name="home_page_detail_placeholder">選擇對話以開始</string>
   <string name="home_page_choose_assistant">選擇助理</string>
   <string name="profile_page_tools">工具</string>
@@ -1977,10 +1976,15 @@
   <string name="home_recent_reading">最近閱讀</string>
   <string name="home_untitled_task">未命名任務</string>
   <string name="home_running">執行中</string>
-  <string name="home_workflow_login">登入 AnyWorkflow</string>
-  <string name="home_workflow_summary">AnyWorkflow · 任務與排程</string>
+  <string name="home_workflow_login">登入後管理任務與排程</string>
+  <string name="home_workflow_summary">管理任務與排程</string>
   <string name="home_servers">伺服器</string>
   <string name="home_server_summary">Beszel · 即時指標與警報</string>
   <string name="home_database">資料庫</string>
   <string name="home_database_summary">PocketBase · 資料表、記錄與 SQL</string>
+  <string name="home_chats_failed">無法載入對話</string>
+  <string name="home_no_tasks">尚無任務</string>
+  <string name="home_continue_reading">繼續閱讀</string>
+  <string name="home_sites">文件站台</string>
+  <string name="home_clear_filters">清除篩選</string>
 </resources>

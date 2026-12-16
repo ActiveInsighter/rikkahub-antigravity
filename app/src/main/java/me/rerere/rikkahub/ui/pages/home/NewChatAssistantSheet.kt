@@ -80,6 +80,9 @@ fun NewChatAssistantSheet(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
+            if (assistants.isEmpty() && selectedTagIds.isNotEmpty()) {
+                item { ClearAssistantFilters { selectedTagIds = emptyList() } }
+            }
             itemsIndexed(assistants, key = { _, it -> it.id }) { index, assistant ->
                 AssistantOption(
                     assistant = assistant,
@@ -89,7 +92,10 @@ fun NewChatAssistantSheet(
                     count = assistants.size,
                     onClick = {
                         // 先等弹窗收起再跳转，避免弹窗跟着页面一起消失
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onSelect(assistant) }
+                        scope.launch {
+                            sheetState.hide()
+                            if (!sheetState.isVisible) onSelect(assistant)
+                        }
                     },
                     modifier = Modifier.animateItem(),
                 )

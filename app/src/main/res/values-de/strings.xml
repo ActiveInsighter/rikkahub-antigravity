@@ -1943,7 +1943,6 @@
   <string name="home_page_tab_conversations">Chats</string>
   <string name="home_page_tab_assistants">Assistenten</string>
   <string name="home_page_replying">Antwortet…</string>
-  <string name="home_page_empty_hint">Tippe unten rechts auf die Schaltfläche, um deinen ersten Chat zu starten</string>
   <string name="home_page_detail_placeholder">Wähle einen Chat aus, um zu beginnen</string>
   <string name="home_page_choose_assistant">Wähle einen Assistenten</string>
   <string name="profile_page_tools">Tools</string>

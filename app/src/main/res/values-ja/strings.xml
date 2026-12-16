@@ -1945,7 +1945,6 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="home_page_tab_conversations">チャット</string>
   <string name="home_page_tab_assistants">アシスタント</string>
   <string name="home_page_replying">応答中…</string>
-  <string name="home_page_empty_hint">右下のボタンをタップして、最初のチャットを始めましょう</string>
   <string name="home_page_detail_placeholder">チャットを選択して開始</string>
   <string name="home_page_choose_assistant">アシスタントを選択</string>
   <string name="profile_page_tools">ツール</string>
