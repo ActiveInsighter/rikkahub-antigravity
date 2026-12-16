@@ -4,8 +4,6 @@ import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
-import androidx.paging.insertSeparators
-import androidx.paging.map
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +15,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.agent.AgentRepository
 import me.rerere.rikkahub.data.agent.AgentSettingsStore
 import me.rerere.rikkahub.data.agent.PocketBaseAgentCloudClient
@@ -26,9 +23,8 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Folder
 import me.rerere.rikkahub.ui.pages.chat.ConversationListItem
 import me.rerere.rikkahub.ui.pages.chat.ConversationStatusBadge
-import me.rerere.rikkahub.utils.toLocalString
-import java.time.LocalDate
-import java.time.ZoneId
+import me.rerere.rikkahub.ui.pages.chat.conversationDateLabel
+import me.rerere.rikkahub.ui.pages.chat.withConversationHeaders
 import kotlin.uuid.Uuid
 
 class AgentDrawerVM(
@@ -90,31 +86,7 @@ class AgentDrawerVM(
             val matchesQuery = trimmed.isEmpty() || conv.title.contains(trimmed, ignoreCase = true)
             matchesFolder && matchesQuery
         }
-        PagingData.from(filtered)
-            .map { ConversationListItem.Item(it) }
-            .insertSeparators<ConversationListItem.Item, ConversationListItem> { before, after ->
-                when {
-                    after == null -> null
-                    after.conversation.isPinned -> {
-                        if (before == null) ConversationListItem.PinnedHeader else null
-                    }
-                    else -> {
-                        val afterDate = after.conversation.sortDate(order)
-                        val sameGroup = before != null &&
-                            !before.conversation.isPinned &&
-                            before.conversation.sortDate(order) == afterDate
-                        if (sameGroup) {
-                            null
-                        } else {
-                            ConversationListItem.DateHeader(
-                                date = afterDate,
-                                label = getDateLabel(afterDate),
-                                sortOrder = order,
-                            )
-                        }
-                    }
-                }
-            }
+        PagingData.from(filtered).withConversationHeaders(order) { context.conversationDateLabel(it) }
     }
 
     private val _isSyncing = MutableStateFlow(false)
@@ -201,24 +173,6 @@ class AgentDrawerVM(
         viewModelScope.launch {
             repository.deleteConversation(id)
             settingsStore.setThreadModel(id, null)
-        }
-    }
-
-    private fun Conversation.sortDate(sortOrder: ConversationSortOrder): LocalDate {
-        val instant = when (sortOrder) {
-            ConversationSortOrder.UPDATE_TIME -> updateAt
-            ConversationSortOrder.CREATE_TIME -> createAt
-        }
-        return instant.atZone(ZoneId.systemDefault()).toLocalDate()
-    }
-
-    private fun getDateLabel(date: LocalDate): String {
-        val today = LocalDate.now()
-        val yesterday = today.minusDays(1)
-        return when (date) {
-            today -> context.getString(R.string.chat_page_today)
-            yesterday -> context.getString(R.string.chat_page_yesterday)
-            else -> date.toLocalString(date.year != today.year)
         }
     }
 }

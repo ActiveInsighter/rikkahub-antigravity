@@ -102,6 +102,9 @@ jobs:
           --tests me.rerere.ai.util.RequestLogRedactionTest
           :app:testGithubDebugUnitTest --tests 'me.rerere.rikkahub.data.agent.*'
           --tests me.rerere.rikkahub.data.DashboardTest
+          --tests me.rerere.rikkahub.ui.context.HomeNavigationTest
+          --tests me.rerere.rikkahub.data.model.ConversationPreviewTest
+          --tests me.rerere.rikkahub.data.model.ConversationLatestUserMessageTest
           --tests 'me.rerere.rikkahub.data.examdocs.*'
           --tests 'me.rerere.rikkahub.data.update.*'
           --tests me.rerere.rikkahub.ui.components.message.tools.ServerToolFormatterTest

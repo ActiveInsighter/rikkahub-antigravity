@@ -1,6 +1,8 @@
 # RikkaHub Antigravity
 
-本仓库基于 [RikkaHub 3.3.4](https://github.com/rikkahub/rikkahub/tree/3.3.4)，上游提交 `4a05c4087a7a1149b8eb46d74443fac5db606b58`（`versionCode = 201`），保留上游 AGPL-3.0 许可证。
+本仓库基于 [RikkaHub 3.4.0](https://github.com/rikkahub/rikkahub/tree/3.4.0)，上游提交 `077924ae2cb4057fb8821e741bf5beb6970af5de`（`versionCode = 202`），保留上游 AGPL-3.0 许可证。
+
+默认开启 IM 模式，底栏从左到右为文档、Agent、聊天和工作流。聊天标题旁的人脸图标可切换助手网格，点头像进入个人页查看应用更新。工作流页同时提供服务器和数据库入口。可在设置的偏好选项中切换回经典模式。
 
 工作流集成架构、远端接口分工与自动化验证说明见 [docs/WORKFLOW_ARCHITECTURE.md](docs/WORKFLOW_ARCHITECTURE.md)。
 

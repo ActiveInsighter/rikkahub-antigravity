@@ -247,7 +247,7 @@ internal fun ModelSelectorButton(
                 ) {
                     Icon(
                         imageVector = HugeIcons.Cancel01,
-                        contentDescription = "Clear"
+                        contentDescription = stringResource(R.string.clear)
                     )
                 }
             }
@@ -313,7 +313,7 @@ internal fun ModelField(
             if (onClear != null && model != null) {
                 Icon(
                     imageVector = HugeIcons.Cancel01,
-                    contentDescription = "Clear",
+                    contentDescription = stringResource(R.string.clear),
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(onClick = onClear),
