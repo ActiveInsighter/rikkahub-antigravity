@@ -1945,6 +1945,7 @@
   <string name="home_page_tab_conversations">แชท</string>
   <string name="home_page_tab_assistants">ผู้ช่วย</string>
   <string name="home_page_replying">กำลังตอบกลับ…</string>
+  <string name="home_page_empty_hint">แตะปุ่มที่มุมขวาล่างเพื่อเริ่มแชทครั้งแรกของคุณ</string>
   <string name="home_page_detail_placeholder">เลือกแชทเพื่อเริ่มต้น</string>
   <string name="home_page_choose_assistant">เลือกผู้ช่วย</string>
   <string name="profile_page_tools">เครื่องมือ</string>

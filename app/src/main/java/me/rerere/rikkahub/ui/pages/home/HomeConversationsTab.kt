@@ -1,12 +1,13 @@
 package me.rerere.rikkahub.ui.pages.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,12 +17,13 @@ import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,14 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -80,24 +81,10 @@ fun ConversationsTab(
     onTogglePinned: (Conversation) -> Unit,
     onRegenerateTitle: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
-    onNewChat: () -> Unit,
 ) {
-    if (conversations.itemCount == 0) {
-        when (conversations.loadState.refresh) {
-            is LoadState.Loading -> HomeLoading()
-            is LoadState.Error -> HomePrompt(
-                HugeIcons.Refresh01,
-                stringResource(R.string.home_chats_failed),
-                stringResource(R.string.chat_page_notice_retry),
-                conversations::retry,
-            )
-            is LoadState.NotLoading -> HomePrompt(
-                HugeIcons.BubbleChat,
-                stringResource(R.string.chat_page_no_conversations),
-                stringResource(R.string.history_page_new_conversation),
-                onNewChat,
-            )
-        }
+    // 首次加载完成前不显示空状态，避免一闪而过
+    if (conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.NotLoading) {
+        EmptyConversations(contentPadding)
         return
     }
 
@@ -148,13 +135,6 @@ fun ConversationsTab(
                 null -> Unit
             }
         }
-        if (conversations.loadState.append is LoadState.Error) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = conversations::retry) { Text(stringResource(R.string.chat_page_notice_retry)) }
-                }
-            }
-        }
     }
 }
 
@@ -166,7 +146,7 @@ private fun GroupHeader(
     icon: ImageVector? = null,
 ) {
     Row(
-        modifier = modifier.semantics { heading() }.padding(start = 20.dp, top = if (first) 4.dp else 16.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = 16.dp, top = if (first) 4.dp else 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -175,13 +155,13 @@ private fun GroupHeader(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLargeEmphasized,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -203,7 +183,7 @@ private fun ConversationRow(
     val assistantName = assistant?.name?.ifBlank { null }
         ?: stringResource(R.string.assistant_page_default_assistant)
 
-    Box(modifier = modifier.padding(horizontal = 4.dp)) {
+    Box(modifier = modifier) {
         ListItem(
             selected = selected,
             onClick = onClick,
@@ -260,8 +240,7 @@ private fun ConversationRow(
                         ConversationSortOrder.CREATE_TIME -> conversation.createAt
                         ConversationSortOrder.UPDATE_TIME -> conversation.updateAt
                     }.toConversationTime(conversation.isPinned),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
@@ -270,7 +249,7 @@ private fun ConversationRow(
                 text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_message) },
                 style = MaterialTheme.typography.titleMedium,
                 // 正在回复的会话加粗，相当于 IM 里的未读
-                fontWeight = if (generating || selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (generating) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -329,6 +308,45 @@ private fun ConversationMenu(
                     onDismiss()
                     onDelete()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyConversations(contentPadding: PaddingValues) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(144.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = HugeIcons.BubbleChat,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Text(
+                text = stringResource(R.string.chat_page_no_conversations),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+            )
+            Text(
+                text = stringResource(R.string.home_page_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }

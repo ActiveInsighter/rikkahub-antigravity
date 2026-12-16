@@ -1951,6 +1951,7 @@
   <string name="home_page_tab_conversations">Chats</string>
   <string name="home_page_tab_assistants">Assistants</string>
   <string name="home_page_replying">Replying…</string>
+  <string name="home_page_empty_hint">Tap the button at the bottom right to start your first chat</string>
   <string name="home_page_detail_placeholder">Select a chat to start</string>
   <string name="home_page_choose_assistant">Choose an assistant</string>
   <string name="profile_page_tools">Tools</string>
@@ -1979,15 +1980,10 @@
   <string name="home_recent_reading">Recent reading</string>
   <string name="home_untitled_task">Untitled task</string>
   <string name="home_running">Running</string>
-  <string name="home_workflow_login">Sign in to manage tasks and schedules</string>
-  <string name="home_workflow_summary">Manage tasks and schedules</string>
+  <string name="home_workflow_login">Sign in to AnyWorkflow</string>
+  <string name="home_workflow_summary">AnyWorkflow · Tasks and schedules</string>
   <string name="home_servers">Servers</string>
   <string name="home_server_summary">Beszel · Live metrics and alerts</string>
   <string name="home_database">Database</string>
   <string name="home_database_summary">PocketBase · Tables, records and SQL</string>
-  <string name="home_chats_failed">Could not load chats</string>
-  <string name="home_no_tasks">No tasks yet</string>
-  <string name="home_continue_reading">Continue reading</string>
-  <string name="home_sites">Libraries</string>
-  <string name="home_clear_filters">Clear filters</string>
 </resources>

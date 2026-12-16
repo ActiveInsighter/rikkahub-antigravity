@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +88,7 @@ fun AssistantsTab(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 140.dp),
+        columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -106,11 +105,6 @@ fun AssistantsTab(
             }
         }
 
-        if (assistants.isEmpty() && selectedTagIds.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                ClearAssistantFilters { selectedTagIds = emptyList() }
-            }
-        }
         items(assistants, key = { it.id }) { assistant ->
             AssistantCard(
                 assistant = assistant,
@@ -195,7 +189,7 @@ private fun AssistantCard(
                     value = assistant.avatar,
                     shape = avatarShape,
                     onClick = onClick,
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier.size(88.dp),
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -227,13 +221,5 @@ private fun AssistantCard(
                 Icon(HugeIcons.Edit03, contentDescription = stringResource(R.string.edit) + " " + name, modifier = Modifier.size(18.dp))
             }
         }
-    }
-}
-
-@Composable
-internal fun ClearAssistantFilters(onClear: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.search_page_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onClear) { Text(stringResource(R.string.home_clear_filters)) }
     }
 }

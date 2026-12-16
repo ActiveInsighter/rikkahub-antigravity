@@ -1,24 +1,17 @@
 package me.rerere.rikkahub.ui.pages.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -26,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Book02
 import me.rerere.hugeicons.stroke.Clock01
@@ -38,73 +32,29 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.agent.AgentRepository
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
-import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.pages.chat.ConversationResultBadge
-import me.rerere.rikkahub.utils.toMessageTimeString
+import me.rerere.rikkahub.utils.toLocalDateTime
 import org.koin.compose.koinInject
-import java.time.ZoneId
 import kotlin.uuid.Uuid
 
 private fun CardGroupScope.destination(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    active: Boolean = false,
     badge: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) = item(
     onClick = onClick,
-    leadingContent = {
-        if (active) {
-            CardGroupIcon(
-                icon,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-        } else {
-            CardGroupIcon(icon)
-        }
-    },
+    leadingContent = { CardGroupIcon(icon) },
     supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     trailingContent = badge ?: { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
 ) {
-    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun FeaturedDestination(
-    icon: ImageVector,
-    label: String,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, null, Modifier.size(20.dp))
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLargeEmphasized)
-                Icon(HugeIcons.ArrowRight01, null, Modifier.size(20.dp))
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -112,26 +62,15 @@ internal fun DocumentsTab(padding: PaddingValues) {
     val nav = LocalNavController.current
     val repository = koinInject<ExamDocsRepository>()
     val sites by repository.siteSettingsFlow.collectAsStateWithLifecycle()
-    val reads by remember(repository) { repository.observeRecentReads() }
-        .collectAsStateWithLifecycle(initialValue = null)
-    val recent = reads ?: return HomeLoading()
+    val recent by remember(repository) { repository.observeRecentReads() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        recent.firstOrNull()?.let { page ->
-            item(key = "continue") {
-                FeaturedDestination(
-                    icon = HugeIcons.Book02,
-                    label = stringResource(R.string.home_continue_reading),
-                    title = page.title.ifBlank { page.url },
-                    subtitle = page.breadcrumb.ifBlank { page.url },
-                ) { nav.navigate(Screen.ExamDocs(initialUrl = page.url)) }
-            }
-        }
-        item(key = "sites") {
-            CardGroup(title = { Text(stringResource(R.string.home_sites)) }) {
+        item {
+            CardGroup {
                 sites.sites.forEach { site ->
                     destination(HugeIcons.Book02, site.name, site.baseUrl) {
                         repository.switchSite(site)
@@ -140,10 +79,10 @@ internal fun DocumentsTab(padding: PaddingValues) {
                 }
             }
         }
-        if (recent.size > 1) {
+        if (recent.isNotEmpty()) {
             item {
                 CardGroup(title = { Text(stringResource(R.string.home_recent_reading)) }) {
-                    recent.drop(1).forEach { page ->
+                    recent.forEach { page ->
                         destination(HugeIcons.Clock01, page.title, page.breadcrumb.ifBlank { page.url }) {
                             nav.navigate(Screen.ExamDocs(initialUrl = page.url))
                         }
@@ -162,29 +101,27 @@ internal fun AgentTab(
     onNewTask: () -> Unit,
 ) {
     val nav = LocalNavController.current
-    val taskList by remember(repository) {
+    val tasks by remember(repository) {
         repository.observeConversations(ConversationSortOrder.UPDATE_TIME)
-    }.collectAsStateWithLifecycle(initialValue = null)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val statuses by remember(repository) { repository.observeConversationStatusMap() }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     LaunchedEffect(repository) { repository.syncThreadsFromRemoteIfStale() }
     val untitled = stringResource(R.string.home_untitled_task)
     val running = stringResource(R.string.home_running)
-    val tasks: List<Conversation> = taskList ?: return HomeLoading()
-    if (tasks.isEmpty()) {
-        HomePrompt(
-            HugeIcons.Sparkles,
-            stringResource(R.string.home_no_tasks),
-            stringResource(R.string.home_new_task),
-            onNewTask,
-        )
-        return
-    }
+    val newTask = stringResource(R.string.home_new_task)
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (tasks.isEmpty()) {
+            item {
+                CardGroup {
+                    destination(HugeIcons.Add01, newTask, "Antigravity Agent", onClick = onNewTask)
+                }
+            }
+        }
         items(tasks, key = { it.id.toString() }) { task ->
             val active = task.id in activeIds
             val status = statuses[task.id]
@@ -192,9 +129,7 @@ internal fun AgentTab(
                 destination(
                     icon = if (active) HugeIcons.Sparkles else HugeIcons.Clock01,
                     title = task.title.ifBlank { untitled },
-                    subtitle = (if (active) "$running · " else "") + task.updateAt
-                        .atZone(ZoneId.systemDefault()).toLocalDateTime().toMessageTimeString(),
-                    active = active,
+                    subtitle = (if (active) "$running · " else "") + task.updateAt.toLocalDateTime(),
                     badge = if (!active && status?.hasUnread == true) {
                         { ConversationResultBadge(failed = status.remoteStatus == "failed") }
                     } else null,
@@ -217,15 +152,12 @@ internal fun WorkflowTab(padding: PaddingValues) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = padding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            FeaturedDestination(HugeIcons.GitFork, workflow, "AnyWorkflow", summary) {
-                nav.navigate(Screen.Workflow)
-            }
-        }
-        item {
             CardGroup {
+                destination(HugeIcons.GitFork, workflow, summary) {
+                    nav.navigate(Screen.Workflow)
+                }
                 destination(HugeIcons.CloudServer, servers, metrics) {
                     nav.navigate(Screen.Beszel)
                 }
