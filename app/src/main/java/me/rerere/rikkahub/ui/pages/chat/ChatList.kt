@@ -265,7 +265,6 @@ private fun ChatListNormal(
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
     var isRecentScroll by remember { mutableStateOf(false) }
-    val conversationUpdated by rememberUpdatedState(conversation)
     val density = LocalDensity.current
     val activity = LocalActivity.current as? me.rerere.rikkahub.RouteActivity
     // 监听器只注册一次，设置和内边距要实时读：首次组合时设置可能还是 Settings.dummy()
@@ -362,22 +361,16 @@ private fun ChatListNormal(
         }
 
         LaunchedEffect(state, scrollAnchor) {
+            // 观察测量后的滚动范围。同行追加文字时无需滚动，换行或 Markdown 展开时再跟随。
             snapshotFlow {
-                if (!loadingState || scrollAnchor.nodeId != null || scrollAnchor.scrollPending) {
-                    null
-                } else {
-                    val nodes = conversationUpdated.messageNodes
-                    val lastMsg = nodes.lastOrNull()?.currentMessage
-                    Triple(nodes.size, lastMsg?.id, lastMsg?.parts)
+                loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
+                    followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward
+            }.collect { shouldFollow ->
+                if (shouldFollow) {
+                    // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
+                    state.requestScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                 }
             }
-                .distinctUntilChanged()
-                .collect { contentKey ->
-                    if (contentKey != null && followBottom && !isUserDragging && !state.isScrollInProgress) {
-                        // 和官方一致：requestScrollToItem 在下一帧测量时生效，不启动挂起滚动，也就不会每来一个 chunk 就触发一次 isScrollInProgress
-                        state.requestScrollToItem(conversationUpdated.messageNodes.lastIndex + 10)
-                    }
-                }
         }
 
         // 判断最近是否滚动
