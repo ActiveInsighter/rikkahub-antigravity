@@ -331,7 +331,6 @@ private fun ChatListNormal(
         // 自动滚动到底部：用用户意图闩锁（followBottom）避免与上滑手势抢控制权及自激重测
         var followBottom by remember(state) { mutableStateOf(true) }
         var isUserDragging by remember(state) { mutableStateOf(false) }
-        var isAutoScrolling by remember(state) { mutableStateOf(false) }
 
         LaunchedEffect(state) {
             state.interactionSource.interactions.collect { interaction ->
@@ -356,7 +355,7 @@ private fun ChatListNormal(
                 .collect { (scrolling, canScrollForward) ->
                     if (!scrolling && !isUserDragging && !canScrollForward) {
                         followBottom = true
-                    } else if (scrolling && !isAutoScrolling && canScrollForward) {
+                    } else if (scrolling && canScrollForward) {
                         followBottom = false
                     }
                 }
@@ -374,14 +373,9 @@ private fun ChatListNormal(
             }
                 .distinctUntilChanged()
                 .collect { contentKey ->
-                    if (contentKey != null && followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward) {
-                        val targetIndex = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                        isAutoScrolling = true
-                        try {
-                            state.scrollToItem(targetIndex)
-                        } finally {
-                            isAutoScrolling = false
-                        }
+                    if (contentKey != null && followBottom && !isUserDragging && !state.isScrollInProgress) {
+                        // 和官方一致：requestScrollToItem 在下一帧测量时生效，不启动挂起滚动，也就不会每来一个 chunk 就触发一次 isScrollInProgress
+                        state.requestScrollToItem(conversationUpdated.messageNodes.lastIndex + 10)
                     }
                 }
         }
