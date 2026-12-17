@@ -84,6 +84,7 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import me.rerere.ai.provider.Model
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.ui.UIMessagePart
@@ -153,6 +154,7 @@ fun ChatInput(
     alwaysShowReasoningButton: Boolean = false,
     showReasoningButton: Boolean = true,
     allowReasoningOff: Boolean = true,
+    reasoningChoices: List<ReasoningLevel>? = null,
     showAsrButton: Boolean = true,
     modelTypes: Set<ModelType> = setOf(ModelType.CHAT),
     overrideModelId: String? = null,
@@ -342,6 +344,7 @@ fun ChatInput(
                                     ReasoningButton(
                                         reasoningLevel = assistant.reasoningLevel,
                                         allowReasoningOff = allowReasoningOff,
+                                        choices = reasoningChoices,
                                         onUpdateReasoningLevel = {
                                             onUpdateAssistant(assistant.copy(reasoningLevel = it))
                                         },

@@ -1377,6 +1377,7 @@ private fun RemoteGeminiJob.displayModelId(): String =
         ?: model.ifBlank { "Antigravity" }
 
 private fun agentModelDisplayName(job: RemoteGeminiJob): String = when {
+    isAntigravityCliModel(job.model) && isOpenCodeModel(job.agentModel) -> "OpenCode · ${job.agentModel.substringAfter('/')}"
     isAntigravityCliModel(job.model) -> "Antigravity CLI"
     isCodexAgentModel(job.model) -> "Codex Agent"
     isCommandCodeModel(job.model) -> "Command Code"

@@ -27,6 +27,7 @@ val ANTIGRAVITY_PROVIDER_ID = Uuid.parse("a1000003-0000-4000-8000-000000000003")
 val DECISION_PROVIDER_ID = Uuid.parse("a1000004-0000-4000-8000-000000000004")
 val ANTIGRAVITY_CLI_PROVIDER_ID = Uuid.parse("a1000005-0000-4000-8000-000000000005")
 
+val OPENCODE_PROVIDER_ID = Uuid.parse("a1000009-0000-4000-8000-000000000009")
 val COMMAND_CODE_PROVIDER_ID = Uuid.parse("a1000006-0000-4000-8000-000000000006")
 val CLAUDE_CODE_PROVIDER_ID = Uuid.parse("a1000007-0000-4000-8000-000000000007")
 val CLAUDE_CODE_GPT_PROVIDER_ID = Uuid.parse("a1000008-0000-4000-8000-000000000008")
@@ -39,6 +40,7 @@ val TOP_AGENT_PROVIDER_IDS = listOf(
     CODEX_PROVIDER_ID,
     ANTIGRAVITY_PROVIDER_ID,
     ANTIGRAVITY_CLI_PROVIDER_ID,
+    OPENCODE_PROVIDER_ID,
     COMMAND_CODE_PROVIDER_ID,
     CLAUDE_CODE_PROVIDER_ID,
     CLAUDE_CODE_GPT_PROVIDER_ID,
@@ -134,6 +136,15 @@ val DEFAULT_PROVIDERS = listOf(
         shortDescription = {
             Text("本机 Antigravity CLI (any1.tech)")
         },
+    ),
+    ProviderSetting.Google(
+        id = OPENCODE_PROVIDER_ID,
+        name = "OpenCode",
+        baseUrl = DEFAULT_GEMINI_GATEWAY_URL,
+        apiKey = "",
+        enabled = true,
+        builtIn = true,
+        shortDescription = { Text("OpenCode CLI · Go") },
     ),
     ProviderSetting.Google(
         id = COMMAND_CODE_PROVIDER_ID,

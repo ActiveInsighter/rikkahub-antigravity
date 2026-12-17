@@ -196,6 +196,7 @@ enum class AgentModelCategory(val label: String) {
             return when {
                 isAntigravityAgentModel(clean) ||
                     isCodexAgentModel(clean) ||
+                    isOpenCodeModel(clean) ||
                     isCommandCodeModel(clean) ||
                     isClaudeCodeModel(clean) ||
                     clean.startsWith("deep-research", ignoreCase = true) ||
@@ -211,6 +212,11 @@ const val ANTIGRAVITY_CLI_MODEL = "antigravity-cli"
 
 fun isAntigravityCliModel(modelId: String): Boolean =
     modelId.trim().removePrefix("models/").equals(ANTIGRAVITY_CLI_MODEL, ignoreCase = true)
+
+fun isOpenCodeModel(modelId: String): Boolean {
+    val id = modelId.trim().removePrefix("models/")
+    return id.startsWith("opencode-go/") || id.startsWith("opencode/")
+}
 
 const val CLAUDE_CODE_MODEL = "claude-code"
 

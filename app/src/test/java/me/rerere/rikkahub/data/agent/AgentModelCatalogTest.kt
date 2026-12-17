@@ -4,6 +4,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelType
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.rikkahub.data.datastore.CODEX_PROVIDER_ID
+import me.rerere.rikkahub.data.datastore.OPENCODE_PROVIDER_ID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,5 +54,16 @@ class AgentModelCatalogTest {
         val second = ProviderSetting.Google(models = listOf(Model(modelId = "local")))
         assertNull(resolveThreadModel(providers + second, null, "local"))
         assertEquals(local, resolveThreadModel(providers + second, local.id, "local"))
+    }
+
+    @Test
+    fun openCodeHasItsOwnGroupAndPreservesLegacyModelId() {
+        fun decode(provider: String, version: Int) = decodeCatalog(
+            """{"version":$version,"models":[{"id":"opencode-go/deepseek-v4.1-flash","provider":"$provider","reasoning":true}]}"""
+        ).getValue(OPENCODE_PROVIDER_ID).single()
+        val model = decode("opencode", 2)
+        assertEquals(ModelType.AGENT, model.type)
+        assertEquals(decode("antigravity-cli", 1).id, model.id)
+        assertEquals(AgentModelCategory.AGENT, AgentModelCategory.inferFromModelId(model.modelId))
     }
 }

@@ -62,6 +62,7 @@ import me.rerere.rikkahub.data.datastore.ANTIGRAVITY_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.CLAUDE_CODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.CODEX_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.COMMAND_CODE_PROVIDER_ID
+import me.rerere.rikkahub.data.datastore.OPENCODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -463,12 +464,14 @@ class AgentVM(
         val modelId = resolvedChatModel.value?.modelId.orEmpty()
         val name = when {
             isClaudeCodeProvider(providerId) -> "Claude Code"
+            providerId == OPENCODE_PROVIDER_ID -> "OpenCode"
             providerId == COMMAND_CODE_PROVIDER_ID || isCommandCodeModel(modelId) -> "Command Code"
             providerId == ANTIGRAVITY_CLI_PROVIDER_ID || isAntigravityCliModel(modelId) -> "Antigravity CLI"
             else -> return true
         }
         _errorMessage.value = when {
             session.value == null -> "请先连接 PocketBase 账号，再使用 $name。"
+            providerId == OPENCODE_PROVIDER_ID && images.isNotEmpty() -> "OpenCode DeepSeek 仅支持文本和 Markdown。"
             parts.any { it !is UIMessagePart.Text && it !is UIMessagePart.Image &&
                 !(it is UIMessagePart.Document && it.fileName.endsWith(".md", ignoreCase = true))
             } -> "$name 支持文本、图片和 Markdown 附件。"
@@ -778,7 +781,9 @@ class AgentVM(
             provider.models.any { it.id.toString() == selectedModel.id }
         }
         val rawModelId = selectedModel.modelId
-        val isAntigravityCli = rawProvider?.id == ANTIGRAVITY_CLI_PROVIDER_ID ||
+        // OpenCode shares the native CLI transport, but keeps its own provider and model ID.
+        val isOpenCode = rawProvider?.id == OPENCODE_PROVIDER_ID
+        val isAntigravityCli = isOpenCode || rawProvider?.id == ANTIGRAVITY_CLI_PROVIDER_ID ||
             isAntigravityCliModel(rawModelId)
         val isClaudeCode = isClaudeCodeProvider(rawProvider?.id)
         val isCommandCode = rawProvider?.id == COMMAND_CODE_PROVIDER_ID || isCommandCodeModel(rawModelId)
@@ -806,6 +811,7 @@ class AgentVM(
         val displayLabel = selectedModel.displayName.ifBlank { rawModelId }
         val reasoningLevel = _agentAssistant.value.reasoningLevel
         val thinkingLevel = when {
+            isOpenCode -> openCodeLevel(reasoningLevel).let { if (it == ReasoningLevel.AUTO) "" else it.name.lowercase() }
             isClaudeCode -> when (reasoningLevel) {
                 ReasoningLevel.AUTO -> ""
                 ReasoningLevel.OFF -> if (rawProvider?.id == CLAUDE_CODE_PROVIDER_ID) "" else "off"

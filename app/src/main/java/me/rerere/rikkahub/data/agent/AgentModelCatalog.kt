@@ -23,6 +23,7 @@ import me.rerere.rikkahub.data.datastore.CLAUDE_CODE_GPT_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.CLAUDE_CODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.CODEX_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.COMMAND_CODE_PROVIDER_ID
+import me.rerere.rikkahub.data.datastore.OPENCODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.DECISION_PROVIDER_ID
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,7 +31,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.uuid.Uuid
 
-private const val URL = "https://rikka-agent-models.2212148739lbw.workers.dev/v1/models"
+private const val URL = "https://rikka-agent-models.2212148739lbw.workers.dev/v2/models"
 
 // Remote favorites live in settings, but remote model definitions only live in the catalog.
 private const val CATALOG_PREFIX = "b2000000-"
@@ -44,6 +45,7 @@ private val providerIds = mapOf(
     "antigravity" to ANTIGRAVITY_PROVIDER_ID,
     "decision" to DECISION_PROVIDER_ID,
     "antigravity-cli" to ANTIGRAVITY_CLI_PROVIDER_ID,
+    "opencode" to OPENCODE_PROVIDER_ID,
     "command-code" to COMMAND_CODE_PROVIDER_ID,
     "claude-code" to CLAUDE_CODE_PROVIDER_ID,
     "claude-code-gpt" to CLAUDE_CODE_GPT_PROVIDER_ID,
@@ -71,17 +73,20 @@ private data class Entry(
 
 internal fun decodeCatalog(raw: String): Map<Uuid, List<Model>> {
     val catalog = Json.decodeFromString<Catalog>(raw)
-    require(catalog.version == 1 && catalog.models.size <= 500)
+    require(catalog.version in 1..2 && catalog.models.size <= 500)
     val seen = mutableSetOf<Pair<String, String>>()
-    return catalog.models.groupBy({ providerIds.getValue(it.provider) }) { entry ->
-        require(entry.id.isNotBlank() && entry.name.isNotBlank() && seen.add(entry.provider to entry.id))
-        val key = "rikka-agent:${entry.provider}:${entry.id}"
+    // Keep the v1 model UUIDs so saved threads and favorites survive the provider split.
+    fun Entry.group() = if (provider == "antigravity-cli" && isOpenCodeModel(id)) "opencode" else provider
+    return catalog.models.groupBy({ providerIds.getValue(it.group()) }) { entry ->
+        val identity = if (entry.group() == "opencode") "antigravity-cli" else entry.provider
+        require(entry.id.isNotBlank() && entry.name.isNotBlank() && seen.add(identity to entry.id))
+        val key = "rikka-agent:$identity:${entry.id}"
         val hash = UUID.nameUUIDFromBytes(key.encodeToByteArray()).toString()
         Model(
             id = Uuid.parse(CATALOG_PREFIX + hash.substringAfter('-')),
             modelId = entry.id,
             displayName = entry.name,
-            type = agentModelType(providerIds.getValue(entry.provider)),
+            type = agentModelType(providerIds.getValue(entry.group())),
             inputModalities = if (entry.image) listOf(Modality.TEXT, Modality.IMAGE) else listOf(Modality.TEXT),
             abilities = buildList {
                 if (entry.reasoning) add(ModelAbility.REASONING)

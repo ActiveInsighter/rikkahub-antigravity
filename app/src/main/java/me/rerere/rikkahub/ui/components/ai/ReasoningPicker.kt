@@ -57,19 +57,17 @@ fun ReasoningButton(
     onlyIcon: Boolean = false,
     reasoningLevel: ReasoningLevel,
     allowReasoningOff: Boolean = true,
+    choices: List<ReasoningLevel>? = null,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    val currentLevel = if (!allowReasoningOff && reasoningLevel == ReasoningLevel.OFF) {
-        ReasoningLevel.AUTO
-    } else {
-        reasoningLevel
-    }
+    val levels = choices ?: if (allowReasoningOff) reasoningLevels else enabledReasoningLevels
+    val currentLevel = reasoningLevel.takeIf { it in levels } ?: levels.first()
 
     if (showPicker) {
         ReasoningPicker(
             reasoningLevel = currentLevel,
-            allowReasoningOff = allowReasoningOff,
+            levels = levels,
             onDismissRequest = { showPicker = false },
             onUpdateReasoningLevel = onUpdateReasoningLevel
         )
@@ -100,10 +98,9 @@ fun ReasoningButton(
 fun ReasoningPicker(
     reasoningLevel: ReasoningLevel,
     onDismissRequest: () -> Unit = {},
-    allowReasoningOff: Boolean = true,
+    levels: List<ReasoningLevel> = reasoningLevels,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
-    val levels = if (allowReasoningOff) reasoningLevels else enabledReasoningLevels
     val levelCount = levels.size
     val levelShapes = remember(levels) { levels.map { it.shape() } }
     val currentIndex = levels.indexOf(reasoningLevel).coerceAtLeast(0)
