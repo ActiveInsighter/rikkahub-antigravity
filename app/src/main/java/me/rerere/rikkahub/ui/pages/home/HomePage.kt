@@ -362,7 +362,7 @@ private fun ConversationModeSwitcher(
             checked = !assistants,
             onCheckedChange = { if (it) onSwitch(false) },
             shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            colors = ToggleButtonDefaults.toggleButtonColors(
+            colors = ToggleButtonDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -386,7 +386,7 @@ private fun ConversationModeSwitcher(
             checked = assistants,
             onCheckedChange = { if (it) onSwitch(true) },
             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            colors = ToggleButtonDefaults.toggleButtonColors(
+            colors = ToggleButtonDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
