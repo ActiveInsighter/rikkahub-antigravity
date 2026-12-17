@@ -26,11 +26,27 @@ class HomeNavigationTest {
 
     @Test
     fun workspaceDestinationsReturnToHome() {
-        for (screen in listOf(Screen.ExamDocs(), Screen.Agent("task"), Screen.Workflow, Screen.Beszel, Screen.PocketBase)) {
+        val destinations = listOf(
+            Screen.ExamDocs(),
+            Screen.Agent("task"),
+            Screen.Workflow,
+            Screen.Beszel,
+            Screen.PocketBase,
+            Screen.ApkDownloads,
+        )
+        for (screen in destinations) {
             navigator.navigate(screen)
             navigator.popBackStack()
             assertEquals(listOf(Screen.Home), stack)
         }
+    }
+
+    @Test
+    fun closingUpdatesReturnsToTheOpenWorkflow() {
+        navigator.navigate(Screen.Workflow)
+        navigator.navigate(Screen.ApkDownloads)
+        navigator.popBackStack()
+        assertEquals(listOf(Screen.Home, Screen.Workflow), stack)
     }
 
     @Test

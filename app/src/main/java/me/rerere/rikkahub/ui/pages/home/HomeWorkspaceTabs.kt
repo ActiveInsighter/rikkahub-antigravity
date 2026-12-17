@@ -25,13 +25,17 @@ import me.rerere.hugeicons.stroke.Book02
 import me.rerere.hugeicons.stroke.Clock01
 import me.rerere.hugeicons.stroke.CloudServer
 import me.rerere.hugeicons.stroke.Database02
+import me.rerere.hugeicons.stroke.Download01
 import me.rerere.hugeicons.stroke.GitFork
 import me.rerere.hugeicons.stroke.Sparkles
+import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.agent.AgentRepository
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
+import me.rerere.rikkahub.data.update.ApkUpdates
+import me.rerere.rikkahub.data.update.usesAntigravityUpdates
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
@@ -149,6 +153,14 @@ internal fun WorkflowTab(padding: PaddingValues) {
     val metrics = stringResource(R.string.home_server_summary)
     val database = stringResource(R.string.home_database)
     val records = stringResource(R.string.home_database_summary)
+    val updates = stringResource(R.string.apk_updates_title)
+    val installedVersion = if (usesAntigravityUpdates) {
+        stringResource(
+            R.string.apk_updates_current_version,
+            BuildConfig.VERSION_NAME,
+            koinInject<ApkUpdates>().installedVersion,
+        )
+    } else null
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = padding,
@@ -163,6 +175,11 @@ internal fun WorkflowTab(padding: PaddingValues) {
                 }
                 destination(HugeIcons.Database02, database, records) {
                     nav.navigate(Screen.PocketBase)
+                }
+                if (installedVersion != null) {
+                    destination(HugeIcons.Download01, updates, installedVersion) {
+                        nav.navigate(Screen.ApkDownloads)
+                    }
                 }
             }
         }

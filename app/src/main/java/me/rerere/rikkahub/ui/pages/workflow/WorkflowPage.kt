@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +45,7 @@ import androidx.navigation3.ui.NavDisplay
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Calendar03
+import me.rerere.hugeicons.stroke.Download01
 import me.rerere.hugeicons.stroke.Favourite
 import me.rerere.hugeicons.stroke.File02
 import me.rerere.hugeicons.stroke.FileImport
@@ -51,6 +53,9 @@ import me.rerere.hugeicons.stroke.Files02
 import me.rerere.hugeicons.stroke.GitFork
 import me.rerere.hugeicons.stroke.Refresh03
 import me.rerere.hugeicons.stroke.Settings03
+import me.rerere.rikkahub.R
+import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.update.usesAntigravityUpdates
 import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
 import me.rerere.rikkahub.data.workflow.DispatchStatus
 import me.rerere.rikkahub.data.workflow.LibraryFolderScope
@@ -58,6 +63,7 @@ import me.rerere.rikkahub.data.workflow.RunEditorTarget
 import me.rerere.rikkahub.data.workflow.WorkflowRun
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
@@ -201,6 +207,12 @@ fun WorkflowPage(
                 },
                 navigationIcon = { BackButton() },
                 actions = {
+                    if (usesAntigravityUpdates) {
+                        val nav = LocalNavController.current
+                        IconButton(onClick = { nav.navigate(Screen.ApkDownloads) }) {
+                            Icon(HugeIcons.Download01, contentDescription = stringResource(R.string.apk_updates_title))
+                        }
+                    }
                     if (state.session != null) {
                         IconButton(
                             onClick = {
