@@ -444,6 +444,11 @@ internal fun WorkflowTab(padding: PaddingValues) {
     val database = stringResource(R.string.home_database)
     val records = stringResource(R.string.home_database_summary)
 
+    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+    val onTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
+    val secondaryContainer = MaterialTheme.colorScheme.secondaryContainer
+    val onSecondaryContainer = MaterialTheme.colorScheme.onSecondaryContainer
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = padding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -463,8 +468,8 @@ internal fun WorkflowTab(padding: PaddingValues) {
                     icon = HugeIcons.CloudServer,
                     title = servers,
                     subtitle = metrics,
-                    iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    iconContainerColor = tertiaryContainer,
+                    iconContentColor = onTertiaryContainer,
                 ) {
                     nav.navigate(Screen.Beszel)
                 }
@@ -472,8 +477,8 @@ internal fun WorkflowTab(padding: PaddingValues) {
                     icon = HugeIcons.Database02,
                     title = database,
                     subtitle = records,
-                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    iconContainerColor = secondaryContainer,
+                    iconContentColor = onSecondaryContainer,
                 ) {
                     nav.navigate(Screen.PocketBase)
                 }
