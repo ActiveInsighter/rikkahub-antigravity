@@ -21,9 +21,11 @@ test("OpenCode uses the native CLI queue without duplicate v1 identities", async
     "opencode-go/deepseek-v4.1-flash", "opencode-go/deepseek-v4.1-flash-fast", "opencode/deepseek-v4.1-flash-free",
   ])
   for (const models of [[model, { ...model, provider: "antigravity-cli" }],
-    [{ ...model, id: "opencode-go/paid" }], [{ ...model, image: true }]]) {
+    [{ ...model, id: "opencode-go/paid" }], [{ ...model, tools: true }]]) {
     assert.equal((await get({ version: 1, models })).status, 503)
   }
+  const withImage = await (await get({ version: 1, models: [{ ...model, image: true }] })).json()
+  assert.equal(withImage.models[0].image, true)
 })
 test("empty list clears cache, invalid lists fail closed", async () => {
   assert.equal((await get({ version: 1, models: [] })).status, 200)

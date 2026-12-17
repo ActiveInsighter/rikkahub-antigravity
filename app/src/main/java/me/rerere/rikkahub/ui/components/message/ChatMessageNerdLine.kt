@@ -17,14 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,6 +50,7 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
+import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.rikkahub.utils.toFixed
@@ -75,9 +73,10 @@ fun ChatMessageNerdLine(
     if (!settings.displaySetting.showTokenUsage || usage == null) return
 
     val stats = remember(message) { message.nerdStats(usage) }
-    // 消息里的模型快照不带上下文窗口，只能从设置里按 ID 找；模型被删了就不显示窗口大小
-    val contextLength = remember(settings.providers, message.modelId) {
-        settings.findModelById(message.modelId)?.contextLength?.takeIf { it > 0 }
+    // ACP 消息直接带上上下文窗口；普通聊天消息里的模型快照不带窗口，只能从设置里按 ID 找
+    val contextLength = remember(settings.providers, message.modelId, message.contextWindowSize) {
+        message.contextWindowSize?.takeIf { it > 0 }
+            ?: settings.findModelById(message.modelId)?.contextLength?.takeIf { it > 0 }
     }
     var showDetails by rememberSaveable { mutableStateOf(false) }
 
@@ -107,7 +106,7 @@ fun ChatMessageNerdLine(
                     icon = { StatsIcon(HugeIcons.Layers01, stringResource(R.string.chat_message_usage_context)) },
                     content = {
                         Text(text = stringResource(R.string.chat_message_usage_context_short, stats.contextTokens.formatNumber()))
-                        val cached = stats.lastUsage.cachedTokens
+                        val cached = stats.lastUsage?.cachedTokens ?: 0
                         if (cached > 0) {
                             Text(text = stringResource(R.string.chat_message_usage_cached_short, cached.formatNumber()))
                         }
@@ -126,38 +125,40 @@ fun ChatMessageNerdLine(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UsageSheet(
     stats: NerdStats,
     contextLength: Int?,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    RikkaBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = stringResource(R.string.chat_message_usage_title),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.chat_message_usage_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
             CardGroup {
-                contextUsageItem(lastUsage = stats.lastUsage, contextLength = contextLength)
+                contextUsageItem(stats = stats, contextLength = contextLength)
+            }
+            CardGroup {
                 val total = stats.total
+                val totalTokens = total.totalTokens.takeIf { it > 0 }
+                    ?: (total.promptTokens + total.completionTokens)
+                usageItem(R.string.chat_message_usage_total_tokens, totalTokens.exact())
                 if (stats.steps > 1) {
                     usageItem(R.string.chat_message_usage_step_count, stats.steps.toString())
-                    usageItem(R.string.chat_message_usage_total_input, total.promptTokens.exact())
-                    if (total.cachedTokens > 0) usageItem(R.string.chat_message_usage_total_cached, total.cachedTokens.exact())
-                    usageItem(R.string.chat_message_usage_total_output, total.completionTokens.exact())
                 }
+                usageItem(R.string.chat_message_usage_total_input, total.promptTokens.exact())
+                if (total.cachedTokens > 0) {
+                    usageItem(R.string.chat_message_usage_total_cached, total.cachedTokens.exact())
+                }
+                usageItem(R.string.chat_message_usage_total_output, total.completionTokens.exact())
                 if (stats.tps != null) usageItem(R.string.chat_message_usage_speed, "${stats.tps.toFixed(1)} tok/s")
                 if (stats.durationMillis != null) {
                     usageItem(R.string.chat_message_usage_duration, "${(stats.durationMillis / 1000f).toFixed(1)}s")
@@ -185,13 +186,14 @@ private fun UsageValue(text: String, color: Color = Color.Unspecified) {
 private data class UsageSegment(val label: String, val tokens: Int, val color: Color)
 
 /**
- * 最后一次请求的上下文占用：缓存命中、未命中的输入、输出依次排开，剩下的是窗口里的空余
+ * 最后一次请求的上下文占用：缓存命中、未命中的输入、输出依次排开，剩下的是窗口里的空余。
+ * ACP 消息只有当前上下文总量和窗口大小，没有逐项拆分时用单段展示。
  */
 private fun CardGroupScope.contextUsageItem(
-    lastUsage: TokenUsage,
+    stats: NerdStats,
     contextLength: Int?,
 ) {
-    val contextTokens = lastUsage.promptTokens + lastUsage.completionTokens
+    val contextTokens = stats.contextTokens
     formItem(
         headlineContent = { Text(stringResource(R.string.chat_message_usage_context)) },
         trailingContent = {
@@ -206,29 +208,39 @@ private fun CardGroupScope.contextUsageItem(
             }
         },
     ) {
-        ContextUsageBar(lastUsage = lastUsage, contextLength = contextLength)
+        ContextUsageBar(
+            contextTokens = contextTokens,
+            lastUsage = stats.lastUsage,
+            contextLength = contextLength,
+        )
     }
 }
 
 @Composable
 private fun ContextUsageBar(
-    lastUsage: TokenUsage,
+    contextTokens: Int,
+    lastUsage: TokenUsage?,
     contextLength: Int?,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val segments = listOf(
-        UsageSegment(stringResource(R.string.chat_message_usage_cached), lastUsage.cachedTokens, colorScheme.primary),
-        UsageSegment(
-            stringResource(R.string.chat_message_usage_input),
-            (lastUsage.promptTokens - lastUsage.cachedTokens).coerceAtLeast(0),
-            colorScheme.primary.copy(alpha = 0.45f),
-        ),
-        UsageSegment(stringResource(R.string.chat_message_usage_output), lastUsage.completionTokens, colorScheme.tertiary),
+    val breakdown = lastUsage?.let { usage ->
+        listOf(
+            UsageSegment(stringResource(R.string.chat_message_usage_cached), usage.cachedTokens, colorScheme.primary),
+            UsageSegment(
+                stringResource(R.string.chat_message_usage_input),
+                (usage.promptTokens - usage.cachedTokens).coerceAtLeast(0),
+                colorScheme.primary.copy(alpha = 0.45f),
+            ),
+            UsageSegment(stringResource(R.string.chat_message_usage_output), usage.completionTokens, colorScheme.tertiary),
+        ).filter { it.tokens > 0 }
+    }
+    val segments = breakdown ?: listOf(
+        UsageSegment(stringResource(R.string.chat_message_usage_context_used), contextTokens, colorScheme.primary),
     ).filter { it.tokens > 0 }
-    val contextTokens = lastUsage.promptTokens + lastUsage.completionTokens
     // 窗口未知或已经超出时，占用本身铺满整条
     val capacity = maxOf(contextLength ?: 0, contextTokens, 1)
     val hasFreeSpace = capacity > contextTokens
+    val freeTokens = (capacity - contextTokens).coerceAtLeast(0)
     val trackColor = colorScheme.surfaceContainerHighest
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,24 +277,44 @@ private fun ContextUsageBar(
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            segments.forEach { segment ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(segment.color, CircleShape)
-                    )
-                    Text(
-                        text = "${segment.label} ${segment.tokens.exact()}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colorScheme.onSurfaceVariant,
+            if (breakdown != null) {
+                breakdown.forEach { segment ->
+                    UsageLegend(segment.label, segment.tokens, segment.color)
+                }
+            } else {
+                UsageLegend(
+                    stringResource(R.string.chat_message_usage_context_used),
+                    contextTokens,
+                    colorScheme.primary,
+                )
+                if (hasFreeSpace) {
+                    UsageLegend(
+                        stringResource(R.string.chat_message_usage_context_free),
+                        freeTokens,
+                        trackColor,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UsageLegend(label: String, tokens: Int, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(color, CircleShape)
+        )
+        Text(
+            text = "$label ${tokens.exact()}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -311,7 +343,7 @@ fun StatsItem(
 
 private data class NerdStats(
     val total: TokenUsage,
-    val lastUsage: TokenUsage,
+    val lastUsage: TokenUsage?,
     val steps: Int,
     val contextTokens: Int,
     val durationMillis: Long?,
@@ -319,7 +351,12 @@ private data class NerdStats(
 )
 
 private fun UIMessage.nerdStats(usage: TokenUsage): NerdStats {
-    val last = lastRequestUsage() ?: usage
+    // ACP 消息的 usage 是多步累计值，没有 lastUsage 时不能拿累计值充当上下文；
+    // 旧消息没有 contextTokenCount 时才回退到原来的 lastRequestUsage()。
+    val last = lastUsage ?: if (contextTokenCount == null) usage else null
+    val contextTokens = contextTokenCount
+        ?: last?.let { it.promptTokens + it.completionTokens }
+        ?: (usage.promptTokens + usage.completionTokens)
     // 旧消息没有记录生成耗时，退回用创建到完成的总时长估算
     val durationMillis = finishedAt?.let { finishedAt ->
         generationTimeMs ?: Duration.between(
@@ -331,7 +368,7 @@ private fun UIMessage.nerdStats(usage: TokenUsage): NerdStats {
         total = usage,
         lastUsage = last,
         steps = stepCount ?: 1,
-        contextTokens = last.promptTokens + last.completionTokens,
+        contextTokens = contextTokens,
         durationMillis = durationMillis,
         tps = durationMillis?.let { usage.completionTokens.toFloat() / it * 1000 },
     )

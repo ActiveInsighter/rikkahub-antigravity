@@ -18,7 +18,7 @@ function catalogResponse(value, version) {
     // v1 clients reject the entire catalog if a provider is unknown.
     // The native CLI executor routes by the full agentModel ID.
     if (provider === "opencode") {
-      if (!openCodeModels.has(id) || image || tools) throw new Error("Invalid OpenCode model")
+      if (!openCodeModels.has(id) || tools) throw new Error("Invalid OpenCode model")
       if (version === 1) provider = "antigravity-cli"
     } else if (!providers.has(provider) || (provider === "antigravity-cli" && openCodeModels.has(id))) {
       throw new Error("Invalid provider")

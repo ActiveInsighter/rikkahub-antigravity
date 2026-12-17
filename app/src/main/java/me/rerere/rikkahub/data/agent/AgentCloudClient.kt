@@ -170,6 +170,8 @@ data class RemoteGeminiUsage(
     val cachedContentTokenCount: Int = 0,
     val toolUseTokenCount: Int = 0,
     val agentStepCount: Int = 0,
+    val contextTokenCount: Int = 0,
+    val contextWindowSize: Int = 0,
 ) {
     fun toTokenUsage(): TokenUsage? {
         if (totalTokenCount <= 0 && promptTokenCount <= 0 && candidatesTokenCount <= 0) return null
@@ -781,6 +783,8 @@ class PocketBaseAgentCloudClient(
 
         val usage = message?.usage?.toTokenUsage()
         val stepCount = message?.usage?.agentStepCount?.takeIf { it > 0 }
+        val contextTokenCount = message?.usage?.contextTokenCount?.takeIf { it > 0 }
+        val contextWindowSize = message?.usage?.contextWindowSize?.takeIf { it > 0 }
 
         return UIMessage(
             id = messageId,
@@ -796,6 +800,8 @@ class PocketBaseAgentCloudClient(
             usage = usage,
             generationTimeMs = durationMs,
             stepCount = stepCount,
+            contextTokenCount = contextTokenCount,
+            contextWindowSize = contextWindowSize,
             agentSummaryJson = message?.agentSummaryJson,
             agentTimingsJson = message?.agentTimingsJson,
         )
@@ -1061,6 +1067,8 @@ class PocketBaseAgentCloudClient(
             cachedContentTokenCount = usageObj?.get("cachedContentTokenCount")?.jsonPrimitive?.intOrNull ?: 0,
             toolUseTokenCount = usageObj?.get("toolUseTokenCount")?.jsonPrimitive?.intOrNull ?: 0,
             agentStepCount = usageObj?.get("agentStepCount")?.jsonPrimitive?.intOrNull ?: 0,
+            contextTokenCount = usageObj?.get("contextTokenCount")?.jsonPrimitive?.intOrNull ?: 0,
+            contextWindowSize = usageObj?.get("contextWindowSize")?.jsonPrimitive?.intOrNull ?: 0,
         )
         return RemoteGeminiMessage(
             id = obj.str("id"),

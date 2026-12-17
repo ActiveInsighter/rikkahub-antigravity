@@ -1621,6 +1621,9 @@
   <string name="chat_message_usage_input">Input</string>
   <string name="chat_message_usage_cached">Cached</string>
   <string name="chat_message_usage_output">Output</string>
+  <string name="chat_message_usage_total_tokens">Total tokens</string>
+  <string name="chat_message_usage_context_used">Used</string>
+  <string name="chat_message_usage_context_free">Free</string>
   <string name="chat_message_usage_total_input">Total input</string>
   <string name="chat_message_usage_total_cached">Total cached</string>
   <string name="chat_message_usage_total_output">Total output</string>

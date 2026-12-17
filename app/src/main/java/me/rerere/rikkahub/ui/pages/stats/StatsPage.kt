@@ -232,18 +232,40 @@ internal fun ActivityHeatmap(
     cellSize: Dp = 11.dp,
     cellSpacing: Dp = 2.dp,
 ) {
-    val today = LocalDate.now()
+    val today = remember { LocalDate.now() }
     val safeWeeks = weeksCount.coerceAtLeast(1)
-    val startSunday = today
-        .with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
-        .minusWeeks((safeWeeks - 1).toLong())
-
-    val activeCounts = requestsPerDay.values.filter { it > 0 }.sorted()
-    val q1 = activeCounts.getOrElse((activeCounts.size * 0.25).toInt()) { 1 }
-    val q2 = activeCounts.getOrElse((activeCounts.size * 0.50).toInt()) { 2 }
-    val q3 = activeCounts.getOrElse((activeCounts.size * 0.75).toInt()) { 3 }
+    val startSunday = remember(today, safeWeeks) {
+        today
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+            .minusWeeks((safeWeeks - 1).toLong())
+    }
+    val cellAlphas = remember(requestsPerDay, startSunday, safeWeeks, today) {
+        val activeCounts = requestsPerDay.values.filter { it > 0 }.sorted()
+        val q1 = activeCounts.getOrElse((activeCounts.size * 0.25).toInt()) { 1 }
+        val q2 = activeCounts.getOrElse((activeCounts.size * 0.50).toInt()) { 2 }
+        val q3 = activeCounts.getOrElse((activeCounts.size * 0.75).toInt()) { 3 }
+        val alphas = ArrayList<Float>(safeWeeks * 7)
+        for (weekIdx in 0 until safeWeeks) {
+            for (dow in 0..6) {
+                val date = startSunday.plusDays((weekIdx * 7 + dow).toLong())
+                val isFuture = date.isAfter(today)
+                val count = if (isFuture) 0 else (requestsPerDay[date] ?: 0)
+                alphas += when {
+                    isFuture -> -1f
+                    count == 0 -> 0f
+                    count <= q1 -> 0.25f
+                    count <= q2 -> 0.5f
+                    count <= q3 -> 0.75f
+                    else -> 1f
+                }
+            }
+        }
+        alphas
+    }
     // Month label row height
     val monthLabelHeight = 16.dp
+    val gridWidth = cellSize * safeWeeks.toFloat() + cellSpacing * (safeWeeks - 1).toFloat()
+    val gridHeight = cellSize * 7f + cellSpacing * 6f
 
     // Day-of-week labels (only Mon/Wed/Fri to save space, Sun=0)
     val dowLabels = listOf(
@@ -255,6 +277,41 @@ internal fun ActivityHeatmap(
         stringResource(R.string.stats_page_dow_fri),
         ""
     )
+
+    val colorScheme = MaterialTheme.colorScheme
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = 9.sp,
+        lineHeight = 10.sp,
+        color = colorScheme.onSurfaceVariant,
+    )
+    val monthLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.75f,
+        color = colorScheme.onSurfaceVariant,
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val locale = Locale.getDefault()
+    val monthLabels = remember(startSunday, safeWeeks, monthLabelStyle, textMeasurer, locale) {
+        (0 until safeWeeks).mapNotNull { weekIdx ->
+            val weekStart = startSunday.plusDays((weekIdx * 7).toLong())
+            val firstOfMonth = (0..6)
+                .map { weekStart.plusDays(it.toLong()) }
+                .firstOrNull { it.dayOfMonth == 1 }
+            val labelDate = when {
+                firstOfMonth != null -> firstOfMonth
+                weekIdx == 0 && safeWeeks <= 12 -> {
+                    val nextFirst = (7..13).map { weekStart.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 }
+                    if (nextFirst == null) weekStart else null
+                }
+                else -> null
+            } ?: return@mapNotNull null
+            val label = if (labelDate.monthValue == 1 && firstOfMonth != null) {
+                labelDate.year.toString()
+            } else {
+                labelDate.month.getDisplayName(TextStyle.SHORT, locale)
+            }
+            weekIdx to textMeasurer.measure(label, monthLabelStyle)
+        }
+    }
 
     // Shared scroll state so month labels + grid scroll together
     val scrollState = rememberScrollState(initial = Int.MAX_VALUE)
@@ -278,11 +335,7 @@ internal fun ActivityHeatmap(
                             modifier = Modifier
                                 .wrapContentWidth(unbounded = true)
                                 .wrapContentHeight(unbounded = true),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                lineHeight = 10.sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = labelStyle,
                             softWrap = false,
                             maxLines = 1,
                         )
@@ -291,69 +344,55 @@ internal fun ActivityHeatmap(
             }
         }
 
-        // Scrollable area: month labels + heatmap grid share one scroll state
+        // Scrollable area: month labels + heatmap grid share one scroll state.
+        // 用两个 Canvas 一次性绘制整个网格，避免进入统计页时组合 300+ 个格子造成掉帧。
         Column(
             modifier = Modifier.horizontalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // Month labels row
-            Row(horizontalArrangement = Arrangement.spacedBy(cellSpacing)) {
-                for (weekIdx in 0 until safeWeeks) {
-                    val weekStart = startSunday.plusDays((weekIdx * 7).toLong())
-                    val firstOfMonth = (0..6)
-                        .map { weekStart.plusDays(it.toLong()) }
-                        .firstOrNull { it.dayOfMonth == 1 }
-                    val labelDate = when {
-                        firstOfMonth != null -> firstOfMonth
-                        weekIdx == 0 && safeWeeks <= 12 -> {
-                            val nextFirst = (7..13).map { weekStart.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 }
-                            if (nextFirst == null) weekStart else null
-                        }
-                        else -> null
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(cellSize)
-                            .height(monthLabelHeight),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        if (labelDate != null) {
-                            Text(
-                                text = if (labelDate.monthValue == 1 && firstOfMonth != null) {
-                                    labelDate.year.toString()
-                                } else {
-                                    labelDate.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                                },
-                                modifier = Modifier.wrapContentWidth(unbounded = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.75,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+            Canvas(
+                modifier = Modifier
+                    .width(gridWidth)
+                    .height(monthLabelHeight),
+            ) {
+                val cellPx = cellSize.toPx()
+                val spacingPx = cellSpacing.toPx()
+                monthLabels.forEach { (weekIdx, layout) ->
+                    val x = weekIdx * (cellPx + spacingPx)
+                    val y = (size.height - layout.size.height).coerceAtLeast(0f)
+                    drawText(layout, topLeft = Offset(x, y))
                 }
             }
 
-            // Heatmap grid
-            Row(horizontalArrangement = Arrangement.spacedBy(cellSpacing)) {
+            Canvas(
+                modifier = Modifier
+                    .width(gridWidth)
+                    .height(gridHeight),
+            ) {
+                val cellPx = cellSize.toPx()
+                val spacingPx = cellSpacing.toPx()
+                val radius = CornerRadius(2.dp.toPx())
+                val futureColor = colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                val emptyColor = colorScheme.surfaceVariant
+                val primaryColor = colorScheme.primary
+                var index = 0
                 for (weekIdx in 0 until safeWeeks) {
-                    Column(verticalArrangement = Arrangement.spacedBy(cellSpacing)) {
-                        for (dow in 0..6) {
-                            val date = startSunday.plusDays((weekIdx * 7 + dow).toLong())
-                            val isFuture = date.isAfter(today)
-                            val count = if (isFuture) 0 else (requestsPerDay[date] ?: 0)
-                            val alpha = when {
-                                isFuture -> -1f
-                                count == 0 -> 0f
-                                count <= q1 -> 0.25f
-                                count <= q2 -> 0.5f
-                                count <= q3 -> 0.75f
-                                else -> 1f
-                            }
-                            HeatmapCell(alpha = alpha, size = cellSize)
+                    for (dow in 0..6) {
+                        val alpha = cellAlphas[index++]
+                        val color = when {
+                            alpha < 0f -> futureColor
+                            alpha == 0f -> emptyColor
+                            else -> primaryColor.copy(alpha = alpha)
                         }
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(
+                                x = weekIdx * (cellPx + spacingPx),
+                                y = dow * (cellPx + spacingPx),
+                            ),
+                            size = Size(cellPx, cellPx),
+                            cornerRadius = radius,
+                        )
                     }
                 }
             }
@@ -824,7 +863,7 @@ private fun formatCount(count: Long): String = when {
     else -> count.toString()
 }
 
-private fun formatTokens(count: Long): String = when {
+internal fun formatTokens(count: Long): String = when {
     count >= 1_000_000_000 -> "%.2fB".format(count / 1_000_000_000.0)
     count >= 1_000_000 -> "%.2fM".format(count / 1_000_000.0)
     count >= 1_000 -> "%.1fK".format(count / 1_000.0)

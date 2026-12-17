@@ -109,7 +109,7 @@
       "provider": "opencode",
       "id": "opencode-go/deepseek-v4.1-flash",
       "name": "OpenCode Go · DeepSeek V4.1 Flash",
-      "image": false,
+      "image": true,
       "reasoning": true,
       "tools": false
     },
@@ -117,7 +117,7 @@
       "provider": "opencode",
       "id": "opencode-go/deepseek-v4.1-flash-fast",
       "name": "OpenCode Go · DeepSeek V4.1 Flash Fast",
-      "image": false,
+      "image": true,
       "reasoning": true,
       "tools": false
     },
@@ -125,7 +125,7 @@
       "provider": "opencode",
       "id": "opencode/deepseek-v4.1-flash-free",
       "name": "OpenCode · DeepSeek V4.1 Flash (Free)",
-      "image": false,
+      "image": true,
       "reasoning": true,
       "tools": false
     },

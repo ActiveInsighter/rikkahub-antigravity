@@ -2,12 +2,15 @@ package me.rerere.rikkahub.ui.pages.stats
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.data.ai.UsageSource
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
@@ -97,8 +100,6 @@ class StatsVM(
     }
 
     private suspend fun loadStats() {
-        delay(50)
-
         val today = LocalDate.now()
 
         // 热力图起始日期（52 周前的周日）
@@ -108,24 +109,30 @@ class StatsVM(
         val since = startDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         // 按对话请求数统计活跃度，走 usage_record 的 created_at 索引，不用解析消息 JSON；
-        // 多步工具调用和重试会多算几次，热力图按四分位分档，只看相对活跃程度
-        val requestsPerDay = usageRecordDAO.getRequestCountPerDay(UsageSource.CHAT.name, since)
-            .mapNotNull { entry ->
-                runCatching { LocalDate.parse(entry.day) to entry.count }.getOrNull()
+        // 多步工具调用和重试会多算几次，热力图按四分位分档，只看相对活跃程度。
+        // 所有查询并行发出，避免进入页面时串行等待多个数据库往返。
+        coroutineScope {
+            val requestsDeferred = async(Dispatchers.IO) {
+                usageRecordDAO.getRequestCountPerDay(UsageSource.CHAT.name, since)
             }
-            .toMap()
+            val conversationsDeferred = async(Dispatchers.IO) { conversationDAO.countAll() }
+            val messagesDeferred = async(Dispatchers.IO) { messageNodeDAO.countAll() }
+            val launchDeferred = async { settingsStore.launchCountFlow.first() }
 
-        val totalConversations = conversationDAO.countAll()
-        val totalMessages = messageNodeDAO.countAll()
-        val launchCount = settingsStore.launchCountFlow.first()
+            val requestsPerDay = requestsDeferred.await()
+                .mapNotNull { entry ->
+                    runCatching { LocalDate.parse(entry.day) to entry.count }.getOrNull()
+                }
+                .toMap()
 
-        _stats.value = AppStats(
-            isLoading = false,
-            totalConversations = totalConversations,
-            totalMessages = totalMessages,
-            requestsPerDay = requestsPerDay,
-            launchCount = launchCount,
-        )
+            _stats.value = AppStats(
+                isLoading = false,
+                totalConversations = conversationsDeferred.await(),
+                totalMessages = messagesDeferred.await(),
+                requestsPerDay = requestsPerDay,
+                launchCount = launchDeferred.await(),
+            )
+        }
     }
 
     private fun loadUsage(range: UsageRange) {
@@ -135,29 +142,44 @@ class StatsVM(
             val zone = ZoneId.systemDefault()
             val startDate = range.days?.let { today.minusDays(it - 1L) }
             val since = startDate?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: 0L
-            // 用量流水包含标题、翻译等不落到消息里的请求，删掉的会话也还算在内
-            val totals = usageRecordDAO.getTotals(since)
             val byMonth = range.days == null
-            val buckets = usageRecordDAO.getTotalsByBucket(if (byMonth) "%Y-%m" else "%Y-%m-%d", since)
-            val points = if (byMonth) monthlyPoints(buckets, today) else dailyPoints(buckets, startDate!!, today)
-            val settings = settingsStore.awaitLoaded()
-            val models = usageRecordDAO.getTotalsByModel(since).map { usage ->
-                val model = usage.modelId
-                    ?.let { runCatching { Uuid.parse(it) }.getOrNull() }
-                    ?.let { settings.findModelById(it) }
-                ModelUsageItem(
-                    name = model?.displayName?.ifBlank { null } ?: model?.modelId ?: usage.modelName,
-                    totalTokens = usage.promptTokens + usage.completionTokens,
+
+            coroutineScope {
+                // 用量流水包含标题、翻译等不落到消息里的请求，删掉的会话也还算在内
+                val totalsDeferred = async(Dispatchers.IO) { usageRecordDAO.getTotals(since) }
+                val bucketsDeferred = async(Dispatchers.IO) {
+                    usageRecordDAO.getTotalsByBucket(if (byMonth) "%Y-%m" else "%Y-%m-%d", since)
+                }
+                val modelsDeferred = async(Dispatchers.IO) { usageRecordDAO.getTotalsByModel(since) }
+                val sourcesDeferred = async(Dispatchers.IO) { usageRecordDAO.getTotalsBySource(since) }
+                val settingsDeferred = async { settingsStore.awaitLoaded() }
+
+                val totals = totalsDeferred.await()
+                val buckets = bucketsDeferred.await()
+                val points = withContext(Dispatchers.Default) {
+                    if (byMonth) monthlyPoints(buckets, today) else dailyPoints(buckets, startDate!!, today)
+                }
+                val settings = settingsDeferred.await()
+                val models = withContext(Dispatchers.Default) {
+                    modelsDeferred.await().map { usage ->
+                        val model = usage.modelId
+                            ?.let { runCatching { Uuid.parse(it) }.getOrNull() }
+                            ?.let { settings.findModelById(it) }
+                        ModelUsageItem(
+                            name = model?.displayName?.ifBlank { null } ?: model?.modelId ?: usage.modelName,
+                            totalTokens = usage.promptTokens + usage.completionTokens,
+                        )
+                    }
+                }
+                _usage.value = UsageStats(
+                    range = range,
+                    totals = totals,
+                    points = points,
+                    byMonth = byMonth,
+                    models = models,
+                    sources = sourcesDeferred.await(),
                 )
             }
-            _usage.value = UsageStats(
-                range = range,
-                totals = totals,
-                points = points,
-                byMonth = byMonth,
-                models = models,
-                sources = usageRecordDAO.getTotalsBySource(since),
-            )
         }
     }
 

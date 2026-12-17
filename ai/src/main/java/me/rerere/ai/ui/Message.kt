@@ -33,6 +33,9 @@ data class UIMessage(
     val lastUsage: TokenUsage? = null,
     // 这条消息累计请求了多少次模型（多轮工具调用共用同一条消息）
     val stepCount: Int? = null,
+    // ACP 等适配器上报的当前上下文占用与上下文窗口大小（如 usage_update 的 used/size）
+    val contextTokenCount: Int? = null,
+    val contextWindowSize: Int? = null,
     val translation: String? = null,
     // 压缩检查点：此消息是它之前全部历史的摘要，组装请求时从最后一个检查点开始取
     val isContextCheckpoint: Boolean = false,
@@ -100,7 +103,7 @@ data class UIMessage(
     fun lastRequestUsage(): TokenUsage? = lastUsage ?: usage
 
     /** 最后一次请求结束时的上下文占用（prompt + completion） */
-    fun contextTokens(): Int? = lastRequestUsage()?.let { it.promptTokens + it.completionTokens }
+    fun contextTokens(): Int? = contextTokenCount ?: lastRequestUsage()?.let { it.promptTokens + it.completionTokens }
 
     /**
      * 用快照还原出一个只用于展示名称和图标的 [Model]

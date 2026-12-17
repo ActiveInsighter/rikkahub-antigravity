@@ -272,7 +272,7 @@ fun AgentDrawerContent(
                     },
                     onClick = {
                         onCloseDrawer()
-                        navController.navigate(Screen.Stats)
+                        navController.navigate(Screen.AgentStats)
                     },
                 )
 

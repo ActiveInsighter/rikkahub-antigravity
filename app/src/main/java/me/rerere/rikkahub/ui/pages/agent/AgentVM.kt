@@ -471,7 +471,6 @@ class AgentVM(
         }
         _errorMessage.value = when {
             session.value == null -> "请先连接 PocketBase 账号，再使用 $name。"
-            providerId == OPENCODE_PROVIDER_ID && images.isNotEmpty() -> "OpenCode DeepSeek 仅支持文本和 Markdown。"
             parts.any { it !is UIMessagePart.Text && it !is UIMessagePart.Image &&
                 !(it is UIMessagePart.Document && it.fileName.endsWith(".md", ignoreCase = true))
             } -> "$name 支持文本、图片和 Markdown 附件。"
