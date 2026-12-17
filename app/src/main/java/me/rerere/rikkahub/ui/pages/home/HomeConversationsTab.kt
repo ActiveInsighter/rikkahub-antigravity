@@ -11,17 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -31,15 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -48,6 +52,7 @@ import androidx.paging.compose.itemKey
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.BubbleChat
 import me.rerere.hugeicons.stroke.Delete01
+import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.Pin
 import me.rerere.hugeicons.stroke.PinOff
 import me.rerere.hugeicons.stroke.Refresh01
@@ -78,13 +83,14 @@ fun ConversationsTab(
     listState: LazyListState,
     contentPadding: PaddingValues,
     onClick: (Conversation) -> Unit,
+    onNewChat: () -> Unit,
     onTogglePinned: (Conversation) -> Unit,
     onRegenerateTitle: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
 ) {
     // 首次加载完成前不显示空状态，避免一闪而过
     if (conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.NotLoading) {
-        EmptyConversations(contentPadding)
+        EmptyConversations(contentPadding = contentPadding, onNewChat = onNewChat)
         return
     }
 
@@ -108,6 +114,7 @@ fun ConversationsTab(
                 is ConversationListItem.PinnedHeader -> GroupHeader(
                     label = stringResource(R.string.pinned_chats),
                     icon = HugeIcons.Pin,
+                    tint = MaterialTheme.colorScheme.primary,
                     first = index == 0,
                     modifier = Modifier.animateItem(),
                 )
@@ -144,9 +151,10 @@ private fun GroupHeader(
     first: Boolean,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Row(
-        modifier = modifier.padding(start = 16.dp, top = if (first) 4.dp else 16.dp, bottom = 4.dp),
+        modifier = modifier.padding(start = 20.dp, end = 16.dp, top = if (first) 6.dp else 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -154,14 +162,14 @@ private fun GroupHeader(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp),
+                tint = tint,
             )
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = tint,
         )
     }
 }
@@ -183,7 +191,11 @@ private fun ConversationRow(
     val assistantName = assistant?.name?.ifBlank { null }
         ?: stringResource(R.string.assistant_page_default_assistant)
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(16.dp)),
+    ) {
         ListItem(
             selected = selected,
             onClick = onClick,
@@ -220,7 +232,9 @@ private fun ConversationRow(
                             append(": ")
                         }
                         if (generating) {
-                            withStyle(SpanStyle(color = generatingColor)) { append(message) }
+                            withStyle(SpanStyle(color = generatingColor, fontWeight = FontWeight.Medium)) {
+                                append(message)
+                            }
                         } else {
                             append(message)
                         }
@@ -234,22 +248,35 @@ private fun ConversationRow(
                 )
             },
             trailingContent = {
-                Text(
-                    // 和分组依据保持一致：按创建时间排序时显示创建时间
-                    text = when (settings.displaySetting.conversationSortOrder) {
-                        ConversationSortOrder.CREATE_TIME -> conversation.createAt
-                        ConversationSortOrder.UPDATE_TIME -> conversation.updateAt
-                    }.toConversationTime(conversation.isPinned),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (conversation.isPinned) {
+                        Icon(
+                            imageVector = HugeIcons.Pin,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        // 和分组依据保持一致：按创建时间排序时显示创建时间
+                        text = when (settings.displaySetting.conversationSortOrder) {
+                            ConversationSortOrder.CREATE_TIME -> conversation.createAt
+                            ConversationSortOrder.UPDATE_TIME -> conversation.updateAt
+                        }.toConversationTime(conversation.isPinned),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             },
         ) {
             Text(
                 text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_message) },
                 style = MaterialTheme.typography.titleMedium,
                 // 正在回复的会话加粗，相当于 IM 里的未读
-                fontWeight = if (generating) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (generating) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -314,11 +341,15 @@ private fun ConversationMenu(
 }
 
 @Composable
-private fun EmptyConversations(contentPadding: PaddingValues) {
+private fun EmptyConversations(
+    contentPadding: PaddingValues,
+    onNewChat: () -> Unit,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(contentPadding),
+            .padding(contentPadding)
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -327,20 +358,21 @@ private fun EmptyConversations(contentPadding: PaddingValues) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(144.dp)
+                    .size(120.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer, MaterialShapes.Cookie9Sided.toShape()),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = HugeIcons.BubbleChat,
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(48.dp),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
             Text(
                 text = stringResource(R.string.chat_page_no_conversations),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = stringResource(R.string.home_page_empty_hint),
@@ -348,6 +380,15 @@ private fun EmptyConversations(contentPadding: PaddingValues) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            FilledTonalButton(onClick = onNewChat) {
+                Icon(
+                    imageVector = HugeIcons.MessageAdd01,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.history_page_new_conversation))
+            }
         }
     }
 }

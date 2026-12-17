@@ -1,18 +1,23 @@
 package me.rerere.rikkahub.ui.pages.home
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,17 +28,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +80,6 @@ import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.utils.navigateToChatPage
-import me.rerere.rikkahub.utils.plus
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import kotlin.uuid.Uuid
@@ -79,9 +90,6 @@ private enum class HomeTab(@StringRes val labelRes: Int, val icon: ImageVector) 
     Conversations(R.string.home_page_tab_conversations, HugeIcons.BubbleChat),
     Workflow(R.string.home_workflow, HugeIcons.GitFork),
 }
-
-// 内容底部给悬浮工具栏留出的高度，最后一行不会被挡住
-private val ToolbarClearance = 96.dp
 
 @Composable
 fun HomePage(vm: HomeVM = koinViewModel()) {
@@ -104,90 +112,45 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     val conversationListState = rememberLazyListState()
     val assistantGridState = rememberLazyGridState()
 
+    val newChat: () -> Unit = {
+        val only = settings.assistants.singleOrNull()
+        if (only != null) {
+            navigateToChatPage(navController, assistantId = only.id)
+        } else {
+            showAssistantPicker = true
+        }
+    }
+
+    BackHandler(
+        enabled = tab == HomeTab.Conversations && assistants && !showAssistantPicker && navController.currentChat == null,
+    ) {
+        assistants = false
+    }
+
+    val hasFab = tab == HomeTab.Conversations || tab == HomeTab.Agent
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            Column(modifier = Modifier.statusBarsPadding()) {
-                HomeSearchBar(
-                    settings = settings,
-                    onSearch = { navController.navigate(Screen.MessageSearch) },
-                    onProfile = { navController.navigate(Screen.Profile) },
-                )
-                SectionHeader(
-                    title = stringResource(if (tab == HomeTab.Conversations && assistants) R.string.home_page_tab_assistants else tab.labelRes),
-                    actions = {
-                        // 新建、排序、删除助手都在原来的助手管理页
-                        if (tab == HomeTab.Documents || tab == HomeTab.Agent) {
-                            val destination = if (tab == HomeTab.Documents) Screen.ExamDocsSettings else Screen.AgentSetting
-                            IconButton(onClick = { navController.navigate(destination) }) {
-                                Icon(HugeIcons.Settings03, stringResource(R.string.settings))
-                            }
-                        }
-                        if (tab == HomeTab.Conversations) {
-                            IconButton(onClick = { assistants = !assistants }) {
-                                if (assistants) {
-                                    Icon(HugeIcons.BubbleChat, stringResource(R.string.home_page_tab_conversations))
-                                } else {
-                                    Icon(HugeIcons.LookTop, stringResource(R.string.home_page_tab_assistants))
-                                }
-                            }
-                        }
-                        if (tab == HomeTab.Conversations && assistants) {
-                            IconButton(onClick = { navController.navigate(Screen.Assistant) }) {
-                                Icon(HugeIcons.UserSettings01, stringResource(R.string.assistant_page_title))
-                            }
-                        }
-                    },
-                )
-            }
-        },
-    ) { innerPadding ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val stacked = maxWidth < 304.dp && (tab == HomeTab.Agent || tab == HomeTab.Conversations)
-            val contentPadding = innerPadding + PaddingValues(bottom = if (stacked) 168.dp else ToolbarClearance)
-            val enterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            val exitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = { fadeIn(enterSpec) togetherWith fadeOut(exitSpec) },
-                label = "home_tab",
-            ) { current ->
-                tabStates.SaveableStateProvider(current.name) {
-                    when (current) {
-                        HomeTab.Documents -> DocumentsTab(contentPadding)
-                        HomeTab.Agent -> AgentTab(contentPadding, agents, activeIds, newAgent)
-                        HomeTab.Workflow -> WorkflowTab(contentPadding)
-                        HomeTab.Conversations -> if (!assistants) {
-                            ConversationsTab(
-                                conversations = vm.conversations.collectAsLazyPagingItems(),
-                                generatingIds = generatingIds,
-                                selectedId = selectedId,
-                                settings = settings,
-                                listState = conversationListState,
-                                contentPadding = contentPadding,
-                                onClick = { navigateToChatPage(navController, chatId = it.id) },
-                                onTogglePinned = vm::togglePinned,
-                                onRegenerateTitle = vm::regenerateTitle,
-                                onDelete = vm::deleteConversation,
-                            )
-                        } else {
-                            AssistantsTab(
-                                settings = settings,
-                                gridState = assistantGridState,
-                                contentPadding = contentPadding,
-                                onStartChat = { assistant ->
-                                    navigateToChatPage(navController, assistantId = assistant.id)
-                                },
-                                onEdit = { assistant ->
-                                    navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
-                                },
-                            )
-                        }
+            HomeTopBar(
+                tab = tab,
+                assistants = assistants,
+                settings = settings,
+                onProfile = { navController.navigate(Screen.Profile) },
+                onSearch = { navController.navigate(Screen.MessageSearch) },
+                onSwitchAssistants = { assistants = it },
+                onOpenSettings = {
+                    when (tab) {
+                        HomeTab.Documents -> navController.navigate(Screen.ExamDocsSettings)
+                        HomeTab.Agent -> navController.navigate(Screen.AgentSetting)
+                        HomeTab.Conversations -> if (assistants) navController.navigate(Screen.Assistant)
+                        HomeTab.Workflow -> Unit
                     }
-                }
-            }
-
-            HomeToolbar(
+                },
+            )
+        },
+        bottomBar = {
+            HomeNavigationBar(
                 selected = tab,
                 generatingCount = generatingIds.size,
                 activeCount = activeIds.size,
@@ -195,20 +158,76 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                     if (tab == it && it == HomeTab.Conversations) assistants = false
                     tab = it
                 },
-                onNewAgent = newAgent,
-                // 会话不按助手区分，新建前先选助手；只有一个助手时不用选
-                onNewChat = {
-                    val only = settings.assistants.singleOrNull()
-                    if (only != null) {
-                        navigateToChatPage(navController, assistantId = only.id)
-                    } else {
-                        showAssistantPicker = true
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = innerPadding.calculateBottomPadding() + FloatingToolbarDefaults.ScreenOffset),
             )
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = hasFab,
+                enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
+                exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+            ) {
+                val isChat = tab == HomeTab.Conversations
+                FloatingActionButton(
+                    onClick = if (isChat) newChat else newAgent,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Icon(
+                        imageVector = if (isChat) HugeIcons.MessageAdd01 else HugeIcons.Add01,
+                        contentDescription = stringResource(
+                            if (isChat) R.string.history_page_new_conversation else R.string.home_new_task
+                        ),
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        val contentPadding = PaddingValues(top = 4.dp, bottom = if (hasFab) 88.dp else 20.dp)
+        val enterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val exitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        AnimatedContent(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+            targetState = tab to (tab == HomeTab.Conversations && assistants),
+            transitionSpec = { fadeIn(enterSpec) togetherWith fadeOut(exitSpec) },
+            label = "home_tab",
+        ) { (current, showAssistants) ->
+            tabStates.SaveableStateProvider(if (showAssistants) "assistants" else current.name) {
+                when (current) {
+                    HomeTab.Documents -> DocumentsTab(contentPadding)
+                    HomeTab.Agent -> AgentTab(contentPadding, agents, activeIds, newAgent)
+                    HomeTab.Workflow -> WorkflowTab(contentPadding)
+                    HomeTab.Conversations -> if (!showAssistants) {
+                        ConversationsTab(
+                            conversations = vm.conversations.collectAsLazyPagingItems(),
+                            generatingIds = generatingIds,
+                            selectedId = selectedId,
+                            settings = settings,
+                            listState = conversationListState,
+                            contentPadding = contentPadding,
+                            onClick = { navigateToChatPage(navController, chatId = it.id) },
+                            onNewChat = newChat,
+                            onTogglePinned = vm::togglePinned,
+                            onRegenerateTitle = vm::regenerateTitle,
+                            onDelete = vm::deleteConversation,
+                        )
+                    } else {
+                        AssistantsTab(
+                            settings = settings,
+                            gridState = assistantGridState,
+                            contentPadding = contentPadding,
+                            onStartChat = { assistant ->
+                                navigateToChatPage(navController, assistantId = assistant.id)
+                            },
+                            onEdit = { assistant ->
+                                navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -224,152 +243,211 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     }
 }
 
-// 顶部的搜索栏：点击进入消息搜索页，右侧头像进入个人页
 @Composable
-private fun HomeSearchBar(
+private fun HomeTopBar(
+    tab: HomeTab,
+    assistants: Boolean,
     settings: Settings,
-    onSearch: () -> Unit,
     onProfile: () -> Unit,
+    onSearch: () -> Unit,
+    onSwitchAssistants: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val nickname = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
-    Surface(
-        onClick = onSearch,
-        shape = SearchBarDefaults.inputFieldShape,
-        color = SearchBarDefaults.colors().containerColor,
+    val titleRes = if (tab == HomeTab.Conversations && assistants) R.string.home_page_tab_assistants else tab.labelRes
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(SearchBarDefaults.InputFieldHeight),
+            .statusBarsPadding(),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = HugeIcons.Search01,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = stringResource(R.string.chat_page_search_chats),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            UIAvatar(
-                name = nickname,
-                value = settings.displaySetting.userAvatar,
+            Surface(
                 onClick = onProfile,
-                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .size(48.dp)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = nickname
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    UIAvatar(
+                        name = nickname,
+                        value = settings.displaySetting.userAvatar,
+                        onClick = onProfile,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            AnimatedContent(
+                targetState = titleRes,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = Modifier.weight(1f),
+                label = "home_title",
+            ) { res ->
+                Text(
+                    text = stringResource(res),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+
+            IconButton(onClick = onSearch) {
+                Icon(
+                    imageVector = HugeIcons.Search01,
+                    contentDescription = stringResource(R.string.chat_page_search_chats),
+                )
+            }
+
+            when (tab) {
+                HomeTab.Documents, HomeTab.Agent -> {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = HugeIcons.Settings03,
+                            contentDescription = stringResource(R.string.settings),
+                        )
+                    }
+                }
+                HomeTab.Conversations -> if (assistants) {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = HugeIcons.UserSettings01,
+                            contentDescription = stringResource(R.string.assistant_page_title),
+                        )
+                    }
+                }
+                HomeTab.Workflow -> Unit
+            }
+        }
+
+        if (tab == HomeTab.Conversations) {
+            ConversationModeSwitcher(
+                assistants = assistants,
+                onSwitch = onSwitchAssistants,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
         }
     }
 }
 
 @Composable
-private fun SectionHeader(
-    title: String,
-    actions: @Composable () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.weight(1f),
-        )
-        actions()
-    }
-}
-
-// 悬浮工具栏：只放 tab 图标，选中的图标底下是圆形高亮；新会话 FAB 挨在右边
-@Composable
-private fun HomeToolbar(
-    selected: HomeTab,
-    generatingCount: Int,
-    activeCount: Int,
-    onNewAgent: () -> Unit,
-    onSelect: (HomeTab) -> Unit,
-    onNewChat: () -> Unit,
+private fun ConversationModeSwitcher(
+    assistants: Boolean,
+    onSwitch: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        val colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            fabContainerColor = MaterialTheme.colorScheme.primary,
-            fabContentColor = MaterialTheme.colorScheme.onPrimary,
-        )
-        val tabs: @Composable () -> Unit = {
-            TabIcons(selected, generatingCount, activeCount, onSelect)
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        ToggleButton(
+            checked = !assistants,
+            onCheckedChange = { if (it) onSwitch(false) },
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+            colors = ToggleButtonDefaults.toggleButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(
+                imageVector = HugeIcons.BubbleChat,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.home_page_tab_conversations),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        if (selected == HomeTab.Conversations || selected == HomeTab.Agent) {
-            val chat = selected == HomeTab.Conversations
-            val action: @Composable () -> Unit = {
-                FloatingToolbarDefaults.StandardFloatingActionButton(
-                    onClick = if (chat) onNewChat else onNewAgent,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    if (chat) Icon(HugeIcons.MessageAdd01, stringResource(R.string.history_page_new_conversation))
-                    else Icon(HugeIcons.Add01, stringResource(R.string.home_new_task))
-                }
-            }
-            if (maxWidth >= 304.dp) {
-                HorizontalFloatingToolbar(expanded = true, colors = colors, floatingActionButton = action) { tabs() }
-            } else {
-                Column(horizontalAlignment = Alignment.End) {
-                    action()
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalFloatingToolbar(expanded = true, colors = colors) { tabs() }
-                }
-            }
-        } else {
-            HorizontalFloatingToolbar(expanded = true, colors = colors) { tabs() }
+        ToggleButton(
+            checked = assistants,
+            onCheckedChange = { if (it) onSwitch(true) },
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            colors = ToggleButtonDefaults.toggleButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(
+                imageVector = HugeIcons.LookTop,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.home_page_tab_assistants),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
-private fun TabIcons(
+private fun HomeNavigationBar(
     selected: HomeTab,
     generatingCount: Int,
     activeCount: Int,
     onSelect: (HomeTab) -> Unit,
 ) {
-    HomeTab.entries.forEach { item ->
-        IconToggleButton(
-            checked = item == selected,
-            onCheckedChange = { onSelect(item) },
-            shapes = IconButtonDefaults.toggleableShapes(shape = CircleShape, checkedShape = CircleShape),
-            colors = IconButtonDefaults.iconToggleButtonColors(
-                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-            modifier = Modifier.size(48.dp),
-        ) {
-            // 有会话正在回复时，会话图标上显示个数，相当于 IM 的未读角标
-            BadgedBox(
-                badge = {
-                    val count = when (item) {
-                        HomeTab.Conversations -> generatingCount
-                        HomeTab.Agent -> activeCount
-                        else -> 0
-                    }
-                    if (count > 0) {
-                        Badge { Text(count.toString()) }
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        HomeTab.entries.forEach { item ->
+            val label = stringResource(item.labelRes)
+            NavigationBarItem(
+                selected = item == selected,
+                onClick = { onSelect(item) },
+                icon = {
+                    BadgedBox(
+                        badge = {
+                            val count = when (item) {
+                                HomeTab.Conversations -> generatingCount
+                                HomeTab.Agent -> activeCount
+                                else -> 0
+                            }
+                            if (count > 0) {
+                                Badge { Text(count.toString()) }
+                            }
+                        },
+                    ) {
+                        Icon(item.icon, contentDescription = null)
                     }
                 },
-            ) {
-                Icon(item.icon, contentDescription = stringResource(item.labelRes))
-            }
+                label = {
+                    Text(
+                        text = label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
         }
     }
 }

@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.pages.home
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +22,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Edit03
+import me.rerere.hugeicons.stroke.LookTop
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findModelById
@@ -90,9 +95,9 @@ fun AssistantsTab(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = contentPadding + PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = contentPadding + PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (settings.assistantTags.isNotEmpty()) {
             item(key = "tags", span = { GridItemSpan(maxLineSpan) }, contentType = "tags") {
@@ -100,19 +105,55 @@ fun AssistantsTab(
                     settings = settings,
                     selectedTagIds = selectedTagIds,
                     onChange = { selectedTagIds = it },
-                    contentPadding = PaddingValues(bottom = 8.dp),
+                    contentPadding = PaddingValues(bottom = 4.dp),
                 )
             }
         }
 
-        items(assistants, key = { it.id }) { assistant ->
-            AssistantCard(
-                assistant = assistant,
-                settings = settings,
-                onClick = { onStartChat(assistant) },
-                onEdit = { onEdit(assistant) },
-                modifier = Modifier.animateItem(),
-            )
+        if (assistants.isEmpty()) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.LookTop,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.home_page_tab_assistants),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    if (selectedTagIds.isNotEmpty()) {
+                        FilledTonalButton(onClick = { selectedTagIds = emptyList() }) {
+                            Text(stringResource(R.string.clear))
+                        }
+                    }
+                }
+            }
+        } else {
+            items(assistants, key = { it.id }) { assistant ->
+                AssistantCard(
+                    assistant = assistant,
+                    settings = settings,
+                    isCurrent = assistant.id == settings.assistantId,
+                    onClick = { onStartChat(assistant) },
+                    onEdit = { onEdit(assistant) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
         }
     }
 }
@@ -153,6 +194,7 @@ internal fun AssistantTagFilter(
 private fun AssistantCard(
     assistant: Assistant,
     settings: Settings,
+    isCurrent: Boolean,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -166,7 +208,7 @@ private fun AssistantCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (pressed) 16.dp else 32.dp,
+        targetValue = if (pressed) 16.dp else 28.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
     )
 
@@ -174,7 +216,8 @@ private fun AssistantCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(corner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = if (isCurrent) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (isCurrent) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
         interactionSource = interactionSource,
     ) {
         Box {
@@ -189,7 +232,7 @@ private fun AssistantCard(
                     value = assistant.avatar,
                     shape = avatarShape,
                     onClick = onClick,
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier.size(84.dp),
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -208,6 +251,22 @@ private fun AssistantCard(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
+                if (isCurrent) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.assistant_page_current_assistant),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
+                }
             }
 
             FilledTonalIconButton(
@@ -215,10 +274,14 @@ private fun AssistantCard(
                 shapes = IconButtonDefaults.shapes(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(36.dp),
+                    .padding(8.dp)
+                    .size(40.dp),
             ) {
-                Icon(HugeIcons.Edit03, contentDescription = stringResource(R.string.edit) + " " + name, modifier = Modifier.size(18.dp))
+                Icon(
+                    imageVector = HugeIcons.Edit03,
+                    contentDescription = stringResource(R.string.edit) + " " + name,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
