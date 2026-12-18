@@ -58,20 +58,26 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
+import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
+import me.rerere.rikkahub.data.model.replaceRegexes
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
+import me.rerere.rikkahub.ui.components.richtext.MarkdownDocumentCache
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
@@ -385,6 +391,34 @@ private fun ChatListNormal(
             }
         }
 
+        // 后台预热最近消息的 Markdown AST 缓存，避免进入对话后首次上滑或来回滚动时在主线程同步解析卡顿
+        LaunchedEffect(conversation.id, conversation.messageNodes.size) {
+            val nodes = conversation.messageNodes
+            if (nodes.isEmpty()) return@LaunchedEffect
+            val endIndex = if (loadingState) (nodes.lastIndex - 1).coerceAtLeast(0) else nodes.lastIndex
+            val startIndex = (endIndex - 11).coerceAtLeast(0)
+            withContext(Dispatchers.Default) {
+                for (i in endIndex downTo startIndex) {
+                    val msg = nodes[i].currentMessage
+                    val scope = if (msg.role == MessageRole.USER) {
+                        AssistantAffectScope.USER
+                    } else {
+                        AssistantAffectScope.ASSISTANT
+                    }
+                    msg.parts.forEach { part ->
+                        if (part is UIMessagePart.Text && part.text.isNotEmpty()) {
+                            val transformed = part.text.replaceRegexes(
+                                assistant = assistant,
+                                scope = scope,
+                                visual = true,
+                            )
+                            MarkdownDocumentCache.getOrParse(transformed)
+                        }
+                    }
+                }
+            }
+        }
+
         ChatFontProvider(displaySetting = settings.displaySetting) {
             LazyColumn(
                 state = state,
@@ -403,7 +437,15 @@ private fun ChatListNormal(
                 itemsIndexed(
                     items = conversation.messageNodes,
                     key = { index, item -> item.id },
-                    contentType = { _, _ -> "message" },
+                    contentType = { _, node ->
+                        val msg = node.currentMessage
+                        when {
+                            msg.isContextCheckpoint -> "checkpoint"
+                            msg.role == MessageRole.USER && msg.isNoticeOnly -> "notice"
+                            msg.role == MessageRole.USER -> "user"
+                            else -> "assistant"
+                        }
+                    },
                 ) { index, node ->
                     Column(
                         modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,

@@ -72,12 +72,14 @@ import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalWorkspaceId
 import me.rerere.rikkahub.ui.modifier.onClick
 import me.rerere.rikkahub.ui.theme.JetbrainsMono
+import android.util.LruCache
 import me.rerere.bettertext.latex.LatexInline
 import me.rerere.bettertext.markdown.InlineDecoration
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.bettertext.markdown.MarkdownComponents
 import me.rerere.bettertext.markdown.MarkdownDocument
 import me.rerere.bettertext.markdown.MarkdownInline
+import me.rerere.bettertext.markdown.parseMarkdown
 import me.rerere.bettertext.markdown.plainText
 import me.rerere.bettertext.markdown.rememberMarkdownDocument
 import me.rerere.bettertext.text.BetterInline
@@ -140,6 +142,15 @@ private fun MarkdownPreview() {
     }
 }
 
+internal object MarkdownDocumentCache {
+    private val cache = LruCache<String, MarkdownDocument>(128)
+
+    fun getOrParse(content: String): MarkdownDocument {
+        cache.get(content)?.let { return it }
+        return parseMarkdown(content).also { cache.put(content, it) }
+    }
+}
+
 /**
  * 应用内使用的 Markdown：在通用的 [Markdown] 组件上接入代码高亮、图片预览、LaTeX 渲染、
  * 表格工具栏和搜索引用角标这些和应用相关的能力。
@@ -156,8 +167,13 @@ fun MarkdownBlock(
     onLinkClick: ((url: String) -> Unit)? = null,
     imageUrlResolver: ((String) -> String)? = null,
 ) {
+    val document = if (streaming) {
+        rememberMarkdownDocument(content, streaming = true)
+    } else {
+        remember(content) { MarkdownDocumentCache.getOrParse(content) }
+    }
     MarkdownBlock(
-        document = rememberMarkdownDocument(content, streaming = streaming),
+        document = document,
         modifier = modifier,
         style = style,
         onClickCitation = onClickCitation,

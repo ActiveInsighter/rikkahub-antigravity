@@ -2,11 +2,11 @@ package me.rerere.rikkahub.ui.components.richtext
 
 import android.content.ClipData
 import android.net.Uri
+import android.util.LruCache
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,16 +65,22 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import me.rerere.bettertext.highlight.HighlightTextColorPalette
+import me.rerere.bettertext.highlight.LocalCodeHighlighter
+import me.rerere.bettertext.highlight.MAX_HIGHLIGHTED_LENGTH
+import me.rerere.bettertext.highlight.buildHighlightText
 import me.rerere.bettertext.highlight.rememberHighlightedCode
 import me.rerere.bettertext.text.BetterText
 import me.rerere.hugeicons.HugeIcons
@@ -245,6 +252,7 @@ fun HighlightCodeBlock(
                                 autoWrap = autoWrap,
                                 showLineNumbers = showLineNumbers,
                                 scrollState = scrollState,
+                                completeCodeBlock = completeCodeBlock,
                             )
                         }
                     }
@@ -361,6 +369,70 @@ private fun CodeBlockWithLineNumbersWrapped(
     }
 }
 
+private data class HighlightCacheKey(
+    val code: String,
+    val language: String,
+    val darkMode: Boolean,
+)
+
+private object HighlightCodeCache {
+    val cache = LruCache<HighlightCacheKey, AnnotatedString>(96)
+}
+
+@Composable
+private fun rememberCachedHighlightedCode(
+    code: String,
+    language: String,
+    colorPalette: HighlightTextColorPalette,
+    completeCodeBlock: Boolean,
+): AnnotatedString {
+    if (!completeCodeBlock) {
+        return rememberHighlightedCode(code, language, colorPalette)
+    }
+    if (code.isEmpty() || code.length > MAX_HIGHLIGHTED_LENGTH) {
+        return remember(code) { AnnotatedString(code) }
+    }
+    val darkMode = LocalDarkMode.current
+    val key = remember(code, language, darkMode) { HighlightCacheKey(code, language, darkMode) }
+    val cached = remember(key) { HighlightCodeCache.cache.get(key) }
+    if (cached != null) return cached
+
+    val highlighter = LocalCodeHighlighter.current
+    if (code.length <= 300) {
+        return remember(key, highlighter, colorPalette) {
+            HighlightCodeCache.cache.get(key) ?: runCatching {
+                buildAnnotatedString {
+                    highlighter.highlight(code, language).forEach {
+                        buildHighlightText(it, colorPalette)
+                    }
+                }
+            }.getOrElse { AnnotatedString(code) }.also {
+                HighlightCodeCache.cache.put(key, it)
+            }
+        }
+    }
+
+    val highlighted by produceState(
+        initialValue = remember(code) { AnnotatedString(code) },
+        key1 = key,
+        key2 = highlighter,
+        key3 = colorPalette,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            HighlightCodeCache.cache.get(key) ?: runCatching {
+                buildAnnotatedString {
+                    highlighter.highlight(code, language).forEach {
+                        buildHighlightText(it, colorPalette)
+                    }
+                }
+            }.getOrElse { AnnotatedString(code) }.also {
+                HighlightCodeCache.cache.put(key, it)
+            }
+        }
+    }
+    return highlighted
+}
+
 @Composable
 private fun CodeBlockDefault(
     displayCode: String,
@@ -371,6 +443,7 @@ private fun CodeBlockDefault(
     autoWrap: Boolean,
     showLineNumbers: Boolean,
     scrollState: ScrollState,
+    completeCodeBlock: Boolean,
 ) {
     Row(
         modifier = Modifier.then(
@@ -381,32 +454,38 @@ private fun CodeBlockDefault(
             }
         )
     ) {
-        // 行号列
+        // 行号列：用单个 Text 渲染所有行号，避免百行代码创建上百个 Text 组合节点
         if (showLineNumbers) {
-            val lineNumberWidth = remember(displayLines.size) {
-                displayLines.size.toString().length
-            }
-            Column(
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                displayLines.forEachIndexed { index, _ ->
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                    )
+            val lineCount = displayLines.size
+            val lineNumbersText = remember(lineCount) {
+                val width = lineCount.toString().length
+                buildString(lineCount * (width + 1)) {
+                    for (i in 1..lineCount) {
+                        if (i > 1) append('\n')
+                        append(i.toString().padStart(width, ' '))
+                    }
                 }
             }
+            Text(
+                text = lineNumbersText,
+                fontSize = textStyle.fontSize,
+                lineHeight = textStyle.lineHeight,
+                fontFamily = JetbrainsMono,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                softWrap = false,
+                modifier = Modifier.padding(end = 8.dp),
+            )
         }
 
         // 代码列：在横向滚动里宽度不受限，不会折行；自动换行时按可用宽度折行
         SelectableContent {
             BetterText(
-                text = rememberHighlightedCode(displayCode, language, colorPalette),
-                modifier = Modifier.animateContentSize(),
+                text = rememberCachedHighlightedCode(
+                    code = displayCode,
+                    language = language,
+                    colorPalette = colorPalette,
+                    completeCodeBlock = completeCodeBlock,
+                ),
                 style = codeTextStyle(textStyle),
             )
         }

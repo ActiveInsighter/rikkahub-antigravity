@@ -945,6 +945,8 @@ class AgentRepository(
             var workingReply = placeholderMsg
             var workingConv = initialConv
             var lastDbFlushAt = SystemClock.elapsedRealtime()
+            var lastUiEmitAt = 0L
+            var lastEmittedPartsSize = -1
             try {
                 coroutineScope {
                     val checkpoints = Channel<Conversation>(Channel.CONFLATED)
@@ -965,14 +967,20 @@ class AgentRepository(
                         ) { reply ->
                             workingReply = reply
                             workingConv = workingConv.upsertMessage(nodeId, reply)
-                            _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                             val now = SystemClock.elapsedRealtime()
+                            val partsSize = reply.parts.size
+                            if (partsSize != lastEmittedPartsSize || now - lastUiEmitAt >= 40L) {
+                                _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
+                                lastUiEmitAt = now
+                                lastEmittedPartsSize = partsSize
+                            }
                             if (now - lastDbFlushAt >= 2_000L) {
                                 checkpoints.trySend(workingConv)
                                 lastDbFlushAt = now
                             }
                         }
                     } finally {
+                        _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                         checkpoints.close()
                     }
                 }

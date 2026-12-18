@@ -175,11 +175,7 @@ fun <T> ChainOfThought(
             shape = RoundedCornerShape(20.dp),
         ) {
             Column(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .animateContentSize(
-                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
-                    ),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
                 body()
             }
