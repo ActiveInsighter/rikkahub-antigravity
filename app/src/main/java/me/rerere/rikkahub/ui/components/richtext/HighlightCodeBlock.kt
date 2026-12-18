@@ -443,7 +443,7 @@ private fun CodeBlockDefault(
     autoWrap: Boolean,
     showLineNumbers: Boolean,
     scrollState: ScrollState,
-    completeCodeBlock: Boolean,
+    completeCodeBlock: Boolean = true,
 ) {
     Row(
         modifier = Modifier.then(
