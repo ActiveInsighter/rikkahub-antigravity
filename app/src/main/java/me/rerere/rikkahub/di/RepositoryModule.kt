@@ -144,6 +144,22 @@ val repositoryModule = module {
         me.rerere.rikkahub.data.agent.PocketBaseAgentRealtime(get())
     }
 
+    single {
+        me.rerere.rikkahub.data.remotedev.RemoteDevSettingsStore(get())
+    }
+
+    single {
+        me.rerere.rikkahub.data.remotedev.RemoteDevClient(get(), get())
+    }
+
+    single {
+        me.rerere.rikkahub.data.remotedev.RemoteDevRepository(get(), get(), get())
+    }
+
+    single {
+        me.rerere.rikkahub.data.remotedev.RemoteDevArtifactStore(get())
+    }
+
     single(createdAtStart = true) {
         me.rerere.rikkahub.data.agent.AgentRealtimeSync(get(), get(), get(), get())
     }

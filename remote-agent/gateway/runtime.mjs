@@ -5,6 +5,7 @@ import { Writable, Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { client, ndJsonStream, PROTOCOL_VERSION } from '@agentclientprotocol/sdk';
+import { readWorktreeBase, writeWorktreeBase } from './snapshot.mjs';
 
 const exec = promisify(execFile);
 
@@ -56,13 +57,23 @@ export async function worktree(config, key, sessionId, env, resumed) {
       await realpath(resolve(repo, await git(repo, env, ['rev-parse', '--git-common-dir'])))) {
       throw new RuntimeError('workspace_invalid');
     }
-    return cwd;
+    let baseSha = await readWorktreeBase(config.worktreeRoot, sessionId);
+    if (!baseSha) {
+      try {
+        baseSha = await git(repo, env, ['rev-parse', '--verify', (project.base || 'HEAD') + '^{commit}']);
+      } catch {
+        baseSha = await git(cwd, env, ['rev-parse', 'HEAD']);
+      }
+      await writeWorktreeBase(config.worktreeRoot, sessionId, baseSha);
+    }
+    return { cwd, baseSha };
   }
   if (resumed) throw new RuntimeError('workspace_missing');
   if (await stat(cwd).then(() => true, () => false)) throw new RuntimeError('workspace_invalid');
   const commit = await git(repo, env, ['rev-parse', '--verify', '--end-of-options', (project.base || 'HEAD') + '^{commit}']);
   await git(repo, env, ['-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--detach', cwd, commit]);
-  return cwd;
+  await writeWorktreeBase(config.worktreeRoot, sessionId, commit);
+  return { cwd, baseSha: commit };
 }
 
 function terminate(child, signal) {
@@ -158,5 +169,6 @@ export async function runAcp({
     terminate(child, 'SIGTERM');
     await Promise.race([close, sleep(700)]);
     terminate(child, 'SIGKILL');
+    await Promise.race([close, sleep(700)]);
   }
 }

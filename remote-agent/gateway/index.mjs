@@ -1,18 +1,39 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import { userInfo } from 'node:os';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { executionEnvironment, runAcp, RuntimeError, worktree } from './runtime.mjs';
+import { createTaskWatcher } from './watch.mjs';
+import { classifyStopReason } from './outcome.mjs';
+import { createWorkspaceLocks } from './locks.mjs';
+import { snapshotDiff, takeSnapshot } from './snapshot.mjs';
+import { runVerification } from './verification.mjs';
 
 import { prepareFiles, publishOutputs } from './artifacts.mjs';
 
 const config = JSON.parse(await readFile(process.argv[2], 'utf8'));
 const secret = process.env.RIKKA_GATEWAY_SECRET;
-if (!secret || !/^[a-z0-9]{15}$/.test(config.owner) || config.user !== userInfo().username ||
-  ![config.home, config.repositoryRoot, config.worktreeRoot].every(path => typeof path === 'string' && isAbsolute(path)) ||
+const gatewayToken = process.env.RIKKA_GATEWAY_TOKEN?.trim();
+const machineToken = process.env.RIKKA_MACHINE_TOKEN?.trim();
+const workspaceLocks = createWorkspaceLocks();
+const idleSweepSeconds = config.idleSweepSeconds ?? 60;
+const keepaliveCollection = config.keepaliveCollection === undefined ? 'aw_worker_ping' : config.keepaliveCollection;
+const snapshotRoot = typeof config.snapshotRoot === 'string'
+  ? config.snapshotRoot
+  : (typeof config.worktreeRoot === 'string' ? join(config.worktreeRoot, '.snapshots') : '');
+const runtimeVersion = typeof config.runtimeVersion === 'string' && config.runtimeVersion.trim()
+  ? config.runtimeVersion.trim() : '1.0.0';
+if (!secret || !gatewayToken || !machineToken || !/^[a-z0-9]{15}$/.test(config.owner) ||
+  !/^[a-z0-9]{15}$/.test(config.machineId || '') || config.user !== userInfo().username ||
+  ![config.home, config.repositoryRoot, config.worktreeRoot, snapshotRoot].every(path => typeof path === 'string' && isAbsolute(path)) ||
   typeof config.path !== 'string' || !Number.isSafeInteger(config.concurrency) ||
-  config.concurrency < 1 || config.concurrency > 8) {
+  config.concurrency < 1 || config.concurrency > 8 ||
+  (config.runtimeVersion !== undefined && (typeof config.runtimeVersion !== 'string' ||
+    !config.runtimeVersion.trim() || config.runtimeVersion.length > 64)) ||
+  !Number.isSafeInteger(idleSweepSeconds) || idleSweepSeconds < 1 || idleSweepSeconds > 3600 ||
+  !(keepaliveCollection === null ||
+    (typeof keepaliveCollection === 'string' && /^[A-Za-z0-9_]+$/.test(keepaliveCollection)))) {
   throw new Error('Invalid Gateway configuration or runtime user');
 }
 const shutdown = new AbortController();
@@ -22,7 +43,10 @@ process.once('SIGINT', () => shutdown.abort());
 async function store(operation, body) {
   const response = await fetch(new URL('/api/rikka/internal/remote/' + operation, config.pocketbaseUrl), {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
-    headers: { 'Content-Type': 'application/json', 'X-Rikka-Service': secret }, body: JSON.stringify(body),
+    headers: {
+      'Content-Type': 'application/json', 'X-Rikka-Service': secret,
+      'X-Rikka-Machine': config.machineId, 'X-Rikka-Machine-Token': machineToken,
+    }, body: JSON.stringify(body),
   });
   if (!response.ok) throw new RuntimeError('persistence_' + response.status);
   return response.json();
@@ -73,6 +97,17 @@ async function execute(claim, execution) {
       const result = await store('events', { ...auth, after: cursor, items }).catch(problem => {
         if (problem instanceof RuntimeError && problem.code !== 'persistence_500') throw problem;
         return store('events', { ...auth, after: cursor, items });
+      });
+      cursor = result.cursor;
+    });
+  };
+  const appendStatus = async (type, data) => {
+    await flush();
+    await serialized(async () => {
+      if (error) throw error;
+      const result = await store('events', { ...auth, after: cursor, items: [{ type, data }] }).catch(problem => {
+        if (problem instanceof RuntimeError && problem.code !== 'persistence_500') throw problem;
+        return store('events', { ...auth, after: cursor, items: [{ type, data }] });
       });
       cursor = result.cursor;
     });
@@ -143,6 +178,45 @@ async function execute(claim, execution) {
   let state = 'failed';
   let result;
   let directory;
+  let releaseWorkspace;
+  let stopReason = '';
+  let completionKind = '';
+  let verificationState = '';
+  let cwd = '';
+  let worktreeBase = '';
+  let startSnapshot = '';
+  let snapshotStartFailed = false;
+  let diffRecorded = false;
+  const recordDiff = async () => {
+    if (diffRecorded || !cwd) return;
+    diffRecorded = true;
+    if (!startSnapshot) {
+      if (snapshotStartFailed) {
+        try {
+          await appendStatus('diff', {
+            available: false, baseSha: worktreeBase, error: 'snapshot_start_failed',
+          });
+        } catch {}
+      }
+      return;
+    }
+    try {
+      const endSnapshot = await takeSnapshot({
+        root: snapshotRoot, sessionId: session.id, cwd, env, message: 'turn ' + task.id + ' end',
+      });
+      const diff = await snapshotDiff({ root: snapshotRoot, sessionId: session.id, from: startSnapshot, to: endSnapshot, env });
+      await appendStatus('diff', {
+        available: true, baseSha: worktreeBase, startSnapshot, endSnapshot, ...diff,
+      });
+    } catch (problem) {
+      console.warn('Workspace diff unavailable:', problem instanceof RuntimeError ? problem.code : (problem?.message || 'snapshot_failed'));
+      try {
+        await appendStatus('diff', {
+          available: false, baseSha: worktreeBase, startSnapshot, error: 'snapshot_failed',
+        });
+      } catch {}
+    }
+  };
   try {
     await check();
     heartbeat = (async () => {
@@ -156,7 +230,20 @@ async function execute(claim, execution) {
     });
     if (!profile || !isAbsolute(profile.command) || !Array.isArray(profile.args)) throw new RuntimeError('agent_disabled');
     signal.throwIfAborted();
-    const cwd = await worktree(config, workspaceKey, session.id, env, Boolean(nativeId));
+    releaseWorkspace = await workspaceLocks(session.id, signal);
+    signal.throwIfAborted();
+    const workspaceInfo = await worktree(config, workspaceKey, session.id, env, Boolean(nativeId));
+    cwd = workspaceInfo.cwd;
+    worktreeBase = workspaceInfo.baseSha;
+    signal.throwIfAborted();
+    try {
+      startSnapshot = await takeSnapshot({
+        root: snapshotRoot, sessionId: session.id, cwd, env, message: 'turn ' + task.id + ' start',
+      });
+    } catch (problem) {
+      snapshotStartFailed = true;
+      console.warn('Workspace snapshot start failed:', problem?.message || 'snapshot_failed');
+    }
     signal.throwIfAborted();
     const files = await prepareFiles(config, task, cwd, signal);
     directory = files.directory;
@@ -167,31 +254,57 @@ async function execute(claim, execution) {
       env, cwd, nativeId, signal, prompt: files.prompt, config: task.config,
       onSession: (id, options) => {
         const safeOptions = redact(options, env);
-        return store('session', { ...auth, nativeId: id, options: Array.isArray(safeOptions) ? safeOptions : [] });
+        return store('session', {
+          ...auth, nativeId: id, options: Array.isArray(safeOptions) ? safeOptions : [], runtimeVersion,
+        });
       },
       onUpdate: update, onPermission,
     });
-    if (response.stopReason === 'cancelled') state = 'canceled';
-    else if (response.stopReason === 'refusal') state = 'failed';
-    else {
-      if (task.files.outputs.length) {
-        await flush();
-        await publishOutputs(config, task, directory, signal, data => serialized(async () => {
-          const persisted = await store('events', { ...auth, after: cursor, items: [{ type: 'artifact', data }] });
-          cursor = persisted.cursor;
-        }));
+    const outcome = classifyStopReason(response.stopReason);
+    state = outcome.state;
+    stopReason = outcome.reason;
+    completionKind = outcome.completionKind;
+    if (Array.isArray(task.verification) && task.verification.length && state !== 'canceled' && !signal.aborted) {
+      try {
+        const verification = await runVerification({ specs: task.verification, cwd, env, signal });
+        verificationState = verification.state;
+        await appendStatus('verification', verification);
+      } catch (problem) {
+        verificationState = 'failed';
+        console.warn('Verification failed to record:', problem?.message || 'verification_failed');
+        try {
+          await appendStatus('verification', { state: 'failed', commands: [], error: 'verification_failed' });
+        } catch {}
       }
-      state = 'succeeded';
     }
-    result = { type: 'stop', data: { reason: response.stopReason } };
+    if (signal.aborted) {
+      throw new RuntimeError(shutdown.signal.aborted ? 'gateway_stopped'
+        : canceled.signal.aborted ? 'canceled' : 'turn_timeout');
+    }
+    if (state === 'succeeded' && task.files.outputs.length) {
+      await flush();
+      await publishOutputs(config, task, directory, signal, data => serialized(async () => {
+        const persisted = await store('events', { ...auth, after: cursor, items: [{ type: 'artifact', data }] });
+        cursor = persisted.cursor;
+      }));
+    }
+    result = { type: 'stop', data: {
+      reason: outcome.reason, completionKind: outcome.completionKind, retryable: outcome.retryable,
+    } };
   } catch (problem) {
+    if (!(problem instanceof RuntimeError)) console.warn('Unexpected Gateway execution error:', problem);
     if (shutdown.signal.aborted || error) state = 'interrupted';
     else if (canceled.signal.aborted) state = 'canceled';
+    else if (timeout.aborted) {
+      state = 'interrupted';
+      completionKind = 'interrupted';
+    }
     result = { type: 'error', data: { code: shutdown.signal.aborted ? 'gateway_stopped' :
       timeout.aborted ? 'turn_timeout' : state === 'canceled' ? 'canceled' :
       (problem instanceof RuntimeError ? problem.code : 'execution_failed') } };
   } finally {
     clearInterval(flushTimer);
+    await recordDiff();
     if (directory) await rm(directory, { recursive: true, force: true }).catch(() => {});
     canceled.abort();
     await heartbeat;
@@ -199,30 +312,96 @@ async function execute(claim, execution) {
     await flush().catch(() => {});
     if (error) {
       state = 'interrupted';
+      completionKind = 'interrupted';
       result = { type: 'error', data: { code: error.code === 'event_stream_limit' ? error.code : 'persistence_interrupted' } };
+    } else if (!completionKind) {
+      completionKind = state === 'canceled' ? 'canceled' : state === 'interrupted' ? 'interrupted' : 'error';
     }
-    const body = { ...auth, state, result };
-    await store('finish', body).catch(() => store('finish', body)).catch(() => {
+    const body = { ...auth, state, result, stopReason, completionKind, verificationState };
+    try {
+      await store('finish', body).catch(() => store('finish', body));
+    } catch {
       console.warn('Task finalization deferred to lease recovery', task.id);
-    });
+    }
+    try { releaseWorkspace?.(); } catch {}
   }
 }
 
 const running = new Set();
-while (!shutdown.signal.aborted) {
+let claiming = false;
+let pendingWake = null;
+let retryTimer = null;
+let failures = 0;
+
+function wake(reason = 'wake') {
+  if (shutdown.signal.aborted) return;
+  if (claiming) {
+    pendingWake ??= reason;
+    return;
+  }
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  void drain();
+}
+
+async function drain() {
+  if (claiming || shutdown.signal.aborted) return;
+  claiming = true;
+  pendingWake = null;
   try {
-    if (running.size < config.concurrency) {
-      const execution = randomUUID();
-      const claim = await store('claim', { owner: config.owner, execution });
-      if (claim.task) {
-        const work = execute(claim, execution).finally(() => running.delete(work));
+    for (;;) {
+      while (!shutdown.signal.aborted && running.size < config.concurrency) {
+        const execution = randomUUID();
+        const claim = await store('claim', {
+          owner: config.owner, execution,
+          machine: { version: runtimeVersion, concurrency: config.concurrency, agents: Object.keys(config.agents || {}) },
+        });
+        failures = 0;
+        if (!claim.task) break;
+        const work = execute(claim, execution).finally(() => {
+          running.delete(work);
+          wake('completed');
+        });
         running.add(work);
-        continue;
       }
+      if (pendingWake === null || shutdown.signal.aborted) break;
+      pendingWake = null;
     }
   } catch (error) {
+    failures = Math.min(failures + 1, 6);
     console.warn('Gateway claim failed:', error instanceof RuntimeError ? error.code : 'connection_error');
+    if (!shutdown.signal.aborted) {
+      const delay = Math.min(30_000, 1000 * 2 ** (failures - 1));
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        wake('retry');
+      }, delay);
+    }
+  } finally {
+    claiming = false;
+    if (pendingWake !== null && retryTimer === null && !shutdown.signal.aborted) {
+      const reason = pendingWake;
+      pendingWake = null;
+      queueMicrotask(() => wake(reason));
+    }
   }
-  await sleep(1000, undefined, { signal: shutdown.signal }).catch(() => {});
 }
+
+const watcher = createTaskWatcher({
+  baseUrl: config.pocketbaseUrl,
+  token: gatewayToken,
+  owner: config.owner,
+  keepaliveCollection,
+  onWake: (reason) => wake(reason),
+  signal: shutdown.signal,
+});
+const sweepTimer = setInterval(() => wake('safety'), idleSweepSeconds * 1000);
+shutdown.signal.addEventListener('abort', () => {
+  clearInterval(sweepTimer);
+  watcher.stop();
+}, { once: true });
+watcher.start();
+wake('startup');
 await Promise.allSettled(running);

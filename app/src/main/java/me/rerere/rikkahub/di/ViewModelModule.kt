@@ -157,6 +157,12 @@ val viewModelModule = module {
             workflowRepository = get(),
         )
     }
+    viewModel {
+        me.rerere.rikkahub.ui.pages.remotedev.RemoteDevVM(
+            repository = get(),
+            artifactStore = get(),
+        )
+    }
     viewModel { params ->
         me.rerere.rikkahub.ui.pages.examdocs.ExamDocsVM(
             initialUrl = params.getOrNull(),

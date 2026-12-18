@@ -41,17 +41,21 @@ async function streamEvents(request, env, path, headers, prefix) {
   const first = await load();
   if (!first.ok) return forward(first);
   let batch = await first.json();
+  let immediate = false;
   const deadline = Date.now() + 25000;
   const stream = new ReadableStream({
     async pull(controller) {
       if (request.signal.aborted || Date.now() >= deadline) return controller.close();
       try {
         if (!batch) {
-          await new Promise(resolve => setTimeout(resolve, 900));
+          // A full page means there is already a backlog; continue draining it
+          // without inserting the idle poll delay before every batch.
+          if (!immediate) await new Promise(resolve => setTimeout(resolve, 900));
           const response = await load();
           if (!response.ok) return controller.close();
           batch = await response.json();
         }
+        immediate = false;
         for (const item of batch.items) {
           controller.enqueue(encode.encode('id: ' + item.sequence + '\nevent: ' + item.type +
             '\ndata: ' + JSON.stringify(item.data) + '\n\n'));
@@ -60,6 +64,7 @@ async function streamEvents(request, env, path, headers, prefix) {
           JSON.stringify({ state: batch.state, done: batch.done }) + '\n\n'));
         after = batch.cursor;
         if (batch.done) return controller.close();
+        immediate = Array.isArray(batch.items) && batch.items.length >= 50;
         batch = null;
       } catch {
         controller.close();
@@ -147,7 +152,7 @@ async function handleRequest(request, env, ctx) {
   try {
     if (file) return await artifact(request, env, headers, file[1]);
     const path = url.pathname;
-    if (!/^\/v1\/(projects|sessions|tasks)(\/[a-zA-Z0-9_-]+)*$/.test(path)) {
+    if (!/^\/v1\/(machines|projects|sessions|tasks)(\/[a-zA-Z0-9_-]+)*$/.test(path)) {
       return apiError(404, 'Unknown endpoint');
     }
     const prefix = '/api/rikka/remote';
@@ -167,9 +172,9 @@ async function handleRequest(request, env, ctx) {
           const { value, done } = await reader.read();
           if (done) break;
           size += value.length;
-          if (size > 65536) {
+          if (size > 262144) {
             await reader.cancel();
-            return apiError(413, 'Request exceeds 64 KiB');
+            return apiError(413, 'Request exceeds 256 KiB');
           }
           body += decoder.decode(value, { stream: true });
         }

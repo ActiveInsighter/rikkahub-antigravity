@@ -20,6 +20,10 @@ const app = agent()
     const { sessionId, prompt } = params;
     const send = text => client.notify('session/update', { sessionId,
       update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } });
+    if (prompt[0].text === 'limit') {
+      await send('partial');
+      return { stopReason: 'max_tokens' };
+    }
     if (prompt[0].text === 'cancel' || prompt[0].text === 'restart') {
       await send('waiting');
       await setTimeout(40000, undefined, { signal });
@@ -34,6 +38,11 @@ const app = agent()
     if (prompt[0].text.startsWith('artifact')) {
       const match = /Uploaded input files: (.+)\nWrite requested output artifacts to: (.+)/.exec(prompt[0].text);
       await writeFile(match[2], await readFile(match[1]));
+    }
+    if (prompt[0].text === 'edit') {
+      const original = await readFile('AUTHORIZED.txt', 'utf8');
+      await writeFile('AUTHORIZED.txt', original.trimEnd() + '\nedited\n');
+      await writeFile('NEW.md', 'created by fixture\n');
     }
     const marker = await readFile('AUTHORIZED.txt', 'utf8');
     const git = execFileSync('/usr/bin/git', ['--version'], { encoding: 'utf8' }).trim();

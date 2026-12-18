@@ -118,21 +118,44 @@ test('Worker → PocketBase → Linux Gateway → ACP', {
     pbEnv.RIKKA_GATEWAY_OWNER = owner;
     pb = startPB();
     await wait(() => fetch(pbUrl + '/api/health').then(r => r.ok));
+    const machineToken = id();
+    const machine = await checked(pbUrl, '/api/collections/aw_remote_machines/records', {
+      token: admin, body: { owner, name: 'Primary test machine', token: machineToken, enabled: true },
+    });
     const project = await checked(pbUrl, '/api/collections/aw_remote_projects/records', {
       token: admin, body: { owner, name: 'Authorized test repository', workspaceKey: 'authorized',
         agents: ['fixture', ...Object.keys(real)], enabled: true },
     });
+    const binding = await checked(pbUrl, '/api/collections/aw_remote_project_bindings/records', {
+      token: admin, body: { owner, project: project.id, machine: machine.id, localRepoKey: 'authorized', enabled: true },
+    });
+    assert.equal(binding.enabled, true);
+    const secondMachineToken = id();
+    const secondMachine = await checked(pbUrl, '/api/collections/aw_remote_machines/records', {
+      token: admin, body: { owner, name: 'Secondary test machine', token: secondMachineToken, enabled: true },
+    });
+    await checked(pbUrl, '/api/collections/aw_remote_project_bindings/records', {
+      token: admin, body: { owner, project: project.id, machine: secondMachine.id, localRepoKey: 'authorized', enabled: true },
+    });
     assert.equal((await checked(pbUrl, '/api/rikka/remote/v1/projects', { token })).items[0].id, project.id);
+    const machineList = await checked(pbUrl, '/api/rikka/remote/v1/machines', { token });
+    assert.equal(machineList.items.some(item => item.id === machine.id &&
+      item.projects.some(entry => entry.projectId === project.id)), true);
     const configPath = join(root, 'gateway.json');
     await writeFile(configPath, JSON.stringify({
-      owner, user: userInfo().username, home: process.env.RIKKA_TEST_AGENT_HOME || homedir(), path: process.env.PATH,
+      owner, machineId: machine.id, user: userInfo().username,
+      home: process.env.RIKKA_TEST_AGENT_HOME || homedir(), path: process.env.PATH,
       repositoryRoot: repoRoot, worktreeRoot: join(root, 'worktrees'), pocketbaseUrl: pbUrl, artifactUrl: workerUrl,
       concurrency: 4, turnTimeoutSeconds: 120,
       agents: { fixture: { command: process.execPath, args: [join(here, 'test/fixture-agent.mjs')] }, ...real },
       projects: { authorized: { repository: repo } },
     }));
+    const machineHeaders = (record = machine, tokenValue = machineToken) => ({
+      'X-Rikka-Service': gatewaySecret, 'X-Rikka-Machine': record.id, 'X-Rikka-Machine-Token': tokenValue,
+    });
     const startGateway = () => start(process.execPath, [join(here, 'gateway/index.mjs'), configPath],
-      { env: { ...process.env, RIKKA_GATEWAY_SECRET: gatewaySecret, RIKKA_ARTIFACT_SECRET: artifactSecret } });
+      { env: { ...process.env, RIKKA_GATEWAY_SECRET: gatewaySecret, RIKKA_ARTIFACT_SECRET: artifactSecret,
+        RIKKA_GATEWAY_TOKEN: admin, RIKKA_MACHINE_TOKEN: machineToken } });
     let gateway = startGateway();
     const worker = start(wrangler, ['dev', '--local', '--test-scheduled', '--port', String(workerPort),
       '--ip', '127.0.0.1', '--persist-to', join(root, 'workerd'),
@@ -153,7 +176,12 @@ test('Worker → PocketBase → Linux Gateway → ACP', {
       body: { projectId: project.id, agent: 'fixture', title: 'unauthorized', requestKey: id() },
     })).status, 404);
     assert.equal((await call(workerUrl, '/v1/projects', { token: 'invalid' })).status, 401);
-    const session = async agent => request('/sessions', { projectId: project.id, agent, title: agent, requestKey: id() });
+    const session = async agent => request('/sessions', {
+      projectId: project.id, machineId: machine.id, agent, title: agent, requestKey: id(),
+    });
+    assert.equal((await call(workerUrl, '/v1/sessions', { token,
+      body: { projectId: project.id, agent: 'fixture', title: 'ambiguous', requestKey: id() },
+    })).status, 409);
     const s = await session('fixture');
     assert.equal((await call(workerUrl, '/v1/sessions/' + s.id, { token: other.token })).status, 404);
 
@@ -185,7 +213,18 @@ test('Worker → PocketBase → Linux Gateway → ACP', {
     await request('/tasks/' + first.id + '/approvals/' + approval.id, { optionId: 'yes' });
     const complete = await finish(first.id);
     assert.equal(complete.state, 'succeeded');
+    assert.equal((await task(first.id)).stopReason, 'end_turn');
+    assert.equal((await task(first.id)).completionKind, 'complete');
     assert.match(JSON.stringify(complete.items), new RegExp(marker + '; git version .*effort=high'));
+    const capabilities = await checked(workerUrl, '/v1/machines', { token });
+    const primary = capabilities.items.find(item => item.id === machine.id);
+    assert.equal(primary.runtimeVersion, '1.0.0');
+    assert.equal(primary.concurrency, 4);
+    assert.equal(primary.agents.includes('fixture'), true);
+    const firstDiff = await request('/tasks/' + first.id + '/diff');
+    assert.equal(firstDiff.available, true);
+    assert.equal(firstDiff.summary.fileCount, 0);
+    assert.equal(firstDiff.summary.files.length, 0);
     const resumed = await fetch(workerUrl + '/v1/tasks/' + first.id + '/events', {
       headers: { Authorization: 'Bearer ' + token, Accept: 'text/event-stream',
         'Last-Event-ID': String(complete.items[0].sequence) },
@@ -215,22 +254,56 @@ test('Worker → PocketBase → Linux Gateway → ACP', {
     await wait(async () => (await events(breakTask.id)).items.some(item => item.data?.content?.text === 'waiting'));
     await stop(gateway);
     assert.equal((await finish(breakTask.id)).state, 'interrupted');
+    const blocked = await call(workerUrl, '/v1/sessions/' + s.id + '/tasks',
+      { token, body: { prompt: 'while recovering', requestKey: id() } });
+    assert.equal(blocked.status, 409);
+    const cleared = await request('/sessions/' + s.id + '/recover', { confirm: true });
+    assert.equal(cleared.recoveryRequired, false);
     const orphan = await submit(s, 'orphaned process');
     await wait(async () => (await task(orphan.id)).state === 'queued');
+    const wrongMachineClaim = await checked(pbUrl, '/api/rikka/internal/remote/claim', {
+      headers: machineHeaders(secondMachine, secondMachineToken), body: { owner, execution: id() },
+    });
+    assert.equal(wrongMachineClaim.task, undefined);
+    assert.equal((await call(pbUrl, '/api/rikka/internal/remote/claim', {
+      headers: machineHeaders(machine, 'wrong-token'), body: { owner, execution: id() },
+    })).status, 403);
     const lostClaim = await checked(pbUrl, '/api/rikka/internal/remote/claim', {
-      headers: { 'X-Rikka-Service': gatewaySecret }, body: { owner, execution: id() },
+      headers: machineHeaders(), body: { owner, execution: id() },
     });
     assert.equal(lostClaim.task.id, orphan.id);
+    assert.equal((await call(pbUrl, '/api/rikka/internal/remote/events', {
+      headers: machineHeaders(secondMachine, secondMachineToken),
+      body: { id: orphan.id, execution: lostClaim.task.id, after: 0, items: [] },
+    })).status, 404);
+    assert.equal((await call(pbUrl, '/api/rikka/internal/remote/finish', {
+      headers: machineHeaders(secondMachine, secondMachineToken),
+      body: { id: orphan.id, execution: lostClaim.task.execution || 'wrong', state: 'succeeded' },
+    })).status, 404);
     await checked(pbUrl, '/api/collections/aw_remote_tasks/records/' + orphan.id, {
       token: admin, method: 'PATCH', body: { leaseUntil: 1 },
     });
+    const reconcile = await fetch(workerUrl + '/__scheduled');
+    assert.equal(reconcile.status, 200);
+    const reconciled = await finish(orphan.id);
+    assert.equal(reconciled.state, 'interrupted');
+    assert.equal(reconciled.items.at(-1).data.code, 'execution_interrupted');
+    assert.equal((await request('/sessions/' + s.id)).recoveryRequired, true);
+    await request('/sessions/' + s.id + '/recover', { confirm: true });
     gateway = startGateway();
-    const recovered = await finish(orphan.id);
-    assert.equal(recovered.state, 'interrupted');
-    assert.equal(recovered.items.at(-1).data.code, 'execution_interrupted');
     const retried = await request('/tasks/' + breakTask.id + '/retry', { requestKey: id(), runAt: Date.now() + 60000 });
     assert.equal(retried.retryOf, breakTask.id);
     await request('/tasks/' + retried.id + '/cancel', {});
+
+    const limitSession = await session('fixture');
+    const limitTask = await submit(limitSession, 'limit');
+    const limitResult = await finish(limitTask.id);
+    assert.equal(limitResult.state, 'interrupted');
+    assert.equal((await task(limitTask.id)).stopReason, 'max_tokens');
+    assert.equal((await task(limitTask.id)).completionKind, 'incomplete');
+    assert.equal((await request('/sessions/' + limitSession.id)).recoveryRequired, false);
+    const afterLimit = await submit(limitSession, 'after limit');
+    assert.equal((await finish(afterLimit.id)).state, 'succeeded');
 
     const artifact = workerUrl + '/v1/artifacts/' + id();
     const upload = await fetch(artifact, { method: 'PUT', headers: { Authorization: 'Bearer ' + token }, body: marker });
@@ -247,6 +320,49 @@ test('Worker → PocketBase → Linux Gateway → ACP', {
     assert.equal(await (await fetch(workerUrl + '/v1/artifacts/' + generated.id, {
       headers: { Authorization: 'Bearer ' + token },
     })).text(), marker);
+
+    const verificationSpec = [{
+      command: '/bin/sh', args: ['-lc', 'test -f NEW.md && grep -q edited AUTHORIZED.txt'], timeoutSeconds: 30,
+    }];
+    const editTask = await submit(s, 'edit', { verification: verificationSpec });
+    const editResult = await finish(editTask.id);
+    assert.equal(editResult.state, 'succeeded', JSON.stringify(editResult.items));
+    const editView = await task(editTask.id);
+    assert.equal(editView.verificationState, 'passed');
+    assert.deepEqual(editView.verification, verificationSpec);
+    const verificationEvent = editResult.items.find(item => item.type === 'verification');
+    assert.equal(verificationEvent.data.state, 'passed');
+    assert.equal(verificationEvent.data.commands.length, 1);
+    assert.equal(verificationEvent.data.commands[0].exitCode, 0);
+    const diffEvent = editResult.items.find(item => item.type === 'diff');
+    assert.equal(diffEvent.data.available, true);
+    assert.match(diffEvent.data.baseSha, /^[a-f0-9]{40}$/);
+    assert.match(diffEvent.data.startSnapshot, /^[a-f0-9]{40}$/);
+    assert.match(diffEvent.data.endSnapshot, /^[a-f0-9]{40}$/);
+    assert.deepEqual(diffEvent.data.summary.files.map(file => [file.path, file.status]), [
+      ['AUTHORIZED.txt', 'modified'],
+      ['NEW.md', 'added'],
+    ]);
+    assert.match(diffEvent.data.patch, /\+edited/);
+    const diffEndpoint = await request('/tasks/' + editTask.id + '/diff');
+    assert.equal(diffEndpoint.available, true);
+    assert.equal(diffEndpoint.taskId, editTask.id);
+    assert.equal(diffEndpoint.summary.fileCount, 2);
+    assert.match(diffEndpoint.patch, /NEW\.md/);
+
+    const failedVerification = await submit(s, 'noop', { verification: [{
+      command: '/bin/sh', args: ['-lc', 'echo boom >&2; exit 7'], timeoutSeconds: 10,
+    }] });
+    const failedResult = await finish(failedVerification.id);
+    assert.equal(failedResult.state, 'succeeded');
+    assert.equal((await task(failedVerification.id)).verificationState, 'failed');
+    const failedVerifyEvent = failedResult.items.find(item => item.type === 'verification');
+    assert.equal(failedVerifyEvent.data.state, 'failed');
+    assert.equal(failedVerifyEvent.data.commands[0].exitCode, 7);
+    assert.match(failedVerifyEvent.data.commands[0].stderr, /boom/);
+    const noDiff = failedResult.items.find(item => item.type === 'diff');
+    assert.equal(noDiff.data.available, true);
+    assert.equal(noDiff.data.summary.fileCount, 0);
 
     await Promise.all(Object.keys(real).map(agent => t.test(agent, async () => {
       const agentSession = await session(agent);
