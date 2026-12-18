@@ -18,6 +18,16 @@ class AgentModelCatalogTest {
     private val catalog = decodeCatalog("""{"version":1,"models":[{"id":"a","provider":"codex"}]}""")
 
     @Test
+    fun serverFiltersByProviderAndModelWithoutChangingDefaults() {
+        val supported = Model(modelId = "opencode-go/deepseek-v4.1-flash", type = ModelType.AGENT)
+        val all = providers + ProviderSetting.Google(
+            id = OPENCODE_PROVIDER_ID, enabled = true, models = listOf(local, supported),
+        )
+        assertEquals(all, AgentServer.parse(null).filterProviders(all))
+        assertEquals(listOf(supported), AgentServer.TENCENT.filterProviders(all).single().models)
+    }
+
+    @Test
     fun stableIdsAndThreadIsolation() {
         val all = providers.withCatalog(catalog)
         val remote = all.single().models.last()

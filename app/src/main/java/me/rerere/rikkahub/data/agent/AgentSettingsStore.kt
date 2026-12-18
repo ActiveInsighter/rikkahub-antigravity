@@ -137,6 +137,12 @@ class AgentSettingsStore(context: Context) {
         save(next)
     }
 
+    fun threadServer(id: Uuid) = AgentServer.parse(prefs.getString("server.$id", null))
+
+    fun setThreadServer(id: Uuid, server: AgentServer) {
+        if (threadServer(id) != server) prefs.edit { putString("server.$id", server.key) }
+    }
+
     fun threadModel(id: Uuid): Uuid? = prefs.getString("model.$id", null)?.let { Uuid.parse(it) }
 
     fun lastSelectedModel(): Uuid? = prefs.getString("lastSelectedModel", null)?.let { Uuid.parse(it) }

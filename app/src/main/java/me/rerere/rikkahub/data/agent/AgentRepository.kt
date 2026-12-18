@@ -79,6 +79,7 @@ class AgentRepository(
     private val appEventBus: AppEventBus,
     private val gatewayClient: AgentGatewayClient,
     private val application: Application,
+    private val settingsStore: AgentSettingsStore,
 ) {
     private val conversationDao = database.conversationDao()
     private val messageNodeDao = database.messageNodeDao()
@@ -236,6 +237,7 @@ class AgentRepository(
                 val fallbackId = PocketBaseAgentCloudClient.stableUuid("aw-agent:${thread.threadRoot}").toString()
                 val existing = conversationDao.getByRemoteThreadRoot(thread.threadRoot)
                     ?: conversationDao.getById(fallbackId)
+                settingsStore.setThreadServer(Uuid.parse(existing?.id ?: fallbackId), AgentServer.parse(thread.serverId))
                 val now = System.currentTimeMillis()
                 val created = existing?.createAt ?: remoteTime(thread.created, now)
                 val sameJob = existing?.remoteJobId == thread.jobId
@@ -380,6 +382,7 @@ class AgentRepository(
         title: String,
         model: String? = null,
         agentModel: String? = null,
+        serverId: String? = null,
         thinkingLevel: String? = null,
         systemPrompt: String? = null,
         initialHistory: List<RemoteHistoryTurn> = emptyList(),
@@ -405,6 +408,7 @@ class AgentRepository(
                             title = title,
                             modelOverride = model,
                             agentModelOverride = agentModel,
+                            serverId = serverId,
                             thinkingLevelOverride = thinkingLevel,
                             systemPromptOverride = systemPrompt,
                             initialHistory = initialHistory,

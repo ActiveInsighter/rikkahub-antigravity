@@ -68,6 +68,7 @@ data class RemoteAgentThread(
     val pinned: Boolean,
     val folderId: String? = null,
     val hasFolderIdField: Boolean = false,
+    val serverId: String = "gcp",
 )
 
 data class RemoteAgentFolder(
@@ -249,6 +250,7 @@ interface AgentCloudClient {
         title: String = "",
         modelOverride: String? = null,
         agentModelOverride: String? = null,
+        serverId: String? = null,
         thinkingLevelOverride: String? = null,
         systemPromptOverride: String? = null,
         initialHistory: List<RemoteHistoryTurn> = emptyList(),
@@ -322,7 +324,7 @@ class PocketBaseAgentCloudClient(
                     "perPage" to if (threadRoot == null) "100" else "1",
                     "sort" to "-created,-id",
                     "filter" to filter,
-                    "fields" to "id,title,status,created,updated,parentMessage,archived,threadRoot,pinned,folder_id",
+                    "fields" to "id,title,status,created,updated,parentMessage,archived,threadRoot,pinned,folder_id,serverId",
                 ),
                 token = session.token,
             ).jsonObject
@@ -344,6 +346,7 @@ class PocketBaseAgentCloudClient(
                     pinned = obj["pinned"]?.jsonPrimitive?.booleanOrNull ?: false,
                     folderId = obj.str("folder_id").trim().ifBlank { null },
                     hasFolderIdField = obj.containsKey("folder_id"),
+                    serverId = obj.str("serverId").ifBlank { "gcp" },
                 )
             }
             page++
@@ -423,6 +426,7 @@ class PocketBaseAgentCloudClient(
         title: String,
         modelOverride: String?,
         agentModelOverride: String?,
+        serverId: String?,
         thinkingLevelOverride: String?,
         systemPromptOverride: String?,
         initialHistory: List<RemoteHistoryTurn>,
@@ -441,6 +445,7 @@ class PocketBaseAgentCloudClient(
             title = title,
             modelOverride = modelOverride,
             agentModelOverride = agentModelOverride,
+            serverId = serverId,
             thinkingLevelOverride = thinkingLevelOverride,
             systemPromptOverride = systemPromptOverride,
             initialHistory = initialHistory,
@@ -1267,6 +1272,7 @@ class PocketBaseAgentCloudClient(
             title: String = "",
             modelOverride: String? = null,
             agentModelOverride: String? = null,
+            serverId: String? = null,
             thinkingLevelOverride: String? = null,
             systemPromptOverride: String? = null,
             initialHistory: List<RemoteHistoryTurn> = emptyList(),
@@ -1291,6 +1297,7 @@ class PocketBaseAgentCloudClient(
             return buildJsonObject {
                 put("id", jobId)
                 put("responseVersion", 1)
+                serverId?.let { put("serverId", it) }
                 put("title", title)
                 put("prompt", prompt)
                 put("systemPrompt", selectedSystemPrompt)

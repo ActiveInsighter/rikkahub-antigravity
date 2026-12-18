@@ -479,6 +479,9 @@ fun AgentPage(id: Uuid) {
                             ) {
                                 ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
                             }
+                        } else if (conversation.messageNodes.isEmpty() && !isGenerating) {
+                            val server by vm.server.collectAsStateWithLifecycle()
+                            AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
                         } else {
                             ChatList(
                                 innerPadding = innerPadding,

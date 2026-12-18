@@ -63,7 +63,7 @@ class AgentContinuationTest {
         }.build()
         val workflow = WorkflowRepository(instrumentation.context, http, JsonInstant)
         val repo = AgentRepository(db, PocketBaseAgentCloudClient(workflow), workflow,
-            koin.get<AppScope>(), events, AgentGatewayClient(http), app)
+            koin.get<AppScope>(), events, AgentGatewayClient(http), app, AgentSettingsStore(app))
         val received = mutableListOf<AppEvent.AgentJobFinished>()
         val listener = launch(start = CoroutineStart.UNDISPATCHED) {
             events.events.filterIsInstance<AppEvent.AgentJobFinished>().collect {

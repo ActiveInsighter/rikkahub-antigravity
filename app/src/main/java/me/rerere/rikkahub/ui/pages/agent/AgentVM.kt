@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.pages.agent
 
 import androidx.lifecycle.ViewModel
+import me.rerere.rikkahub.data.agent.AgentServer
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -205,8 +206,22 @@ class AgentVM(
     val uiSettings: StateFlow<AgentUiSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, settingsStore.current)
 
-    val providers = combine(globalSettingsStore.settingsFlow, catalog.entries) { settings, entries ->
-        settings.providers.withCatalog(entries)
+    private val _server = MutableStateFlow(settingsStore.threadServer(conversationId))
+    val server = _server.asStateFlow()
+
+    fun selectServer(next: AgentServer) {
+        if (isGenerating.value || conversation.value.messageNodes.isNotEmpty() || next == server.value) return
+        settingsStore.setThreadServer(conversationId, next)
+        _server.value = next
+        val available = next.filterProviders(globalSettingsStore.settingsFlow.value.providers.withCatalog(catalog.entries.value))
+        val model = resolveThreadModel(available, savedModel.value, null)
+            ?: available.firstOrNull { it.enabled && it.models.isNotEmpty() }?.models?.firstOrNull()
+        settingsStore.setThreadModel(conversationId, model?.id)
+        savedModel.value = model?.id
+    }
+
+    val providers = combine(globalSettingsStore.settingsFlow, catalog.entries, server) { settings, entries, target ->
+        target.filterProviders(settings.providers.withCatalog(entries))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val historicalModel = conversation.map { thread ->
@@ -276,6 +291,7 @@ class AgentVM(
                 if (_isInitialLoading.value && cached == null && localGen == null) {
                     savedModel.compareAndSet(null, settingsStore.lastSelectedModel())
                 }
+                if (cached != null) _server.value = settingsStore.threadServer(conversationId)
                 snapshot.value = cached
                 _isInitialLoading.value = false
             }
@@ -876,6 +892,7 @@ class AgentVM(
             title = title,
             model = modelName,
             agentModel = agentModel,
+            serverId = server.value.key.takeIf { parentMessageId == null && replacesMessageId == null },
             thinkingLevel = thinkingLevel,
             systemPrompt = systemPrompt,
             initialHistory = initialHistory,
