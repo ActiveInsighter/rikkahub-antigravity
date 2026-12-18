@@ -107,6 +107,7 @@ jobs:
           --tests me.rerere.rikkahub.data.model.ConversationLatestUserMessageTest
           --tests 'me.rerere.rikkahub.data.examdocs.*'
           --tests 'me.rerere.rikkahub.data.update.*'
+          --tests me.rerere.rikkahub.ui.components.message.ChatMarkdownCacheTest
           --tests me.rerere.rikkahub.ui.components.message.tools.ServerToolFormatterTest
           :app:assembleGithubDebug
           --no-daemon --max-workers=2
@@ -127,7 +128,7 @@ jobs:
           disable-animations: true
           script: >-
             ./gradlew :app:connectedGithubDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest,me.rerere.rikkahub.ui.pages.agent.AgentToolSheetTest
+            -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest,me.rerere.rikkahub.ui.pages.agent.AgentToolSheetTest,me.rerere.rikkahub.ui.pages.agent.AgentScrollTest
             --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
       - name: Verify APK signatures and prepare downloads
         run: |

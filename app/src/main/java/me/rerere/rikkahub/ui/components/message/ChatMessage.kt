@@ -82,7 +82,6 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.replaceRegexes
-import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.richtext.buildMarkdownPreviewHtml
@@ -357,14 +356,14 @@ private fun MessagePartsBlock(
             }
         }
     }
-    LaunchedEffect(settings.displaySetting) {
-        snapshotFlow { partsState }
-            .debounce(50.milliseconds)
-            .collect { parts ->
-                if (parts.isNotEmpty() && loading && settings.displaySetting.enableMessageGenerationHapticEffect) {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+    if (loading && settings.displaySetting.enableMessageGenerationHapticEffect) {
+        LaunchedEffect(hapticFeedback) {
+            snapshotFlow { partsState }
+                .debounce(50.milliseconds)
+                .collect { current ->
+                    if (current.isNotEmpty()) hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                 }
-            }
+        }
     }
 
     // Render parts in original order (group thinking/tool as chain-of-thought)
@@ -460,7 +459,7 @@ private fun MessagePartsBlock(
                                         .padding(start = 24.dp)
                                         .animateContentSize(),
                                 ) {
-                                    MarkdownBlock(
+                                    MessageMarkdown(
                                         content = part.text.replaceRegexes(
                                             assistant = assistant,
                                             scope = AssistantAffectScope.USER,
@@ -498,7 +497,7 @@ private fun MessagePartsBlock(
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
                                                     modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
                                                 ) {
-                                                    MarkdownBlock(
+                                                    MessageMarkdown(
                                                         content = paragraph,
                                                         streaming = streamingText && index == paragraphs.lastIndex,
                                                         onClickCitation = handleClickCitation,
@@ -508,7 +507,7 @@ private fun MessagePartsBlock(
                                         }
                                     }
                                 } else {
-                                    MarkdownBlock(
+                                    MessageMarkdown(
                                         content = part.text.replaceRegexes(
                                             assistant = assistant,
                                             scope = AssistantAffectScope.ASSISTANT,

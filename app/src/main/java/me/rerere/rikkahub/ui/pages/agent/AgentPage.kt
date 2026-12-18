@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -65,6 +68,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,6 +135,8 @@ import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
 import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.components.message.ChatMarkdownCache
+import me.rerere.rikkahub.ui.components.message.LocalChatMarkdownCache
 import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
@@ -144,6 +150,19 @@ import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberAgentListState(id: Uuid, messageCount: Int): LazyListState {
+    // History arrives asynchronously. Start at the trailing spacer on the first
+    // populated layout, without measuring the oldest turn or cancelling a drag.
+    return key(id, messageCount > 0) {
+        val window = remember {
+            LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f, isNonScrollCachingEnabled = true)
+        }
+        rememberLazyListState(cacheWindow = window, initialFirstVisibleItemIndex = messageCount)
+    }
+}
 
 @Composable
 fun AgentPage(id: Uuid) {
@@ -195,7 +214,7 @@ fun AgentPage(id: Uuid) {
         keyboardController?.hide()
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberAgentListState(id, conversation.messageNodes.size)
     val scrollMode = composedSettings.displaySetting.chatScrollMode
     val scrollAnchor = remember(id, scrollMode) {
         ChatScrollAnchorState(followReply = scrollMode == ChatScrollMode.FOLLOW_REPLY)
@@ -254,14 +273,6 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    var listInitialized by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, conversation.messageNodes.size) {
-        if (!listInitialized && conversation.messageNodes.isNotEmpty()) {
-            listState.requestScrollToItem(conversation.currentMessages.size + 5)
-            listInitialized = true
-        }
-    }
-
     var showAttachSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
@@ -296,7 +307,10 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    CompositionLocalProvider(LocalSettings provides composedSettings) {
+    CompositionLocalProvider(
+        LocalSettings provides composedSettings,
+        LocalChatMarkdownCache provides remember(id) { ChatMarkdownCache() },
+    ) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {

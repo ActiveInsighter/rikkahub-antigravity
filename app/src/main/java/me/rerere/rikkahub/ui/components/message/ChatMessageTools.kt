@@ -76,6 +76,7 @@ import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.components.message.tools.formatServerTool
+import me.rerere.rikkahub.ui.components.message.tools.serverToolSummary
 import me.rerere.rikkahub.ui.components.richtext.CodeBlockShape
 import me.rerere.rikkahub.ui.components.richtext.CodeHighlightText
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
@@ -109,7 +110,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
 ) {
     val compact = onOpen != null || style == ChainOfThoughtStyle.TEXT
     val loading = !tool.isFinished
-    val formatted = remember(tool) { formatServerTool(tool) }
+    val formatted = remember(tool, compact) { if (compact) serverToolSummary(tool) else formatServerTool(tool) }
     val failed = tool.status == ServerToolStatus.FAILED || formatted.isError
     val hasDetails = tool.input != null || tool.output != null ||
         formatted.inputSections.isNotEmpty() || formatted.outputSections.isNotEmpty()
