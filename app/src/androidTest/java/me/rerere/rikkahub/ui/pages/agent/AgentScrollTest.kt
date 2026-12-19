@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui.pages.agent
 
+import androidx.annotation.Keep
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@Keep
 @RunWith(AndroidJUnit4::class)
 class AgentScrollTest {
     @get:Rule
