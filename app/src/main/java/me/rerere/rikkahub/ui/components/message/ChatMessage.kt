@@ -82,7 +82,6 @@ import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.replaceRegexes
-import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
 import me.rerere.rikkahub.ui.components.richtext.buildMarkdownPreviewHtml
@@ -193,7 +192,9 @@ fun ChatMessage(
             LocalWorkspaceId provides assistant?.workspaceId?.toString(),
         ) {
             MessagePartsBlock(
-                onOpenServerTool = onOpenServerTool?.let { open -> { tool -> open(message, tool) } },
+                onOpenServerTool = remember(onOpenServerTool, message) {
+                    onOpenServerTool?.let { open -> { tool -> open(message, tool) } }
+                },
                 assistant = assistant,
                 role = message.role,
                 parts = message.parts,
@@ -357,14 +358,17 @@ private fun MessagePartsBlock(
             }
         }
     }
-    LaunchedEffect(settings.displaySetting) {
-        snapshotFlow { partsState }
-            .debounce(50.milliseconds)
-            .collect { parts ->
-                if (parts.isNotEmpty() && loading && settings.displaySetting.enableMessageGenerationHapticEffect) {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+    // 只有正在生成的消息才需要监听内容变化；历史消息不保留无用的 snapshotFlow 收集器。
+    if (loading && settings.displaySetting.enableMessageGenerationHapticEffect) {
+        LaunchedEffect(Unit) {
+            snapshotFlow { partsState }
+                .debounce(50.milliseconds)
+                .collect { current ->
+                    if (current.isNotEmpty()) {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                    }
                 }
-            }
+        }
     }
 
     // Render parts in original order (group thinking/tool as chain-of-thought)
@@ -390,6 +394,8 @@ private fun MessagePartsBlock(
                         collapsedVisibleCount = collapsedVisibleCount,
                         collapsedAdaptiveWidth = isReasoningOnlyBlock,
                         style = chainOfThoughtStyle,
+                        // 生成过程中步骤和文字不断变长，尺寸动画会每帧重新测量整条消息，只保留静态时的展开动画
+                        animateContentChanges = !loading,
                         collapsedSummary = if (isSingleStep) {
                             null
                         } else {
@@ -451,6 +457,13 @@ private fun MessagePartsBlock(
                         val streamingText = loading && block.index == parts.lastIndex
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
+                                val userContent = remember(part.text, assistant?.regexes) {
+                                    part.text.replaceRegexes(
+                                        assistant = assistant,
+                                        scope = AssistantAffectScope.USER,
+                                        visual = true,
+                                    )
+                                }
                                 ChatMessageBubble(
                                     role = role,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = settings.displaySetting.bubbleOpacity),
@@ -460,13 +473,9 @@ private fun MessagePartsBlock(
                                         .padding(start = 24.dp)
                                         .animateContentSize(),
                                 ) {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.USER,
-                                            visual = true,
-                                        ),
-                                        onClickCitation = handleClickCitation
+                                    MessageMarkdown(
+                                        content = userContent,
+                                        onClickCitation = handleClickCitation,
                                     )
                                 }
                             } else {
@@ -475,49 +484,49 @@ private fun MessagePartsBlock(
                                 }
                                 if (parsedDecision != null) {
                                     DecisionResultCard(parsed = parsedDecision)
-                                } else if (settings.displaySetting.showAssistantBubble) {
-                                    val content = part.text.replaceRegexes(
-                                        assistant = assistant,
-                                        scope = AssistantAffectScope.ASSISTANT,
-                                        visual = true,
-                                    )
-                                    val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
-                                    // 拆成多个气泡只影响显示，消息本身还是一条
-                                    val paragraphs = remember(content, splitByParagraph) {
-                                        if (splitByParagraph) {
-                                            splitMarkdownParagraphs(content).ifEmpty { listOf(content) }
-                                        } else {
-                                            listOf(content)
-                                        }
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        paragraphs.fastForEachIndexed { index, paragraph ->
-                                            key(index) {
-                                                ChatMessageBubble(
-                                                    role = role,
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
-                                                ) {
-                                                    MarkdownBlock(
-                                                        content = paragraph,
-                                                        streaming = streamingText && index == paragraphs.lastIndex,
-                                                        onClickCitation = handleClickCitation,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
                                 } else {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
+                                    val content = remember(part.text, assistant?.regexes) {
+                                        part.text.replaceRegexes(
                                             assistant = assistant,
                                             scope = AssistantAffectScope.ASSISTANT,
                                             visual = true,
-                                        ),
-                                        streaming = streamingText,
-                                        onClickCitation = handleClickCitation,
-                                        modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
-                                    )
+                                        )
+                                    }
+                                    if (settings.displaySetting.showAssistantBubble) {
+                                        val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
+                                        // 拆成多个气泡只影响显示，消息本身还是一条
+                                        val paragraphs = remember(content, splitByParagraph) {
+                                            if (splitByParagraph) {
+                                                splitMarkdownParagraphs(content).ifEmpty { listOf(content) }
+                                            } else {
+                                                listOf(content)
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            paragraphs.fastForEachIndexed { index, paragraph ->
+                                                key(index) {
+                                                    ChatMessageBubble(
+                                                        role = role,
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
+                                                        modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
+                                                    ) {
+                                                        MessageMarkdown(
+                                                            content = paragraph,
+                                                            streaming = streamingText && index == paragraphs.lastIndex,
+                                                            onClickCitation = handleClickCitation,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        MessageMarkdown(
+                                            content = content,
+                                            streaming = streamingText,
+                                            onClickCitation = handleClickCitation,
+                                            modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
+                                        )
+                                    }
                                 }
                             }
                         }

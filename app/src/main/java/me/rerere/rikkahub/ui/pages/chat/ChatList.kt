@@ -58,7 +58,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
@@ -72,6 +71,7 @@ import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
+import me.rerere.rikkahub.ui.components.message.PrefetchChatMarkdown
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
@@ -264,7 +264,6 @@ private fun ChatListNormal(
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
-    var isRecentScroll by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val activity = LocalActivity.current as? me.rerere.rikkahub.RouteActivity
     // 监听器只注册一次，设置和内边距要实时读：首次组合时设置可能还是 Settings.dummy()
@@ -373,17 +372,12 @@ private fun ChatListNormal(
             }
         }
 
-        // 判断最近是否滚动
-        LaunchedEffect(state.isScrollInProgress) {
-            if (state.isScrollInProgress) {
-                isRecentScroll = true
-                delay(1500)
-                isRecentScroll = false
-            } else {
-                delay(1500)
-                isRecentScroll = false
-            }
-        }
+        PrefetchChatMarkdown(
+            state = state,
+            nodes = conversation.messageNodes,
+            assistant = assistant,
+            splitBubbles = settings.displaySetting.showAssistantBubble && settings.displaySetting.splitAssistantBubbleByParagraph,
+        )
 
         ChatFontProvider(displaySetting = settings.displaySetting) {
             LazyColumn(
@@ -522,7 +516,7 @@ private fun ChatListNormal(
             // 完成选择
             ChatSelectionToolbar(
                 state = selectionState,
-                allIds = conversation.messageNodes.map { it.id },
+                allIds = if (selectionState.selecting) conversation.messageNodes.map { it.id } else emptyList(),
                 onConfirm = {
                     selectionState.selecting = false
                     if (conversation.messageNodes.any { it.id in selectedItems }) {
@@ -542,15 +536,18 @@ private fun ChatListNormal(
                     selectedItems.clear()
                 },
                 conversation = conversation,
-                selectedMessages = conversation.messageNodes.filter { it.id in selectedItems }
-                    .map { it.currentMessage }
+                selectedMessages = if (showExportSheet) {
+                    conversation.messageNodes.filter { it.id in selectedItems }.map { it.currentMessage }
+                } else {
+                    emptyList()
+                },
             )
 
             val captureProgress = LocalScrollCaptureInProgress.current
 
             // 消息快速跳转
             MessageJumper(
-                show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
+                enabled = settings.displaySetting.showMessageJumper && !captureProgress,
                 onLeft = settings.displaySetting.messageJumperOnLeft,
                 scope = scope,
                 state = state

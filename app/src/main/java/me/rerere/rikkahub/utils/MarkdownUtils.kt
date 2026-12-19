@@ -59,23 +59,41 @@ private fun StringBuilder.appendInlines(nodes: List<MarkdownInline>) {
     }
 }
 
+/**
+ * 从后往前查找最后一个整行加粗的文本（`**标题**`）并返回其中的内容。
+ *
+ * 思考内容在流式输出时会不断增长，这里直接倒序扫描原始字符串，不拆出整份行列表、
+ * 也不为每一行重新编译正则，避免在每次组合或计时刷新时产生大量临时对象。
+ */
 fun String.extractThinkingTitle(): String? {
-    // 按行分割文本
-    val lines = this.lines()
-
-    // 从后往前查找最后一个符合条件的加粗文本行
-    for (i in lines.indices.reversed()) {
-        val line = lines[i].trim()
-
-        // 检查是否为加粗格式且独占一整行
-        val boldPattern = Regex("^\\*\\*(.+?)\\*\\*$")
-        val match = boldPattern.find(line)
-
-        if (match != null) {
-            // 返回加粗标记内的文本内容
-            return match.groupValues[1].trim().takeUnless { it.isBlank() }
+    var end = length
+    while (true) {
+        var separator = -1
+        var index = end - 1
+        while (index >= 0) {
+            val c = this[index]
+            if (c == '\n' || c == '\r') {
+                separator = index
+                break
+            }
+            index--
+        }
+        var lineStart = separator + 1
+        var lineEnd = end
+        while (lineStart < lineEnd && this[lineStart].isWhitespace()) lineStart++
+        while (lineEnd > lineStart && this[lineEnd - 1].isWhitespace()) lineEnd--
+        if (lineEnd - lineStart >= 5 &&
+            this[lineStart] == '*' && this[lineStart + 1] == '*' &&
+            this[lineEnd - 1] == '*' && this[lineEnd - 2] == '*'
+        ) {
+            // 与 ^\*\*(.+?)\*\*$ 匹配整行的结果一致：首次遇到这样的行就返回，内容为空也返回 null
+            return substring(lineStart + 2, lineEnd - 2).trim().takeUnless { it.isBlank() }
+        }
+        if (separator < 0) return null
+        end = if (this[separator] == '\n' && separator > 0 && this[separator - 1] == '\r') {
+            separator - 1
+        } else {
+            separator
         }
     }
-
-    return null
 }

@@ -6,7 +6,6 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -245,6 +244,7 @@ fun HighlightCodeBlock(
                                 autoWrap = autoWrap,
                                 showLineNumbers = showLineNumbers,
                                 scrollState = scrollState,
+                                cacheable = completeCodeBlock,
                             )
                         }
                     }
@@ -371,6 +371,7 @@ private fun CodeBlockDefault(
     autoWrap: Boolean,
     showLineNumbers: Boolean,
     scrollState: ScrollState,
+    cacheable: Boolean = true,
 ) {
     Row(
         modifier = Modifier.then(
@@ -381,32 +382,38 @@ private fun CodeBlockDefault(
             }
         )
     ) {
-        // 行号列
+        // 行号列：用单个 Text 画全部行号，避免长代码创建上百个文本组合节点
         if (showLineNumbers) {
-            val lineNumberWidth = remember(displayLines.size) {
-                displayLines.size.toString().length
-            }
-            Column(
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                displayLines.forEachIndexed { index, _ ->
-                    Text(
-                        text = (index + 1).toString().padStart(lineNumberWidth, ' '),
-                        fontSize = textStyle.fontSize,
-                        lineHeight = textStyle.lineHeight,
-                        fontFamily = JetbrainsMono,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        softWrap = false,
-                    )
+            val lineCount = displayLines.size
+            val lineNumbersText = remember(lineCount) {
+                val width = lineCount.toString().length
+                buildString(lineCount * (width + 1)) {
+                    for (line in 1..lineCount) {
+                        if (line > 1) append('\n')
+                        append(line.toString().padStart(width, ' '))
+                    }
                 }
             }
+            Text(
+                text = lineNumbersText,
+                fontSize = textStyle.fontSize,
+                lineHeight = textStyle.lineHeight,
+                fontFamily = JetbrainsMono,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                softWrap = false,
+                modifier = Modifier.padding(end = 8.dp),
+            )
         }
 
         // 代码列：在横向滚动里宽度不受限，不会折行；自动换行时按可用宽度折行
         SelectableContent {
             BetterText(
-                text = rememberHighlightedCode(displayCode, language, colorPalette),
-                modifier = Modifier.animateContentSize(),
+                text = rememberCachedHighlightedCode(
+                    code = displayCode,
+                    language = language,
+                    colors = colorPalette,
+                    cacheable = cacheable,
+                ),
                 style = codeTextStyle(textStyle),
             )
         }

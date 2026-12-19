@@ -177,6 +177,66 @@ internal fun parseAgentTimings(raw: String?): AgentTimingsData? {
     }.getOrNull()
 }
 
+/**
+ * 只读取时间节点 JSON 顶层的 `totalSeconds`。
+ *
+ * 消息列表里的耗时角标在每条消息首次进入组合时都会调用它；完整解析含所有步骤的
+ * `agentTimingsJson` 并在主线程分组排序会拖慢滚动，这里只做一次单遍轻量扫描：
+ * 按嵌套深度找到顶层键后直接读取数值，不构建整棵 JSON 树。
+ */
+internal fun agentTimingTotalSeconds(raw: String?): Double? {
+    val text = raw?.takeIf { it.isNotBlank() } ?: return null
+    var depth = 0
+    var index = 0
+    val length = text.length
+    while (index < length) {
+        val c = text[index]
+        if (c == '"') {
+            val keyStart = index + 1
+            index++
+            while (index < length) {
+                val ch = text[index]
+                if (ch == '\\') {
+                    index += 2
+                    continue
+                }
+                if (ch == '"') break
+                index++
+            }
+            val keyEnd = index
+            index++
+            if (depth == 1 && keyEnd - keyStart == 12 && text.regionMatches(keyStart, "totalSeconds", 0, 12)) {
+                var cursor = index
+                while (cursor < length && text[cursor].isWhitespace()) cursor++
+                if (cursor < length && text[cursor] == ':') {
+                    cursor++
+                    while (cursor < length && text[cursor].isWhitespace()) cursor++
+                    val quoted = cursor < length && text[cursor] == '"'
+                    if (quoted) cursor++
+                    val valueStart = cursor
+                    while (cursor < length) {
+                        val ch = text[cursor]
+                        if (quoted) {
+                            if (ch == '"') break
+                        } else if (ch !in '0'..'9' && ch != '-' && ch != '+' && ch != '.' && ch != 'e' && ch != 'E') {
+                            break
+                        }
+                        cursor++
+                    }
+                    return text.substring(valueStart, cursor).toDoubleOrNull()?.takeIf { it.isFinite() }
+                }
+            }
+        } else {
+            when (c) {
+                '{', '[' -> depth++
+                '}', ']' -> depth--
+            }
+            index++
+        }
+    }
+    return null
+}
+
 private enum class AgentInsightTab(
     override val icon: ImageVector,
     private val title: String,
@@ -194,10 +254,12 @@ fun AgentMessageTimingBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val timings = remember(message.agentTimingsJson) { parseAgentTimings(message.agentTimingsJson) }
-    val label = remember(timings, message.generationTimeMs) {
+    val totalSeconds = remember(message.agentTimingsJson) {
+        agentTimingTotalSeconds(message.agentTimingsJson)
+    }
+    val label = remember(totalSeconds, message.generationTimeMs) {
         when {
-            timings?.totalSeconds != null -> formatSecondsLabel(timings.totalSeconds)
+            totalSeconds != null -> formatSecondsLabel(totalSeconds)
             message.generationTimeMs != null && message.generationTimeMs!! > 0L ->
                 formatSecondsLabel(message.generationTimeMs!! / 1000.0)
             else -> "执行详情"

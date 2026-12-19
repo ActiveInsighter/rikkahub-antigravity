@@ -179,12 +179,19 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
     }
 
     LaunchedEffect(this, listState) {
-        snapshotFlow { AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset()) }.collect { layout ->
-            val (info, index, lastIndex, offset) = layout
-            if (index < 0 || lastIndex < index) {
+        snapshotFlow {
+            // 普通历史滚动没有置顶消息：不要每帧订阅 layoutInfo 并分配 AnchorLayout。
+            if (anchorIndex < 0 || lastNodeIndex < anchorIndex) {
+                null
+            } else {
+                AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset())
+            }
+        }.collect { layout ->
+            if (layout == null) {
                 minHeight.intValue = 0
                 return@collect
             }
+            val (info, index, lastIndex, offset) = layout
             val height = info.lastNodeMinHeight(index, lastIndex, bottomKey, offset) ?: return@collect
             minHeight.intValue = height
             // 回复以外的内容变短（生成结束去掉加载行等）时列表会往回滚让末尾贴底，锚点被挤下去，这里按回原位。

@@ -86,6 +86,7 @@ fun <T> ChainOfThought(
     collapsedVisibleCount: Int = 4,
     collapsedAdaptiveWidth: Boolean = false,
     style: ChainOfThoughtStyle = ChainOfThoughtStyle.CARD,
+    animateContentChanges: Boolean = true,
     collapsedSummary: (@Composable () -> Unit)? = null,
     content: @Composable ChainOfThoughtScope.(T) -> Unit
 ) {
@@ -177,8 +178,14 @@ fun <T> ChainOfThought(
             Column(
                 modifier = Modifier
                     .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .animateContentSize(
-                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                    .then(
+                        if (animateContentChanges) {
+                            Modifier.animateContentSize(
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
+                            )
+                        } else {
+                            Modifier
+                        }
                     ),
             ) {
                 body()

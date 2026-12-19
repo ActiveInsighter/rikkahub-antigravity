@@ -46,7 +46,6 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.replaceRegexes
-import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
 import me.rerere.rikkahub.ui.components.richtext.SelectableContent
 import me.rerere.rikkahub.data.datastore.ChainOfThoughtStyle
 import me.rerere.rikkahub.ui.components.ui.ChainOfThoughtScope
@@ -179,16 +178,20 @@ private fun ReasoningContent(
                 }
             }
     ) {
+        val content = remember(reasoning.reasoning, assistant?.regexes) {
+            reasoning.reasoning.replaceRegexes(
+                assistant = assistant,
+                scope = AssistantAffectScope.ASSISTANT,
+                visual = true,
+            )
+        }
         val reasoningContent = @Composable {
-            MarkdownBlock(
-                content = reasoning.reasoning.replaceRegexes(
-                    assistant = assistant,
-                    scope = AssistantAffectScope.ASSISTANT,
-                    visual = true,
-                ),
-                style = reasoningTextStyle,
+            MessageMarkdown(
+                content = content,
+                onClickCitation = {},
                 streaming = loading,
                 modifier = Modifier.fillMaxSize(),
+                style = reasoningTextStyle,
             )
         }
         // Markdown 由 BetterText 渲染，要用它自己的选择容器；生成中也可以选择
@@ -212,7 +215,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
         reasoning = reasoning,
         previewWhileLoading = previewWhileLoading,
     )
-    val thinkingTitle = reasoning.reasoning.extractThinkingTitle()
+    val thinkingTitle = remember(reasoning.reasoning) { reasoning.reasoning.extractThinkingTitle() }
     val showThinkingTitle = loading && thinkingTitle != null
     val chatFontFamily = LocalTextStyle.current.fontFamily
 

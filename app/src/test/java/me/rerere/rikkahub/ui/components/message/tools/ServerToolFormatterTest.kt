@@ -13,6 +13,101 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerToolFormatterTest {
+    @Test
+    fun compactRowsLeaveLargePayloadsForTheSheet() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "large",
+            toolName = "bash",
+            input = buildJsonObject { put("command", "cat app.kt") },
+            output = buildJsonObject {
+                put("stdout", "val answer = 42".repeat(20000))
+                put("exitCode", 1)
+                put("durationMs", 251)
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val row = serverToolSummary(tool)
+        assertEquals(ServerToolCategory.FILE_READ, row.category)
+        assertTrue(row.isError)
+        assertEquals("251ms", row.stepDurationText)
+        assertTrue(row.inputSections.isEmpty())
+        assertTrue(row.outputSections.isEmpty())
+        assertNull(row.summaryCode)
+    }
+
+    @Test
+    fun compactEditRetainsCategoryWithoutGeneratingDiff() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "edit",
+            toolName = "Edit",
+            input = buildJsonObject {
+                put("old_string", "old")
+                put("new_string", "new")
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val row = serverToolSummary(tool)
+        assertEquals(ServerToolCategory.FILE_EDIT, row.category)
+        assertTrue(row.inputSections.isEmpty())
+        assertTrue(formatServerTool(tool).inputSections.any { it is ToolDetailSection.Diff })
+    }
+
+    @Test
+    fun compactSummaryMatchesFullFormatterForCategoryTitleAndFailure() {
+        val tools = listOf(
+            UIMessagePart.ServerTool(
+                toolCallId = "cmd",
+                toolName = "Bash",
+                input = buildJsonObject { put("command", "cat -n src/app.ts | head -n 20") },
+                output = buildJsonObject { put("exitCode", 0); put("duration_ms", 420); put("stdout", "1\tconst a = 1") },
+                status = ServerToolStatus.COMPLETED,
+            ),
+            UIMessagePart.ServerTool(
+                toolCallId = "mcp",
+                toolName = "mcp__github__get_issue",
+                input = buildJsonObject { put("repo", "x") },
+                output = buildJsonObject { put("is_error", true) },
+                status = ServerToolStatus.COMPLETED,
+            ),
+            UIMessagePart.ServerTool(
+                toolCallId = "todo",
+                toolName = "TodoWrite",
+                input = buildJsonObject { put("todos", buildJsonArray { add(JsonPrimitive("a")) }) },
+                status = ServerToolStatus.COMPLETED,
+            ),
+            UIMessagePart.ServerTool(
+                toolCallId = "codex-delete",
+                toolName = "fileChange",
+                input = buildJsonObject {
+                    put("changes", buildJsonArray {
+                        add(buildJsonObject { put("path", "old.kt"); put("kind", "delete") })
+                    })
+                },
+                status = ServerToolStatus.COMPLETED,
+            ),
+            UIMessagePart.ServerTool(
+                toolCallId = "failed",
+                toolName = "unknown_tool",
+                input = buildJsonObject { put("a", 1) },
+                output = buildJsonObject { put("error", "boom") },
+                status = ServerToolStatus.COMPLETED,
+            ),
+        )
+        for (tool in tools) {
+            val full = formatServerTool(tool)
+            val summary = serverToolSummary(tool)
+            assertEquals(full.category, summary.category)
+            assertEquals(full.stepDurationText, summary.stepDurationText)
+            assertEquals(full.isError, summary.isError)
+            // 折叠行标题按分类显示通用文案；MCP / 内置工具 / 通用工具直接沿用格式化标题
+            when (full.category) {
+                ServerToolCategory.MCP_CALL,
+                ServerToolCategory.BUILTIN_TOOL,
+                ServerToolCategory.GENERIC -> assertEquals(full.title, summary.title)
+                else -> assertTrue(summary.title.isNotBlank())
+            }
+        }
+    }
 
     @Test
     fun `formats codex commandExecution with bash command and exit code`() {

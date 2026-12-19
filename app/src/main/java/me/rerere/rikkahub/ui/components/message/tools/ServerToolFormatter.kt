@@ -129,52 +129,173 @@ private fun formatToolPayload(
     val rawDurationMs = extractDurationMs(outputObj, inputObj, metadata)
     val stepDurationText = formatStepDuration(rawDurationMs)
 
-    return when {
-        isMcpTool(rawToolName, normalizedKey, inputObj) ->
+    return when (toolCategory(rawToolName, normalizedKey, inputObj, outputObj)) {
+        ServerToolCategory.MCP_CALL ->
             formatMcpTool(rawToolName, inputObj, input, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in COMMAND_TOOLS ||
-            (inputObj?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine") != null &&
-                inputObj.firstString("code") == null) ->
+        ServerToolCategory.COMMAND_EXECUTION ->
             formatCommandTool(rawToolName, normalizedKey, inputObj, input, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in CODE_EXEC_TOOLS || inputObj?.firstString("code", "source") != null ->
+        ServerToolCategory.CODE_EXECUTION ->
             formatCodeExecutionTool(rawToolName, inputObj, input, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in FILE_READ_TOOLS ->
+        ServerToolCategory.FILE_READ ->
             formatFileReadTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in FILE_DELETE_TOOLS ->
+        ServerToolCategory.FILE_DELETE ->
             formatFileDeleteTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in FILE_WRITE_TOOLS ->
+        ServerToolCategory.FILE_ADD ->
             formatFileWriteTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in FILE_EDIT_TOOLS ||
-            outputObj?.get("changes") is JsonArray ||
-            inputObj?.get("changes") is JsonArray ||
-            inputObj?.get("edits") is JsonArray ||
-            inputObj?.get("ReplacementChunks") is JsonArray ||
-            inputObj?.firstString("diff", "patch") != null ||
-            (inputObj?.firstString("old_str", "old_string", "old_text", "TargetContent") != null &&
-                inputObj.firstString("new_str", "new_string", "new_text", "ReplacementContent") != null) ->
+        ServerToolCategory.FILE_EDIT ->
             formatFileEditTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in SEARCH_FILES_TOOLS ->
+        ServerToolCategory.SEARCH_FILES ->
             formatSearchFilesTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in WEB_SEARCH_TOOLS ->
+        ServerToolCategory.WEB_SEARCH ->
             formatWebSearchTool(rawToolName, inputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in URL_FETCH_TOOLS ->
+        ServerToolCategory.URL_FETCH ->
             formatUrlFetchTool(rawToolName, inputObj, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        normalizedKey in BUILTIN_TOOLS ->
+        ServerToolCategory.BUILTIN_TOOL ->
             formatBuiltinTool(rawToolName, normalizedKey, inputObj, input, outputObj, output, rawDurationMs, stepDurationText, isFailed, isLoading)
-
-        else ->
+        ServerToolCategory.GENERIC ->
             formatGenericTool(rawToolName, input, output, rawDurationMs, stepDurationText, isFailed, isLoading)
     }
+}
+
+private fun toolCategory(
+    rawToolName: String,
+    normalizedKey: String,
+    inputObj: JsonObject?,
+    outputObj: JsonObject?,
+): ServerToolCategory = when {
+    isMcpTool(rawToolName, normalizedKey, inputObj) ->
+        ServerToolCategory.MCP_CALL
+
+    normalizedKey in COMMAND_TOOLS ||
+        (inputObj?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine") != null &&
+            inputObj.firstString("code") == null) ->
+        ServerToolCategory.COMMAND_EXECUTION
+
+    normalizedKey in CODE_EXEC_TOOLS || inputObj?.firstString("code", "source") != null ->
+        ServerToolCategory.CODE_EXECUTION
+
+    normalizedKey in FILE_READ_TOOLS ->
+        ServerToolCategory.FILE_READ
+
+    normalizedKey in FILE_DELETE_TOOLS ->
+        ServerToolCategory.FILE_DELETE
+
+    normalizedKey in FILE_WRITE_TOOLS ->
+        ServerToolCategory.FILE_ADD
+
+    normalizedKey in FILE_EDIT_TOOLS ||
+        outputObj?.get("changes") is JsonArray ||
+        inputObj?.get("changes") is JsonArray ||
+        inputObj?.get("edits") is JsonArray ||
+        inputObj?.get("ReplacementChunks") is JsonArray ||
+        inputObj?.firstString("diff", "patch") != null ||
+        (inputObj?.firstString("old_str", "old_string", "old_text", "TargetContent") != null &&
+            inputObj.firstString("new_str", "new_string", "new_text", "ReplacementContent") != null) ->
+        ServerToolCategory.FILE_EDIT
+
+    normalizedKey in SEARCH_FILES_TOOLS ->
+        ServerToolCategory.SEARCH_FILES
+
+    normalizedKey in WEB_SEARCH_TOOLS ->
+        ServerToolCategory.WEB_SEARCH
+
+    normalizedKey in URL_FETCH_TOOLS ->
+        ServerToolCategory.URL_FETCH
+
+    normalizedKey in BUILTIN_TOOLS ->
+        ServerToolCategory.BUILTIN_TOOL
+
+    else ->
+        ServerToolCategory.GENERIC
+}
+
+private fun builtinTitle(rawToolName: String, normalizedKey: String, description: String?): String = when (normalizedKey) {
+    "agent", "task" -> description?.takeIf { it.length <= 36 }?.let { "子代理: $it" } ?: "调用子代理"
+    "todowrite", "todo_write", "update_plan" -> "更新任务计划"
+    "todoread", "todo_read" -> "读取任务计划"
+    "enterplanmode", "enter_plan_mode" -> "进入规划模式"
+    "exitplanmode", "exit_plan_mode" -> "提交规划方案"
+    "askuserquestion", "ask_user_question" -> "向用户提问"
+    "skill" -> description?.let { "加载技能: $it" } ?: "加载技能"
+    "slashcommand", "slash_command" -> "执行斜杠命令"
+    "command_status" -> "查看命令状态"
+    "send_command_input" -> "发送命令输入"
+    "bashoutput", "bash_output" -> "读取后台输出"
+    "killshell", "kill_shell" -> "终止后台终端"
+    "view_image", "imageview" -> "查看图片"
+    else -> "内置工具: $rawToolName"
+}
+
+private fun changeCategory(changes: List<JsonObject>, patch: String?): ServerToolCategory {
+    val changeKinds = changes.mapNotNull { extractChangeKind(it["kind"]) }
+    val patchKinds = detectPatchChangeKinds(patch)
+    return when {
+        changeKinds.isNotEmpty() && changeKinds.all { it == "add" } -> ServerToolCategory.FILE_ADD
+        changeKinds.isNotEmpty() && changeKinds.all { it == "delete" } -> ServerToolCategory.FILE_DELETE
+        patchKinds.isNotEmpty() && patchKinds.all { it == "add" } -> ServerToolCategory.FILE_ADD
+        patchKinds.isNotEmpty() && patchKinds.all { it == "delete" } -> ServerToolCategory.FILE_DELETE
+        else -> ServerToolCategory.FILE_EDIT
+    }
+}
+
+/**
+ * 折叠/紧凑的工具行只需要分类、标题、耗时和失败状态。
+ *
+ * 完整格式化会解开 JSON、推断语言、计算文件 diff 并生成全部详情区块，大输入输出时非常耗时。
+ * 列表测量与滚动时只调用这里，保留一大一小两个上限，把大块内容留给点开后的详情页在后台格式化。
+ */
+internal fun serverToolSummary(tool: UIMessagePart.ServerTool): FormattedServerTool {
+    val name = tool.toolName
+    val key = normalizeToolKey(tool.metadata?.firstString("providerType") ?: name)
+    // 部分提供方把入参/出参编码成 JSON 字符串；超大文本不在行内展开。
+    fun fields(value: JsonElement?): JsonObject? = when (value) {
+        is JsonObject -> value
+        is JsonPrimitive -> if (value.content.length <= 8192) unwrapJsonElement(value) as? JsonObject else null
+        else -> null
+    }
+    val input = fields(tool.input)
+    val output = fields(tool.output)
+    val kind = toolCategory(name, key, input, output)
+    val category = when (kind) {
+        ServerToolCategory.COMMAND_EXECUTION -> {
+            val command = input?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine", "script", "input")
+            val path = extractReadTargetFromActions(input, output)
+                ?: extractReadPathFromBashCommand(command?.takeIf { it.length <= 4096 })
+            if (path != null) ServerToolCategory.FILE_READ else kind
+        }
+        ServerToolCategory.FILE_EDIT -> {
+            val changes = output?.get("changes") as? JsonArray ?: input?.get("changes") as? JsonArray
+            val patch = input?.firstString("diff", "patch") ?: output?.firstString("diff", "patch")
+            changeCategory(changes.orEmpty().filterIsInstance<JsonObject>(), patch?.takeIf { it.length <= 8192 })
+        }
+        else -> kind
+    }
+    val title = when (kind) {
+        ServerToolCategory.BUILTIN_TOOL -> builtinTitle(name, key, input?.firstString("description", "prompt", "skill"))
+        ServerToolCategory.MCP_CALL -> {
+            val (parsedServer, parsedTool) = parseMcpNames(name)
+            val server = input?.firstString("server", "server_name", "mcp_server") ?: parsedServer
+            val method = input?.firstString("tool", "tool_name", "name") ?: parsedTool ?: name
+            if (server.isNullOrBlank()) "MCP: $method" else "MCP: $server / $method"
+        }
+        else -> name.ifBlank { "工具调用" }
+    }
+    val failed = when (kind) {
+        ServerToolCategory.COMMAND_EXECUTION, ServerToolCategory.CODE_EXECUTION -> {
+            val code = output?.firstString("exitCode", "exit_code", "return_code", "returncode", "status_code")
+            val outcome = output?.firstString("outcome", "status").orEmpty()
+            (code != null && code != "0") || outcome.contains("FAIL", ignoreCase = true) || outcome.contains("ERROR", ignoreCase = true)
+        }
+        else -> output?.firstString("error", "error_message") != null ||
+            output?.bool("isError") == true ||
+            output?.bool("is_error") == true
+    }
+    return FormattedServerTool(
+        category = category,
+        title = title,
+        stepDurationText = formatStepDuration(extractDurationMs(output, input, tool.metadata)),
+        isError = failed || tool.status == ServerToolStatus.FAILED,
+    )
 }
 
 private fun formatCommandTool(
@@ -639,15 +760,7 @@ private fun formatFileEditTool(
         .mapNotNull { it as? JsonObject }
 
     // 识别 Codex fileChange / apply_patch 的增/删/改类型
-    val changeKinds = changes.mapNotNull { extractChangeKind(it["kind"]) }
-    val patchKinds = detectPatchChangeKinds(computedDiff ?: outputDiff)
-    val resolvedCategory = when {
-        changeKinds.isNotEmpty() && changeKinds.all { it == "add" } -> ServerToolCategory.FILE_ADD
-        changeKinds.isNotEmpty() && changeKinds.all { it == "delete" } -> ServerToolCategory.FILE_DELETE
-        patchKinds.isNotEmpty() && patchKinds.all { it == "add" } -> ServerToolCategory.FILE_ADD
-        patchKinds.isNotEmpty() && patchKinds.all { it == "delete" } -> ServerToolCategory.FILE_DELETE
-        else -> ServerToolCategory.FILE_EDIT
-    }
+    val resolvedCategory = changeCategory(changes, computedDiff ?: outputDiff)
 
     val errorMsg = outputObj?.firstString("error", "error_message")
     val message = outputObj?.firstString("message", "status", "result")
@@ -932,7 +1045,8 @@ private fun formatMcpTool(
     }
 
     val errorMsg = outputObj?.firstString("error", "error_message")
-    val errorState = isFailed || !errorMsg.isNullOrBlank() || outputObj?.bool("isError") == true
+    val errorState = isFailed || !errorMsg.isNullOrBlank() ||
+        outputObj?.bool("isError") == true || outputObj?.bool("is_error") == true
 
     val resultElement = outputObj?.get("result")?.let(::unwrapJsonElement)
         ?: outputObj?.get("content")?.let(::unwrapJsonElement)
@@ -986,22 +1100,7 @@ private fun formatBuiltinTool(
     isLoading: Boolean,
 ): FormattedServerTool {
     val description = inputObj?.firstString("description", "prompt", "skill", "command_id", "CommandId")
-    val title = when (normalizedKey) {
-        "agent", "task" -> description?.takeIf { it.length <= 36 }?.let { "子代理: $it" } ?: "调用子代理"
-        "todowrite", "todo_write", "update_plan" -> "更新任务计划"
-        "todoread", "todo_read" -> "读取任务计划"
-        "enterplanmode", "enter_plan_mode" -> "进入规划模式"
-        "exitplanmode", "exit_plan_mode" -> "提交规划方案"
-        "askuserquestion", "ask_user_question" -> "向用户提问"
-        "skill" -> description?.let { "加载技能: $it" } ?: "加载技能"
-        "slashcommand", "slash_command" -> "执行斜杠命令"
-        "command_status" -> "查看命令状态"
-        "send_command_input" -> "发送命令输入"
-        "bashoutput", "bash_output" -> "读取后台输出"
-        "killshell", "kill_shell" -> "终止后台终端"
-        "view_image", "imageview" -> "查看图片"
-        else -> "内置工具: $rawToolName"
-    }
+    val title = builtinTitle(rawToolName, normalizedKey, description)
 
     val inputSections = if (rawInput != null) extractGenericSections(rawInput) else emptyList()
     val outputSections = if (rawOutput != null) extractGenericSections(rawOutput) else emptyList()
@@ -1033,15 +1132,20 @@ private fun formatGenericTool(
     val firstCode = inputSections.filterIsInstance<ToolDetailSection.Code>().firstOrNull()
         ?: outputSections.filterIsInstance<ToolDetailSection.Code>().firstOrNull()
     val firstMeta = inputSections.filterIsInstance<ToolDetailSection.Metadata>().firstOrNull()?.items?.firstOrNull()
+    val outputObj = output as? JsonObject
+    val errorState = isFailed ||
+        outputObj?.firstString("error", "error_message") != null ||
+        outputObj?.bool("isError") == true ||
+        outputObj?.bool("is_error") == true
 
     return FormattedServerTool(
         category = ServerToolCategory.GENERIC,
         title = rawToolName.ifBlank { "工具调用" },
         subtitle = firstMeta?.let { "${it.first}: ${it.second}" }
             ?: firstCode?.code?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim(),
-        statusText = buildStatusSummary(isLoading = isLoading, isError = isFailed, durationMs = durationMs),
+        statusText = buildStatusSummary(isLoading = isLoading, isError = errorState, durationMs = durationMs),
         stepDurationText = stepDurationText,
-        isError = isFailed,
+        isError = errorState,
         inputSections = inputSections,
         outputSections = outputSections,
     )

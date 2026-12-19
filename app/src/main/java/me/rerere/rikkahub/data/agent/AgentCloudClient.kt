@@ -296,6 +296,37 @@ interface AgentCloudClient {
     ): UIMessage
 }
 
+/**
+ * 复用上一次同步中内容未变的消息/内容块对象。
+ *
+ * 轮询同步每次都会从网络 JSON 重新构建整条助手消息；旧对象全部换成新实例后，Compose 判断
+ * 参数是否变化、remember 键是否相等时都要在主线程上深度比较大段工具输入输出。这里在后台
+ * 同步线程里完成比较并保留相同内容的旧实例，未变化时甚至返回原 [UIMessage] 本身。
+ */
+internal fun reuseUnchangedParts(previous: UIMessage?, fresh: UIMessage): UIMessage {
+    if (previous == null) return fresh
+    val oldParts = previous.parts
+    val newParts = fresh.parts
+    var allPartsReused = oldParts.size == newParts.size
+    val mergedParts = ArrayList<UIMessagePart>(newParts.size)
+    for (index in newParts.indices) {
+        val part = newParts[index]
+        val old = oldParts.getOrNull(index)
+        if (old != null && (old === part || old == part)) {
+            mergedParts.add(old)
+        } else {
+            allPartsReused = false
+            mergedParts.add(part)
+        }
+    }
+    val merged = if (mergedParts.indices.all { mergedParts[it] === newParts[it] }) {
+        fresh
+    } else {
+        fresh.copy(parts = mergedParts)
+    }
+    return if (allPartsReused && merged == previous) previous else merged
+}
+
 class PocketBaseAgentCloudClient(
     private val workflowRepository: WorkflowRepository,
 ) : AgentCloudClient {
@@ -395,8 +426,10 @@ class PocketBaseAgentCloudClient(
 
         val nodes = if (cached != null) {
             val assistantNode = cached.messageNodes.last()
+            val previousMessage = assistantNode.currentMessage
+            val freshMessage = buildAssistantUIMessage(assistantNode.currentMessage.id, job, message, parts)
             cached.messageNodes.dropLast(1) + assistantNode.copy(
-                messages = listOf(buildAssistantUIMessage(assistantNode.currentMessage.id, job, message, parts)),
+                messages = listOf(reuseUnchangedParts(previousMessage, freshMessage)),
             )
         } else {
             val ancestors = fetchAncestors(session, job)

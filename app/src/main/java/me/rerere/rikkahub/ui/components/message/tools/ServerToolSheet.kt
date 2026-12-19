@@ -14,10 +14,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import me.rerere.ai.ui.UIMessagePart
@@ -44,7 +49,13 @@ private sealed interface ToolPage {
 internal fun ServerToolSheet(tool: UIMessagePart.ServerTool, onDismiss: () -> Unit) {
     val navigator = rememberRikkaSheetNavigator<ToolPage>(ToolPage.Details)
     val stateHolder = rememberSaveableStateHolder()
-    val formatted = remember(tool) { formatServerTool(tool) }
+    val summary = remember(tool) { serverToolSummary(tool) }
+    // 大工具（长文件 diff、大段输出）的完整格式化放到后台线程，点开时不阻塞主线程。
+    val formattedState = produceState<FormattedServerTool?>(initialValue = null, tool) {
+        value = withContext(Dispatchers.Default) { formatServerTool(tool) }
+    }
+    val formatted = formattedState.value
+    val titleText = (formatted?.title ?: summary.title).ifBlank { "步骤详情" }
     val autoWrap = LocalSettings.current.displaySetting.codeBlockAutoWrap
     val openCode: (ToolDetailSection.Code) -> Unit = { block ->
         if (!navigator.canGoBack) navigator.push(ToolPage.Code(block, autoWrap))
@@ -56,22 +67,25 @@ internal fun ServerToolSheet(tool: UIMessagePart.ServerTool, onDismiss: () -> Un
         sheetGesturesEnabled = !navigator.canGoBack,
         title = { page ->
             when (page) {
-                ToolPage.Details -> formatted.title.ifBlank { "步骤详情" }
+                ToolPage.Details -> titleText
                 is ToolPage.Code -> page.block.label?.takeIf { it.isNotBlank() } ?: "代码"
             }
         },
         subtitle = { page ->
             when (page) {
                 ToolPage.Details -> listOfNotNull(
-                    tool.toolName.takeIf { it.isNotBlank() && it != formatted.title },
-                    formatted.stepDurationText,
+                    tool.toolName.takeIf { it.isNotBlank() && it != titleText },
+                    formatted?.stepDurationText ?: summary.stepDurationText,
                 ).joinToString(" · ")
                 is ToolPage.Code -> "${page.block.language} · ${page.lineCount} 行"
             }
         },
         actions = { page ->
             when (page) {
-                ToolPage.Details -> StepStatus(failed = formatted.isError, running = !tool.isFinished)
+                ToolPage.Details -> StepStatus(
+                    failed = formatted?.isError ?: summary.isError,
+                    running = !tool.isFinished,
+                )
                 is ToolPage.Code -> CodeViewerActions(
                     code = page.block.code,
                     options = page.options,
@@ -83,26 +97,39 @@ internal fun ServerToolSheet(tool: UIMessagePart.ServerTool, onDismiss: () -> Un
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
             when (page) {
                 ToolPage.Details -> stateHolder.SaveableStateProvider("details") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        if ((tool.metadata?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true) {
-                            Text("部分内容已截断", style = MaterialTheme.typography.labelMedium)
-                        }
-                        if (formatted.inputSections.isNotEmpty()) {
-                            ToolSectionGroup("输入", formatted.inputSections, onExpand = openCode)
-                        }
-                        if (formatted.outputSections.isNotEmpty()) {
-                            ToolSectionGroup(
-                                if (formatted.isError) "执行异常" else "输出",
-                                formatted.outputSections,
-                                isError = formatted.isError,
-                                onExpand = openCode,
+                    if (formatted == null) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "正在整理工具详情…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else if (!tool.isFinished) {
-                            Text("等待执行结果…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            if ((tool.metadata?.get("truncated") as? JsonPrimitive)?.booleanOrNull == true) {
+                                Text("部分内容已截断", style = MaterialTheme.typography.labelMedium)
+                            }
+                            if (formatted.inputSections.isNotEmpty()) {
+                                ToolSectionGroup("输入", formatted.inputSections, onExpand = openCode)
+                            }
+                            if (formatted.outputSections.isNotEmpty()) {
+                                ToolSectionGroup(
+                                    if (formatted.isError) "执行异常" else "输出",
+                                    formatted.outputSections,
+                                    isError = formatted.isError,
+                                    onExpand = openCode,
+                                )
+                            } else if (!tool.isFinished) {
+                                Text("等待执行结果…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

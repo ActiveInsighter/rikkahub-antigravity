@@ -53,6 +53,7 @@ import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.TransactionHistory
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.Folder
 import me.rerere.rikkahub.ui.components.ui.Greeting
@@ -70,12 +71,20 @@ import kotlin.uuid.Uuid
 
 @Composable
 fun AgentDrawerContent(
-    currentConversation: Conversation,
+    currentConversationId: Uuid,
     onSelectConversation: (Uuid) -> Unit,
     onNewConversation: () -> Unit,
     onCloseDrawer: () -> Unit,
     onOpenImageLibrary: () -> Unit = {},
 ) {
+    // 抽屉始终在组合树里；只依赖当前会话 ID，流式更新消息时不再带着整个抽屉和会话列表重组。
+    val currentConversation = remember(currentConversationId) {
+        Conversation(
+            id = currentConversationId,
+            assistantId = DEFAULT_ASSISTANT_ID,
+            messageNodes = emptyList(),
+        )
+    }
     val navController = LocalNavController.current
     val settings = LocalSettings.current
     val scope = rememberCoroutineScope()

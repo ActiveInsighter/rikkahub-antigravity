@@ -945,6 +945,8 @@ class AgentRepository(
             var workingReply = placeholderMsg
             var workingConv = initialConv
             var lastDbFlushAt = SystemClock.elapsedRealtime()
+            var lastUiEmitAt = 0L
+            var lastEmittedPartsSize = -1
             try {
                 coroutineScope {
                     val checkpoints = Channel<Conversation>(Channel.CONFLATED)
@@ -965,14 +967,22 @@ class AgentRepository(
                         ) { reply ->
                             workingReply = reply
                             workingConv = workingConv.upsertMessage(nodeId, reply)
-                            _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                             val now = SystemClock.elapsedRealtime()
+                            val partsSize = reply.parts.size
+                            // 流式片段按约 30fps 合并推给界面；新增/切换内容块（思考、工具、正文）时立即刷新。
+                            if (partsSize != lastEmittedPartsSize || now - lastUiEmitAt >= 33L) {
+                                _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
+                                lastUiEmitAt = now
+                                lastEmittedPartsSize = partsSize
+                            }
                             if (now - lastDbFlushAt >= 2_000L) {
                                 checkpoints.trySend(workingConv)
                                 lastDbFlushAt = now
                             }
                         }
                     } finally {
+                        // 保证最后一帧（包括取消时的已输出内容）完整落到界面状态。
+                        _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                         checkpoints.close()
                     }
                 }

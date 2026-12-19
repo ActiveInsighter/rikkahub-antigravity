@@ -156,8 +156,13 @@ fun MarkdownBlock(
     onLinkClick: ((url: String) -> Unit)? = null,
     imageUrlResolver: ((String) -> String)? = null,
 ) {
+    val document = if (streaming) {
+        rememberMarkdownDocument(content, streaming = true)
+    } else {
+        remember(content) { MarkdownDocumentCache.shared.getOrParse(content) }
+    }
     MarkdownBlock(
-        document = rememberMarkdownDocument(content, streaming = streaming),
+        document = document,
         modifier = modifier,
         style = style,
         onClickCitation = onClickCitation,

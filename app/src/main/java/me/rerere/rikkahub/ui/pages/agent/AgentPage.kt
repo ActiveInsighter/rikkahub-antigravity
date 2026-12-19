@@ -2,10 +2,7 @@ package me.rerere.rikkahub.ui.pages.agent
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,9 +63,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -146,6 +147,26 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.uuid.Uuid
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberAgentListState(id: Uuid, messageCount: Int): LazyListState {
+    // 会话历史从 Room 异步到达。历史就绪的那一刻以末尾占位项作为初始可见项重建列表状态，
+    // 第一次布局就停在底部；不再先排顶部再 requestScrollToItem 跳转，避免打断首次滑动造成抽动。
+    return key(id, messageCount > 0) {
+        val cacheWindow = remember {
+            LazyLayoutCacheWindow(
+                aheadFraction = 1f,
+                behindFraction = 1f,
+                isNonScrollCachingEnabled = true,
+            )
+        }
+        rememberLazyListState(
+            cacheWindow = cacheWindow,
+            initialFirstVisibleItemIndex = messageCount,
+        )
+    }
+}
+
 @Composable
 fun AgentPage(id: Uuid) {
     val navController = LocalNavController.current
@@ -196,7 +217,7 @@ fun AgentPage(id: Uuid) {
         keyboardController?.hide()
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberAgentListState(id, conversation.messageNodes.size)
     val scrollMode = composedSettings.displaySetting.chatScrollMode
     val scrollAnchor = remember(id, scrollMode) {
         ChatScrollAnchorState(followReply = scrollMode == ChatScrollMode.FOLLOW_REPLY)
@@ -248,18 +269,22 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    val sendMessage: () -> Unit = {
-        if (vm.sendMessage(inputState.getContents())) {
-            scrollAnchor.anchorNextUserMessage(conversation.messageNodes)
-            inputState.clearInput()
+    // 写入/生成时 conversation 每个片段都会换成新对象；用 rememberUpdatedState 读取最新节点，
+    // 让回调保持稳定，避免输入框和列表项在流式更新时跟着做无谓重组。
+    val currentMessageNodes by rememberUpdatedState(conversation.messageNodes)
+    val sendMessage: () -> Unit = remember(vm, inputState, scrollAnchor) {
+        {
+            if (vm.sendMessage(inputState.getContents())) {
+                scrollAnchor.anchorNextUserMessage(currentMessageNodes)
+                inputState.clearInput()
+            }
         }
     }
-
-    var listInitialized by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, conversation.messageNodes.size) {
-        if (!listInitialized && conversation.messageNodes.isNotEmpty()) {
-            listState.requestScrollToItem(conversation.currentMessages.size + 5)
-            listInitialized = true
+    val regenerateMessage: (UIMessage) -> Unit = remember(vm, scrollAnchor) {
+        { msg ->
+            if (vm.regenerate(msg)) {
+                scrollAnchor.anchorTurnOf(currentMessageNodes, msg.id)
+            }
         }
     }
 
@@ -302,7 +327,7 @@ fun AgentPage(id: Uuid) {
             drawerState = drawerState,
             drawerContent = {
                 AgentDrawerContent(
-                    currentConversation = conversation,
+                    currentConversationId = conversation.id,
                     onSelectConversation = { targetId ->
                         if (targetId != id) {
                             navigateToAgentConversation(targetId)
@@ -467,12 +492,9 @@ fun AgentPage(id: Uuid) {
                     val showLoadingPlaceholder =
                         (isInitialLoading || isSyncing) && conversation.messageNodes.isEmpty()
 
-                    AnimatedContent(
-                        targetState = showLoadingPlaceholder,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "agent_conversation_loading",
-                    ) { loadingConversation ->
-                        if (loadingConversation) {
+                    // 直接切换而不是套淡入淡出动画：列表首次布局就停在底部，入场时不再经历跳转和整列表转场层。
+                    when {
+                        showLoadingPlaceholder -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -481,10 +503,14 @@ fun AgentPage(id: Uuid) {
                             ) {
                                 ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
                             }
-                        } else if (conversation.messageNodes.isEmpty() && !isGenerating) {
+                        }
+
+                        conversation.messageNodes.isEmpty() && !isGenerating -> {
                             val server by vm.server.collectAsStateWithLifecycle()
                             AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
-                        } else {
+                        }
+
+                        else -> {
                             ChatList(
                                 innerPadding = innerPadding,
                                 conversation = conversation,
@@ -498,11 +524,7 @@ fun AgentPage(id: Uuid) {
                                 onPreviewModeChange = { previewMode = it },
                                 settings = composedSettings,
                                 hazeState = hazeState,
-                                onRegenerate = { msg ->
-                                    if (vm.regenerate(msg)) {
-                                        scrollAnchor.anchorTurnOf(conversation.messageNodes, msg.id)
-                                    }
-                                },
+                                onRegenerate = regenerateMessage,
                                 onEdit = { msg ->
                                     editingMessage = msg
                                     editingText = msg.toText()
