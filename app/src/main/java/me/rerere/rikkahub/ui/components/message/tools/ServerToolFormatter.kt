@@ -59,6 +59,89 @@ data class FormattedServerTool(
     val outputSections: List<ToolDetailSection> = emptyList(),
 )
 
+data class CompactServerTool(
+    val category: ServerToolCategory,
+    val title: String,
+    val stepDurationText: String? = null,
+    val isError: Boolean = false,
+    val hasDetails: Boolean = false,
+)
+
+/**
+ * 轻量版服务端工具摘要：仅提取分类、标题、耗时与失败状态，避免在列表滚动/流式渲染时
+ * 对大体积入参/出参做完整的 JSON 解包、Diff 计算和 Pretty-Print。
+ */
+fun formatServerToolCompact(tool: UIMessagePart.ServerTool): CompactServerTool {
+    val providerType = tool.metadata?.get("providerType")?.jsonPrimitiveOrNull?.contentOrNull
+    val normalizedKey = normalizeToolKey(providerType?.takeIf { it.isNotBlank() } ?: tool.toolName)
+    val inputObj = tool.input as? JsonObject
+    val outputObj = tool.output as? JsonObject
+    val stepDurationText = formatStepDuration(extractDurationMs(outputObj, inputObj, tool.metadata))
+    val category = classifyServerToolCategory(tool.toolName, normalizedKey, inputObj)
+    val exitCode = outputObj?.firstString("exitCode", "exit_code", "return_code", "returncode", "status_code")
+    val outcome = outputObj?.firstString("outcome", "status")
+    val isError = tool.status == ServerToolStatus.FAILED ||
+        outputObj?.bool("is_error") == true ||
+        (exitCode != null && exitCode != "0") ||
+        outcome?.contains("FAIL", ignoreCase = true) == true ||
+        outcome?.contains("ERROR", ignoreCase = true) == true
+    val title = when (category) {
+        ServerToolCategory.COMMAND_EXECUTION -> "执行命令"
+        ServerToolCategory.CODE_EXECUTION -> "执行代码"
+        ServerToolCategory.FILE_READ -> "读取文件"
+        ServerToolCategory.FILE_ADD -> "新建文件"
+        ServerToolCategory.FILE_EDIT -> "编辑文件"
+        ServerToolCategory.FILE_DELETE -> "删除文件"
+        ServerToolCategory.SEARCH_FILES -> "搜索文件"
+        ServerToolCategory.WEB_SEARCH -> "网页搜索"
+        ServerToolCategory.URL_FETCH -> "读取网页"
+        ServerToolCategory.MCP_CALL -> tool.toolName.substringAfter("__", tool.toolName)
+        ServerToolCategory.BUILTIN_TOOL -> tool.toolName.substringBefore(": ")
+        ServerToolCategory.GENERIC -> tool.toolName
+    }
+    return CompactServerTool(
+        category = category,
+        title = title,
+        stepDurationText = stepDurationText,
+        isError = isError,
+        hasDetails = tool.input != null || tool.output != null,
+    )
+}
+
+private fun classifyServerToolCategory(
+    rawToolName: String,
+    normalizedKey: String,
+    inputObj: JsonObject?,
+): ServerToolCategory = when {
+    isMcpTool(rawToolName, normalizedKey, inputObj) -> ServerToolCategory.MCP_CALL
+
+    normalizedKey in COMMAND_TOOLS ||
+        (inputObj?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine") != null &&
+            inputObj.firstString("code") == null) -> ServerToolCategory.COMMAND_EXECUTION
+
+    normalizedKey in CODE_EXEC_TOOLS || inputObj?.firstString("code", "source") != null ->
+        ServerToolCategory.CODE_EXECUTION
+
+    normalizedKey in FILE_READ_TOOLS -> ServerToolCategory.FILE_READ
+    normalizedKey in FILE_DELETE_TOOLS -> ServerToolCategory.FILE_DELETE
+    normalizedKey in FILE_WRITE_TOOLS -> ServerToolCategory.FILE_ADD
+
+    normalizedKey in FILE_EDIT_TOOLS ||
+        inputObj?.get("changes") is JsonArray ||
+        inputObj?.get("edits") is JsonArray ||
+        inputObj?.get("ReplacementChunks") is JsonArray ||
+        inputObj?.firstString("diff", "patch") != null ||
+        (inputObj?.firstString("old_str", "old_string", "old_text", "TargetContent") != null &&
+            inputObj.firstString("new_str", "new_string", "new_text", "ReplacementContent") != null) ->
+        ServerToolCategory.FILE_EDIT
+
+    normalizedKey in SEARCH_FILES_TOOLS -> ServerToolCategory.SEARCH_FILES
+    normalizedKey in WEB_SEARCH_TOOLS -> ServerToolCategory.WEB_SEARCH
+    normalizedKey in URL_FETCH_TOOLS -> ServerToolCategory.URL_FETCH
+    normalizedKey in BUILTIN_TOOLS -> ServerToolCategory.BUILTIN_TOOL
+    else -> ServerToolCategory.GENERIC
+}
+
 /**
  * 将 Claude Code CLI / Codex CLI (App-Server) / Antigravity CLI / Antigravity API (Interactions)
  * 等服务端工具的原始 JSON 入参与出参转换为结构化展示模型，避免直接向用户展示难以阅读的原始 JSON。

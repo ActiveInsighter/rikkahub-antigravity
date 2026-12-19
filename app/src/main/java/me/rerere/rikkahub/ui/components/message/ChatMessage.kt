@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.components.message
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -227,9 +226,7 @@ fun ChatMessage(
             exit = slideOutVertically(motionScheme.fastSpatialSpec()) { it / 2 } +
                 fadeOut(motionScheme.fastEffectsSpec())
         ) {
-            Column(
-                modifier = Modifier.animateContentSize()
-            ) {
+            Column {
                 ChatMessageActionButtons(
                     message = message,
                     onRegenerate = onRegenerate,
@@ -451,21 +448,22 @@ private fun MessagePartsBlock(
                         val streamingText = loading && block.index == parts.lastIndex
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
+                                val userContent = remember(part.text, assistant) {
+                                    part.text.replaceRegexes(
+                                        assistant = assistant,
+                                        scope = AssistantAffectScope.USER,
+                                        visual = true,
+                                    )
+                                }
                                 ChatMessageBubble(
                                     role = role,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = settings.displaySetting.bubbleOpacity),
                                     onClick = { onUserMessageClick?.invoke() },
                                     // 用户气泡不占满整行，和助手的回复错开
-                                    modifier = Modifier
-                                        .padding(start = 24.dp)
-                                        .animateContentSize(),
+                                    modifier = Modifier.padding(start = 24.dp),
                                 ) {
                                     MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.USER,
-                                            visual = true,
-                                        ),
+                                        content = userContent,
                                         onClickCitation = handleClickCitation
                                     )
                                 }
@@ -476,11 +474,13 @@ private fun MessagePartsBlock(
                                 if (parsedDecision != null) {
                                     DecisionResultCard(parsed = parsedDecision)
                                 } else if (settings.displaySetting.showAssistantBubble) {
-                                    val content = part.text.replaceRegexes(
-                                        assistant = assistant,
-                                        scope = AssistantAffectScope.ASSISTANT,
-                                        visual = true,
-                                    )
+                                    val content = remember(part.text, assistant) {
+                                        part.text.replaceRegexes(
+                                            assistant = assistant,
+                                            scope = AssistantAffectScope.ASSISTANT,
+                                            visual = true,
+                                        )
+                                    }
                                     val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
                                     // 拆成多个气泡只影响显示，消息本身还是一条
                                     val paragraphs = remember(content, splitByParagraph) {
@@ -496,7 +496,6 @@ private fun MessagePartsBlock(
                                                 ChatMessageBubble(
                                                     role = role,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
                                                 ) {
                                                     MarkdownBlock(
                                                         content = paragraph,
@@ -508,15 +507,17 @@ private fun MessagePartsBlock(
                                         }
                                     }
                                 } else {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
+                                    val content = remember(part.text, assistant) {
+                                        part.text.replaceRegexes(
                                             assistant = assistant,
                                             scope = AssistantAffectScope.ASSISTANT,
                                             visual = true,
-                                        ),
+                                        )
+                                    }
+                                    MarkdownBlock(
+                                        content = content,
                                         streaming = streamingText,
                                         onClickCitation = handleClickCitation,
-                                        modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
                                     )
                                 }
                             }
@@ -678,7 +679,6 @@ private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
         }
     }
     Column(
-        modifier = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ChatMessageFileChip(
@@ -687,7 +687,7 @@ private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             icon = { FaviconRow(urls = urls, size = 18.dp) },
         )
-        if (expand) {
+        AnimatedVisibility(visible = expand) {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

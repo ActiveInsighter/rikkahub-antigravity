@@ -258,7 +258,7 @@ fun AgentPage(id: Uuid) {
     var listInitialized by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id, conversation.messageNodes.size) {
         if (!listInitialized && conversation.messageNodes.isNotEmpty()) {
-            listState.requestScrollToItem(conversation.currentMessages.size + 5)
+            listState.requestScrollToItem(conversation.messageNodes.size + 5)
             listInitialized = true
         }
     }

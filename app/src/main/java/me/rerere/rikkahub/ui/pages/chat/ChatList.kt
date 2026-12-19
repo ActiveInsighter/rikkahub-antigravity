@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.pages.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
@@ -330,6 +333,7 @@ private fun ChatListNormal(
         // 自动滚动到底部：用用户意图闩锁（followBottom）避免与上滑手势抢控制权及自激重测
         var followBottom by remember(state) { mutableStateOf(true) }
         var isUserDragging by remember(state) { mutableStateOf(false) }
+        var isUserTouching by remember(state) { mutableStateOf(false) }
 
         LaunchedEffect(state) {
             state.interactionSource.interactions.collect { interaction ->
@@ -340,7 +344,7 @@ private fun ChatListNormal(
                     }
                     is DragInteraction.Stop, is DragInteraction.Cancel -> {
                         isUserDragging = false
-                        if (!state.isScrollInProgress && !state.canScrollForward) {
+                        if (!isUserTouching && !state.isScrollInProgress && !state.canScrollForward) {
                             followBottom = true
                         }
                     }
@@ -352,7 +356,7 @@ private fun ChatListNormal(
             snapshotFlow { state.isScrollInProgress to state.canScrollForward }
                 .distinctUntilChanged()
                 .collect { (scrolling, canScrollForward) ->
-                    if (!scrolling && !isUserDragging && !canScrollForward) {
+                    if (!scrolling && !isUserTouching && !isUserDragging && !canScrollForward) {
                         followBottom = true
                     } else if (scrolling && canScrollForward) {
                         followBottom = false
@@ -361,12 +365,13 @@ private fun ChatListNormal(
         }
 
         LaunchedEffect(state, scrollAnchor) {
-            // 观察测量后的滚动范围。同行追加文字时无需滚动，换行或 Markdown 展开时再跟随。
+            // 观察布局测量变化：只要内容溢出且用户未主动上滑/触摸，就贴底跟随
             snapshotFlow {
-                loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
-                    followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward
-            }.collect { shouldFollow ->
-                if (shouldFollow) {
+                val canFollow = loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
+                    followBottom && !isUserTouching && !isUserDragging && !state.isScrollInProgress
+                if (canFollow) state.layoutInfo.visibleItemsInfo else null
+            }.collect { visibleItemsInfo ->
+                if (visibleItemsInfo != null && state.canScrollForward) {
                     // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
                     state.requestScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
                 }
@@ -397,6 +402,19 @@ private fun ChatListNormal(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(state) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val anyPressed = event.changes.any { it.pressed }
+                                isUserTouching = anyPressed
+                                if (anyPressed && state.canScrollForward) {
+                                    followBottom = false
+                                }
+                                if (!anyPressed) break
+                            }
+                        }
+                    }
                     .topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
                     .hazeSource(state = hazeState),
             ) {

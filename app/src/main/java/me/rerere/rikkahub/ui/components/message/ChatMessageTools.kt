@@ -76,6 +76,7 @@ import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.components.message.tools.formatServerTool
+import me.rerere.rikkahub.ui.components.message.tools.formatServerToolCompact
 import me.rerere.rikkahub.ui.components.richtext.CodeBlockShape
 import me.rerere.rikkahub.ui.components.richtext.CodeHighlightText
 import me.rerere.rikkahub.ui.components.richtext.ZoomableAsyncImage
@@ -109,26 +110,23 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
 ) {
     val compact = onOpen != null || style == ChainOfThoughtStyle.TEXT
     val loading = !tool.isFinished
-    val formatted = remember(tool) { formatServerTool(tool) }
-    val failed = tool.status == ServerToolStatus.FAILED || formatted.isError
-    val hasDetails = tool.input != null || tool.output != null ||
-        formatted.inputSections.isNotEmpty() || formatted.outputSections.isNotEmpty()
+    val compactFormatted = remember(tool, compact) {
+        if (compact) formatServerToolCompact(tool) else null
+    }
+    val formatted = remember(tool, compact) {
+        if (compact) null else formatServerTool(tool)
+    }
+    val category = compactFormatted?.category ?: formatted!!.category
+    val failed = compactFormatted?.isError ?: (tool.status == ServerToolStatus.FAILED || formatted!!.isError)
+    val hasDetails = compactFormatted?.hasDetails ?: (
+        tool.input != null || tool.output != null ||
+            formatted!!.inputSections.isNotEmpty() || formatted.outputSections.isNotEmpty()
+        )
+    val stepDurationText = compactFormatted?.stepDurationText ?: formatted?.stepDurationText
     var showResult by remember { mutableStateOf(false) }
 
-    val hasSummary = !compact && (formatted.summaryCode != null || !formatted.subtitle.isNullOrBlank())
-    val title = if (!compact) formatted.title else when (formatted.category) {
-        ServerToolCategory.COMMAND_EXECUTION -> "执行命令"
-        ServerToolCategory.CODE_EXECUTION -> "执行代码"
-        ServerToolCategory.FILE_READ -> "读取文件"
-        ServerToolCategory.FILE_ADD -> "新建文件"
-        ServerToolCategory.FILE_EDIT -> "编辑文件"
-        ServerToolCategory.FILE_DELETE -> "删除文件"
-        ServerToolCategory.SEARCH_FILES -> "搜索文件"
-        ServerToolCategory.WEB_SEARCH -> "网页搜索"
-        ServerToolCategory.URL_FETCH -> "读取网页"
-        ServerToolCategory.BUILTIN_TOOL -> formatted.title.substringBefore(": ")
-        else -> formatted.title
-    }
+    val hasSummary = !compact && formatted != null && (formatted.summaryCode != null || !formatted.subtitle.isNullOrBlank())
+    val title = compactFormatted?.title ?: formatted!!.title
 
     ChainOfThoughtStep(
         icon = {
@@ -141,7 +139,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
                     tint = MaterialTheme.colorScheme.error,
                 )
                 else -> Icon(
-                    imageVector = serverToolCategoryIcon(formatted.category),
+                    imageVector = serverToolCategoryIcon(category),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = stepIconTint(failed = failed),
@@ -149,7 +147,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
             }
         },
         label = {
-            val inlineSubtitle = formatted.subtitle?.takeIf { it.isNotBlank() && it != formatted.title }
+            val inlineSubtitle = formatted?.subtitle?.takeIf { it.isNotBlank() && it != formatted.title }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
@@ -163,7 +161,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
                     Text(
                         text = inlineSubtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = if (formatted.summaryCode != null) FontFamily.Monospace else FontFamily.Default,
+                            fontFamily = if (formatted?.summaryCode != null) FontFamily.Monospace else FontFamily.Default,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -172,7 +170,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
                 }
             }
         },
-        extra = formatted.stepDurationText?.let { duration ->
+        extra = stepDurationText?.let { duration ->
             {
                 Text(
                     text = duration,
@@ -189,7 +187,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
         },
         content = if (hasSummary) {
             {
-                val summaryCode = formatted.summaryCode
+                val summaryCode = formatted?.summaryCode
                 if (summaryCode != null) {
                     val palette = if (LocalDarkMode.current) AtomOneDarkPalette else AtomOneLightPalette
                     Box(
@@ -208,7 +206,7 @@ fun ChainOfThoughtScope.ChatMessageServerToolStep(
                         )
                     }
                 } else {
-                    formatted.subtitle?.let { subtitle ->
+                    formatted?.subtitle?.let { subtitle ->
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
