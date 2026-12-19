@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # A successful Gradle task alone does not tell us how many tests the device ran.
-# Exercise the minified branch build and require a positive instrumentation result.
+# Keep Kotlin runtime entry points used only by AndroidJUnitRunner. The subsequent
+# packaging step runs with normal CI settings (including R8) for distribution.
 set -euo pipefail
 
+CI=false ./gradlew :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest \
+    --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8'
 package=$(python3 tools/antigravity/prepare-debug.py --print-package-name)
 test_dir=app/build/outputs/apk/androidTest/github/debug
 test_apk=$(find "$test_dir" -name '*.apk' ! -name '*arm64-v8a*' -print -quit)

@@ -95,6 +95,23 @@ jobs:
           echo "RIKKA_DEBUG_KEYSTORE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
       - name: Set Android build version
         run: echo "RIKKA_ANTIGRAVITY_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Enable KVM for Android smoke tests
+        if: github.event_name == 'workflow_dispatch' && (inputs.reader_smoke || inputs.updates_smoke)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise Agent history and the reader on Android
+        if: github.event_name == 'workflow_dispatch' && inputs.reader_smoke
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            bash tools/antigravity/verify-agent-scroll.sh
+            CI=false ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest,me.rerere.rikkahub.ui.pages.agent.AgentToolSheetTest --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
       - name: Run unit tests and build signed debug APKs
         run: >-
           ./gradlew :ai:testDebugUnitTest
@@ -113,23 +130,6 @@ jobs:
           :app:assembleGithubDebug
           --no-daemon --max-workers=2
           '-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8'
-      - name: Enable KVM for Android smoke tests
-        if: github.event_name == 'workflow_dispatch' && (inputs.reader_smoke || inputs.updates_smoke)
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Exercise the reader on Android
-        if: github.event_name == 'workflow_dispatch' && inputs.reader_smoke
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          script: |
-            ./gradlew :app:connectedGithubDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=me.rerere.rikkahub.data.examdocs.DocsProgressStorageTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsReaderTest,me.rerere.rikkahub.ui.pages.examdocs.ExamDocsSettingsNavigationTest,me.rerere.rikkahub.data.agent.AgentContinuationTest,me.rerere.rikkahub.ui.pages.agent.AgentToolSheetTest --no-daemon --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8'
-            bash tools/antigravity/verify-agent-scroll.sh
       - name: Verify APK signatures and prepare downloads
         run: |
           VERSION_NAME=$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/github/debug/output-metadata.json"))["elements"][0]["versionName"])')
