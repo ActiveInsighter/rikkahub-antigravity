@@ -99,7 +99,6 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.Cancel01
-import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
@@ -415,7 +414,6 @@ fun AgentPage(id: Uuid) {
                                                 vm.syncFromRemote()
                                             }
                                         },
-                                        onOpenRemoteDev = { navController.navigate(Screen.RemoteDev) },
                                         onRename = {
                                             renameText = conversation.title
                                             showRenameDialog = true
@@ -806,7 +804,6 @@ private fun AgentPageMenu(
     onTogglePreview: () -> Unit,
     onRefreshModels: () -> Unit,
     onSyncOrConnect: () -> Unit,
-    onOpenRemoteDev: () -> Unit,
     onRename: () -> Unit,
     onOpenSettings: () -> Unit,
     onClear: () -> Unit,
@@ -854,7 +851,7 @@ private fun AgentPageMenu(
                     text = if (previewMode) "返回对话" else "对话概览",
                     icon = HugeIcons.LeftToRightListBullet,
                     index = 0,
-                    count = 6,
+                    count = 5,
                     enabled = hasMessages,
                     onClick = onTogglePreview,
                 )
@@ -862,35 +859,28 @@ private fun AgentPageMenu(
                     text = if (hasSession) "同步远端记录" else "连接云端账号",
                     icon = HugeIcons.Refresh,
                     index = 1,
-                    count = 6,
+                    count = 5,
                     onClick = onSyncOrConnect,
                 )
                 MenuItem(
                     text = "刷新模型列表",
                     icon = HugeIcons.Refresh,
                     index = 2,
-                    count = 6,
+                    count = 5,
                     onClick = onRefreshModels,
-                )
-                MenuItem(
-                    text = "ACP 远程开发",
-                    icon = HugeIcons.ComputerTerminal01,
-                    index = 3,
-                    count = 6,
-                    onClick = onOpenRemoteDev,
                 )
                 MenuItem(
                     text = "重命名会话",
                     icon = HugeIcons.PencilEdit01,
-                    index = 4,
-                    count = 6,
+                    index = 3,
+                    count = 5,
                     onClick = onRename,
                 )
                 MenuItem(
                     text = "Agent 设置",
                     icon = HugeIcons.Settings03,
-                    index = 5,
-                    count = 6,
+                    index = 4,
+                    count = 5,
                     onClick = onOpenSettings,
                 )
             }

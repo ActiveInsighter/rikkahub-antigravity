@@ -736,10 +736,6 @@ class RouteActivity : ComponentActivity() {
                                 AgentWorkflowPage()
                             }
 
-                            entry<Screen.RemoteDev> {
-                                me.rerere.rikkahub.ui.pages.remotedev.RemoteDevPage()
-                            }
-
                             entry<Screen.Workflow> {
                                 WorkflowPage()
                             }
@@ -1048,9 +1044,6 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object AgentWorkflow : Screen
-
-    @Serializable
-    data object RemoteDev : Screen
 
     @Serializable
     data object Workflow : Screen
