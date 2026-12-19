@@ -945,6 +945,8 @@ class AgentRepository(
             var workingReply = placeholderMsg
             var workingConv = initialConv
             var lastDbFlushAt = SystemClock.elapsedRealtime()
+            var lastUiEmitAt = 0L
+            var lastEmittedPartsSize = -1
             try {
                 coroutineScope {
                     val checkpoints = Channel<Conversation>(Channel.CONFLATED)
@@ -964,15 +966,24 @@ class AgentRepository(
                             initialReply = placeholderMsg,
                         ) { reply ->
                             workingReply = reply
-                            workingConv = workingConv.upsertMessage(nodeId, reply)
-                            _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                             val now = SystemClock.elapsedRealtime()
+                            val partsSize = reply.parts.size
+                            // Each update copies the node list. Coalesce text bursts, but
+                            // deliver new parts, persistence checkpoints and the final reply.
+                            if (partsSize != lastEmittedPartsSize || now - lastUiEmitAt >= 32L || now - lastDbFlushAt >= 2_000L) {
+                                workingConv = workingConv.upsertMessage(nodeId, reply)
+                                _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
+                                lastUiEmitAt = now
+                                lastEmittedPartsSize = partsSize
+                            }
                             if (now - lastDbFlushAt >= 2_000L) {
                                 checkpoints.trySend(workingConv)
                                 lastDbFlushAt = now
                             }
                         }
                     } finally {
+                        workingConv = workingConv.upsertMessage(nodeId, workingReply)
+                        _localGenerations.update { it + (convId to LocalGenerationState(workingConv, startedAt)) }
                         checkpoints.close()
                     }
                 }

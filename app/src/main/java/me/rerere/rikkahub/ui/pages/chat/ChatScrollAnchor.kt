@@ -138,7 +138,9 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
     // 锚点 item 停在顶部时的滚动偏移：消息超过露出高度的部分滚到上面去
     fun anchorOffset() = (anchorMessageHeight - currentPeekPx).coerceAtLeast(0)
 
-    LaunchedEffect(this, nodes) { onMessagesChanged(nodes) }
+    LaunchedEffect(this) {
+        snapshotFlow { currentNodes }.collect { onMessagesChanged(it) }
+    }
 
     // 用户自己滚动（拖动、跳转按钮、音量键）后就不再把锚点按回顶部
     LaunchedEffect(this, listState) {
@@ -147,14 +149,16 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
         }
     }
 
-    LaunchedEffect(this, listState, scrollRequest) {
-        if (scrollRequest == 0) return@LaunchedEffect
+    val request = scrollRequest
+    LaunchedEffect(this, listState, request) {
+        if (request == 0 || !scrollPending) return@LaunchedEffect
         try {
             // 等新消息排进列表、空白按新锚点算好，不然内容不够长滚不到顶
             withFrameNanos {}
             withFrameNanos {}
+            if (listState.isScrollInProgress && !selfScrolling) return@LaunchedEffect
             if (followReply) {
-                listState.requestScrollToItem(currentNodes.lastIndex + 10)
+                listState.requestScrollToItem(currentNodes.size)
                 return@LaunchedEffect
             }
             val index = anchorIndex
@@ -174,17 +178,22 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
             // 滚动途中空白还在变，落点差一点的话下面会校正
             pinned = true
         } finally {
-            scrollPending = false
+            if (request == scrollRequest) scrollPending = false
         }
     }
 
     LaunchedEffect(this, listState) {
-        snapshotFlow { AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset()) }.collect { layout ->
-            val (info, index, lastIndex, offset) = layout
-            if (index < 0 || lastIndex < index) {
+        snapshotFlow {
+            // A normal history scroll has no pinned message. Do not subscribe
+            // to layoutInfo (and allocate an AnchorLayout) on every frame.
+            if (anchorIndex < 0 || lastNodeIndex < anchorIndex) null
+            else AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset())
+        }.collect { layout ->
+            if (layout == null) {
                 minHeight.intValue = 0
                 return@collect
             }
+            val (info, index, lastIndex, offset) = layout
             val height = info.lastNodeMinHeight(index, lastIndex, bottomKey, offset) ?: return@collect
             minHeight.intValue = height
             // 回复以外的内容变短（生成结束去掉加载行等）时列表会往回滚让末尾贴底，锚点被挤下去，这里按回原位。

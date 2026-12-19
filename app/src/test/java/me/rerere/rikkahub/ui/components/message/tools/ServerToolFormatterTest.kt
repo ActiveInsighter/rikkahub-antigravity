@@ -13,6 +13,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerToolFormatterTest {
+    @Test
+    fun compactRowsLeaveLargePayloadsForTheSheet() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "large",
+            toolName = "bash",
+            input = buildJsonObject { put("command", "cat app.kt") },
+            output = buildJsonObject {
+                put("stdout", "val answer = 42".repeat(20000))
+                put("exitCode", 1)
+                put("durationMs", 251)
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val row = serverToolSummary(tool)
+        assertEquals(ServerToolCategory.FILE_READ, row.category)
+        assertTrue(row.isError)
+        assertEquals("251ms", row.stepDurationText)
+        assertTrue(row.inputSections.isEmpty())
+        assertTrue(row.outputSections.isEmpty())
+        assertNull(row.summaryCode)
+    }
+
+    @Test
+    fun compactEditRetainsCategoryWithoutGeneratingDiff() {
+        val tool = UIMessagePart.ServerTool(
+            toolCallId = "edit",
+            toolName = "Edit",
+            input = buildJsonObject {
+                put("old_string", "old")
+                put("new_string", "new")
+            },
+            status = ServerToolStatus.COMPLETED,
+        )
+        val row = serverToolSummary(tool)
+        assertEquals(ServerToolCategory.FILE_EDIT, row.category)
+        assertTrue(row.inputSections.isEmpty())
+        assertTrue(formatServerTool(tool).inputSections.any { it is ToolDetailSection.Diff })
+    }
+
 
     @Test
     fun `formats codex commandExecution with bash command and exit code`() {

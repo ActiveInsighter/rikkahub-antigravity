@@ -2,10 +2,6 @@ package me.rerere.rikkahub.ui.pages.agent
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -131,8 +127,9 @@ import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceButtons
 import me.rerere.rikkahub.ui.components.ui.ConnectedChoiceLabel
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
-import me.rerere.rikkahub.ui.context.LocalNavController
+import me.rerere.rikkahub.ui.components.message.LocalChatMarkdownCache
 import me.rerere.rikkahub.ui.components.message.tools.ServerToolSheet
+import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.hooks.ChatInputState
@@ -196,7 +193,7 @@ fun AgentPage(id: Uuid) {
         keyboardController?.hide()
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberAgentListState(id, conversation.messageNodes.size)
     val scrollMode = composedSettings.displaySetting.chatScrollMode
     val scrollAnchor = remember(id, scrollMode) {
         ChatScrollAnchorState(followReply = scrollMode == ChatScrollMode.FOLLOW_REPLY)
@@ -255,14 +252,6 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    var listInitialized by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, conversation.messageNodes.size) {
-        if (!listInitialized && conversation.messageNodes.isNotEmpty()) {
-            listState.requestScrollToItem(conversation.currentMessages.size + 5)
-            listInitialized = true
-        }
-    }
-
     var showAttachSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
@@ -297,7 +286,10 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    CompositionLocalProvider(LocalSettings provides composedSettings) {
+    CompositionLocalProvider(
+        LocalSettings provides composedSettings,
+        LocalChatMarkdownCache provides vm.markdownCache,
+    ) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
@@ -467,59 +459,53 @@ fun AgentPage(id: Uuid) {
                     val showLoadingPlaceholder =
                         (isInitialLoading || isSyncing) && conversation.messageNodes.isEmpty()
 
-                    AnimatedContent(
-                        targetState = showLoadingPlaceholder,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "agent_conversation_loading",
-                    ) { loadingConversation ->
-                        if (loadingConversation) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
-                            }
-                        } else if (conversation.messageNodes.isEmpty() && !isGenerating) {
-                            val server by vm.server.collectAsStateWithLifecycle()
-                            AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
-                        } else {
-                            ChatList(
-                                innerPadding = innerPadding,
-                                conversation = conversation,
-                                state = listState,
-                                previewListState = previewListState,
-                                selectionState = selectionState,
-                                scrollAnchor = scrollAnchor,
-                                loading = isGenerating,
-                                processingStatusState = activeStatusTextState,
-                                previewMode = previewMode,
-                                onPreviewModeChange = { previewMode = it },
-                                settings = composedSettings,
-                                hazeState = hazeState,
-                                onRegenerate = { msg ->
-                                    if (vm.regenerate(msg)) {
-                                        scrollAnchor.anchorTurnOf(conversation.messageNodes, msg.id)
-                                    }
-                                },
-                                onEdit = { msg ->
-                                    editingMessage = msg
-                                    editingText = msg.toText()
-                                },
-                                onDelete = { msg -> vm.deleteMessage(msg) },
-                                onUpdateMessage = { node -> vm.updateMessageNode(node) },
-                                onJumpToMessage = { index ->
-                                    previewMode = false
-                                    scope.launch {
-                                        listState.requestScrollToItem(index)
-                                    }
-                                },
-                                onProcessingStatusClick = { showLiveInsights = true },
-                                onOpenAgentInsights = { msg -> insightsMessageId = msg.id },
-                                onOpenServerTool = { message, tool -> selectedTool = AgentToolSelection(message, tool) },
-                            )
+                    if (showLoadingPlaceholder) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
                         }
+                    } else if (conversation.messageNodes.isEmpty() && !isGenerating) {
+                        val server by vm.server.collectAsStateWithLifecycle()
+                        AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
+                    } else {
+                        ChatList(
+                            innerPadding = innerPadding,
+                            conversation = conversation,
+                            state = listState,
+                            previewListState = previewListState,
+                            selectionState = selectionState,
+                            scrollAnchor = scrollAnchor,
+                            loading = isGenerating,
+                            processingStatusState = activeStatusTextState,
+                            previewMode = previewMode,
+                            onPreviewModeChange = { previewMode = it },
+                            settings = composedSettings,
+                            hazeState = hazeState,
+                            onRegenerate = { msg ->
+                                if (vm.regenerate(msg)) {
+                                    scrollAnchor.anchorTurnOf(conversation.messageNodes, msg.id)
+                                }
+                            },
+                            onEdit = { msg ->
+                                editingMessage = msg
+                                editingText = msg.toText()
+                            },
+                            onDelete = { msg -> vm.deleteMessage(msg) },
+                            onUpdateMessage = { node -> vm.updateMessageNode(node) },
+                            onJumpToMessage = { index ->
+                                previewMode = false
+                                scope.launch {
+                                    listState.scrollToItem(index)
+                                }
+                            },
+                            onProcessingStatusClick = { showLiveInsights = true },
+                            onOpenAgentInsights = { msg -> insightsMessageId = msg.id },
+                            onOpenServerTool = { message, tool -> selectedTool = AgentToolSelection(message, tool) },
+                        )
                     }
                 }
             }

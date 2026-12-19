@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -188,16 +189,24 @@ private enum class AgentInsightTab(
         @Composable get() = title
 }
 
+// The row only needs the total. Decode, deduplicate and sort steps in the sheet.
+@Serializable
+private data class TimingTotal(val totalSeconds: Double? = null)
+
+internal fun agentTotalSeconds(raw: String?): Double? = raw?.let {
+    runCatching { JsonInstant.decodeFromString<TimingTotal>(it).totalSeconds }.getOrNull()
+}
+
 @Composable
 fun AgentMessageTimingBadge(
     message: UIMessage,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val timings = remember(message.agentTimingsJson) { parseAgentTimings(message.agentTimingsJson) }
-    val label = remember(timings, message.generationTimeMs) {
+    val total = remember(message.agentTimingsJson) { agentTotalSeconds(message.agentTimingsJson) }
+    val label = remember(total, message.generationTimeMs) {
         when {
-            timings?.totalSeconds != null -> formatSecondsLabel(timings.totalSeconds)
+            total != null -> formatSecondsLabel(total)
             message.generationTimeMs != null && message.generationTimeMs!! > 0L ->
                 formatSecondsLabel(message.generationTimeMs!! / 1000.0)
             else -> "执行详情"

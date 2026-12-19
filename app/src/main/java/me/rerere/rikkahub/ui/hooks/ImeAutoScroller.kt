@@ -22,19 +22,19 @@ fun ImeLazyListAutoScroller(
 ) {
     val ime = WindowInsets.ime
     val localDensity = LocalDensity.current
-    var imeHeigh by remember { mutableIntStateOf(0) }
+    var imeHeight by remember { mutableIntStateOf(0) }
     val currentCanScroll by rememberUpdatedState(canScroll)
-    LaunchedEffect(Unit) {
+    LaunchedEffect(lazyListState, ime, localDensity) {
         snapshotFlow {
             ime.getBottom(localDensity)
         }.collect { keyboardHeight ->
             if (keyboardHeight > 0) {
-                val delta = keyboardHeight - imeHeigh
-                if (currentCanScroll(delta)) {
+                val delta = keyboardHeight - imeHeight
+                if (delta != 0 && !lazyListState.isScrollInProgress && currentCanScroll(delta)) {
                     lazyListState.scrollBy(delta.toFloat())
                 }
-                imeHeigh = keyboardHeight
             }
+            imeHeight = keyboardHeight
         }
     }
 }

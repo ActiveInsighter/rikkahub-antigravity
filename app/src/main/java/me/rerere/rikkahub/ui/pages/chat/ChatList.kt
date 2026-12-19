@@ -3,7 +3,7 @@ package me.rerere.rikkahub.ui.pages.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,10 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import kotlin.math.roundToInt
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -72,6 +69,7 @@ import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
+import me.rerere.rikkahub.ui.components.message.PrefetchChatMarkdown
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
@@ -263,15 +261,14 @@ private fun ChatListNormal(
     selectionState: ChatSelectionState,
 ) {
     val scope = rememberCoroutineScope()
-    val loadingState by rememberUpdatedState(loading)
-    var isRecentScroll by remember { mutableStateOf(false) }
+    val currentNodes by rememberUpdatedState(conversation.messageNodes)
     val density = LocalDensity.current
     val activity = LocalActivity.current as? me.rerere.rikkahub.RouteActivity
     // 监听器只注册一次，设置和内边距要实时读：首次组合时设置可能还是 Settings.dummy()
     val currentDisplaySetting by rememberUpdatedState(settings.displaySetting)
     val currentInnerPadding by rememberUpdatedState(innerPadding)
 
-    DisposableEffect(Unit) {
+    DisposableEffect(state, activity, density) {
         val listener: (Boolean) -> Boolean = { isVolumeUp ->
             val displaySetting = currentDisplaySetting
             if (displaySetting.enableVolumeKeyScroll) {
@@ -327,63 +324,15 @@ private fun ChatListNormal(
         modifier = Modifier
             .fillMaxSize(),
     ) {
-        // 自动滚动到底部：用用户意图闩锁（followBottom）避免与上滑手势抢控制权及自激重测
-        var followBottom by remember(state) { mutableStateOf(true) }
-        var isUserDragging by remember(state) { mutableStateOf(false) }
+        FollowChatOutput(state, scrollAnchor, loading)
 
-        LaunchedEffect(state) {
-            state.interactionSource.interactions.collect { interaction ->
-                when (interaction) {
-                    is DragInteraction.Start -> {
-                        isUserDragging = true
-                        followBottom = false
-                    }
-                    is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                        isUserDragging = false
-                        if (!state.isScrollInProgress && !state.canScrollForward) {
-                            followBottom = true
-                        }
-                    }
-                }
-            }
-        }
-
-        LaunchedEffect(state) {
-            snapshotFlow { state.isScrollInProgress to state.canScrollForward }
-                .distinctUntilChanged()
-                .collect { (scrolling, canScrollForward) ->
-                    if (!scrolling && !isUserDragging && !canScrollForward) {
-                        followBottom = true
-                    } else if (scrolling && canScrollForward) {
-                        followBottom = false
-                    }
-                }
-        }
-
-        LaunchedEffect(state, scrollAnchor) {
-            // 观察测量后的滚动范围。同行追加文字时无需滚动，换行或 Markdown 展开时再跟随。
-            snapshotFlow {
-                loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
-                    followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward
-            }.collect { shouldFollow ->
-                if (shouldFollow) {
-                    // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
-                    state.requestScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-                }
-            }
-        }
-
-        // 判断最近是否滚动
-        LaunchedEffect(state.isScrollInProgress) {
-            if (state.isScrollInProgress) {
-                isRecentScroll = true
-                delay(1500)
-                isRecentScroll = false
-            } else {
-                delay(1500)
-                isRecentScroll = false
-            }
-        }
+        PrefetchChatMarkdown(
+            state = state,
+            nodes = conversation.messageNodes,
+            assistant = assistant,
+            splitBubbles = settings.displaySetting.showAssistantBubble && settings.displaySetting.splitAssistantBubbleByParagraph,
+            loading = loading,
+        )
 
         ChatFontProvider(displaySetting = settings.displaySetting) {
             LazyColumn(
@@ -403,7 +352,7 @@ private fun ChatListNormal(
                 itemsIndexed(
                     items = conversation.messageNodes,
                     key = { index, item -> item.id },
-                    contentType = { _, _ -> "message" },
+                    contentType = { _, node -> node.role },
                 ) { index, node ->
                     Column(
                         modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,
@@ -443,8 +392,7 @@ private fun ChatListNormal(
                                 onShare = {
                                     // 默认选中从第一条到这一条
                                     selectionState.start(
-                                        conversation.messageNodes.map { it.id }
-                                            .subList(0, conversation.messageNodes.indexOf(node) + 1)
+                                        currentNodes.take(index + 1).map { it.id }
                                     )
                                 },
                                 onUpdate = {
@@ -522,7 +470,7 @@ private fun ChatListNormal(
             // 完成选择
             ChatSelectionToolbar(
                 state = selectionState,
-                allIds = conversation.messageNodes.map { it.id },
+                allIds = if (selectionState.selecting) conversation.messageNodes.map { it.id } else emptyList(),
                 onConfirm = {
                     selectionState.selecting = false
                     if (conversation.messageNodes.any { it.id in selectedItems }) {
@@ -542,15 +490,16 @@ private fun ChatListNormal(
                     selectedItems.clear()
                 },
                 conversation = conversation,
-                selectedMessages = conversation.messageNodes.filter { it.id in selectedItems }
-                    .map { it.currentMessage }
+                selectedMessages = if (showExportSheet) {
+                    conversation.messageNodes.filter { it.id in selectedItems }.map { it.currentMessage }
+                } else emptyList(),
             )
 
             val captureProgress = LocalScrollCaptureInProgress.current
 
             // 消息快速跳转
             MessageJumper(
-                show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
+                enabled = settings.displaySetting.showMessageJumper && !captureProgress,
                 onLeft = settings.displaySetting.messageJumperOnLeft,
                 scope = scope,
                 state = state
@@ -563,6 +512,38 @@ private fun ChatListNormal(
                     onClickSuggestion = onClickSuggestion,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+            }
+        }
+    }
+}
+
+private enum class TailState { Scrolling, Bottom, History, Overflow }
+
+@Composable
+private fun FollowChatOutput(state: LazyListState, anchor: ChatScrollAnchorState, loading: Boolean) {
+    val generating by rememberUpdatedState(loading)
+    val dragging by state.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(state, anchor) {
+        // One observer owns the decision. A drag, a fling or a restored history
+        // position disables following until the list actually settles at the end.
+        var following = !state.canScrollForward
+        snapshotFlow {
+            when {
+                dragging || state.isScrollInProgress -> TailState.Scrolling
+                !state.canScrollForward -> TailState.Bottom
+                !generating || anchor.nodeId != null || anchor.scrollPending -> TailState.History
+                else -> TailState.Overflow
+            }
+        }.collect { position ->
+            when (position) {
+                TailState.Scrolling, TailState.History -> following = false
+                TailState.Bottom -> following = true
+                TailState.Overflow -> if (following && !state.isScrollInProgress && !dragging) {
+                    // No scroll session per token. Only newly measured overflow
+                    // at a previously settled bottom requires another placement.
+                    val tail = state.layoutInfo.totalItemsCount - 1
+                    if (tail >= 0) state.requestScrollToItem(tail)
+                }
             }
         }
     }

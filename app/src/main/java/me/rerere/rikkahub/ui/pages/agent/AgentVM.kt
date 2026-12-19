@@ -67,6 +67,7 @@ import me.rerere.rikkahub.data.datastore.OPENCODE_PROVIDER_ID
 import me.rerere.rikkahub.data.datastore.DEFAULT_ASSISTANT_ID
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.datastore.getAssistantById
 import me.rerere.rikkahub.data.datastore.isClaudeCodeProvider
 import me.rerere.rikkahub.data.model.ChatDraft
 import me.rerere.rikkahub.data.model.Assistant
@@ -76,6 +77,7 @@ import me.rerere.rikkahub.data.model.toMessageNode
 import me.rerere.rikkahub.data.workflow.DEFAULT_POCKETBASE_URL
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
+import me.rerere.rikkahub.ui.components.message.ChatMarkdownCache
 import java.io.File
 import java.net.URI
 import java.time.Instant
@@ -91,6 +93,8 @@ class AgentVM(
     private val gatewayClient: AgentGatewayClient,
 ) : ViewModel() {
     private val conversationId: Uuid = Uuid.parse(id)
+
+    internal val markdownCache = ChatMarkdownCache()
 
     private val _conversation = MutableStateFlow(
         Conversation(
@@ -277,6 +281,18 @@ class AgentVM(
                 if (localGen != null) {
                     _conversation.value = localGen.conversation
                 } else if (cached != null) {
+                    // Parse the opening turn off the UI thread before its first
+                    // measure. Never hold up live updates or parse the whole thread.
+                    if (_isInitialLoading.value && !cached.isActive && cached.conversation.messageNodes.isNotEmpty()) {
+                        val display = uiSettings.value
+                        val nodes = cached.conversation.messageNodes
+                        markdownCache.prefetch(
+                            nodes = nodes,
+                            indices = listOf(nodes.lastIndex, nodes.lastIndex - 1),
+                            assistant = globalSettingsStore.settingsFlow.value.getAssistantById(cached.conversation.assistantId),
+                            splitBubbles = display.showAssistantBubble && display.splitAssistantBubbleByParagraph,
+                        )
+                    }
                     _conversation.value = cached.conversation
                 } else if (snapshot.value != null) {
                     _conversation.value = Conversation(
