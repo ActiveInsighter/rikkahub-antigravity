@@ -1983,4 +1983,14 @@
   <string name="home_server_summary">Beszel · 即時指標與警報</string>
   <string name="home_database">資料庫</string>
   <string name="home_database_summary">PocketBase · 資料表、記錄與 SQL</string>
+  <string name="home_new_chat">新對話</string>
+  <string name="home_docs_sites">文件站點</string>
+  <string name="home_recent_reading_empty">最近閱讀過的文件會顯示在這裡。</string>
+  <string name="home_agent_tasks">全部任務</string>
+  <string name="home_agent_empty_hint">建立 Agent 任務，協作處理程式碼、分析與自動化流程。</string>
+  <string name="home_workflow_services">服務與控制台</string>
+  <string name="home_workflow_app">應用程式</string>
+  <string name="home_status_running_count">%1$d 執行中</string>
+  <string name="home_status_replying_count">%1$d 回覆中</string>
+  <string name="home_active_site">目前</string>
 </resources>

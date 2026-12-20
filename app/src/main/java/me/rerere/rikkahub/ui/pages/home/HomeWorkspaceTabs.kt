@@ -1,25 +1,46 @@
 package me.rerere.rikkahub.ui.pages.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Book02
 import me.rerere.hugeicons.stroke.Clock01
@@ -37,61 +58,332 @@ import me.rerere.rikkahub.data.examdocs.ExamDocsRepository
 import me.rerere.rikkahub.data.update.ApkUpdates
 import me.rerere.rikkahub.data.update.usesAntigravityUpdates
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
-import me.rerere.rikkahub.ui.components.ui.CardGroup
-import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
-import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.pages.chat.ConversationResultBadge
-import me.rerere.rikkahub.utils.toLocalDateTime
+import me.rerere.rikkahub.utils.toLocalString
 import org.koin.compose.koinInject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import kotlin.uuid.Uuid
 
-private fun CardGroupScope.destination(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    badge: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit,
-) = item(
-    onClick = onClick,
-    leadingContent = { CardGroupIcon(icon) },
-    supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    trailingContent = badge ?: { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
+@Composable
+internal fun HomeSectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
 ) {
-    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
-internal fun DocumentsTab(padding: PaddingValues) {
+internal fun HomeEmptyPlaceholder(
+    message: String,
+    palette: HomePalette,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.cardSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private data class HomeGroupEntry(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val pillLabel: String? = null,
+    val badge: (@Composable () -> Unit)? = null,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun HomeGroupedCard(
+    entries: List<HomeGroupEntry>,
+    palette: HomePalette,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.cardSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            entries.forEachIndexed { index, entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = entry.onClick)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .background(palette.sheet, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = entry.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (entry.pillLabel != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.statusPillBg,
+                                ) {
+                                    Text(
+                                        text = entry.pillLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = palette.statusPillContent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = entry.subtitle,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (entry.badge != null) {
+                        entry.badge.invoke()
+                    } else {
+                        Icon(
+                            imageVector = HugeIcons.ArrowRight01,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.60f),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+                if (index < entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 68.dp, end = 16.dp),
+                        thickness = 0.6.dp,
+                        color = palette.divider,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeFlatListRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    palette: HomePalette,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+    iconBg: Color = palette.cardSurface,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(iconBg, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.5.sp,
+                    fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = if (emphasized) palette.statusDot else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+internal fun DocumentsTab(
+    padding: PaddingValues,
+    listState: LazyListState,
+    palette: HomePalette,
+) {
     val nav = LocalNavController.current
     val repository = koinInject<ExamDocsRepository>()
     val sites by repository.siteSettingsFlow.collectAsStateWithLifecycle()
     val recent by remember(repository) { repository.observeRecentReads() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeLabel = stringResource(R.string.home_active_site)
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = padding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
-            CardGroup {
-                sites.sites.forEach { site ->
-                    destination(HugeIcons.Book02, site.name, site.baseUrl) {
-                        repository.switchSite(site)
-                        nav.navigate(Screen.ExamDocs())
-                    }
-                }
-            }
+        item(key = "docs_sites_header") {
+            HomeSectionLabel(stringResource(R.string.home_docs_sites))
+            Spacer(Modifier.height(4.dp))
         }
-        if (recent.isNotEmpty()) {
-            item {
-                CardGroup(title = { Text(stringResource(R.string.home_recent_reading)) }) {
-                    recent.forEach { page ->
-                        destination(HugeIcons.Clock01, page.title, page.breadcrumb.ifBlank { page.url }) {
-                            nav.navigate(Screen.ExamDocs(initialUrl = page.url))
-                        }
-                    }
-                }
+        item(key = "docs_sites_group") {
+            HomeGroupedCard(
+                entries = sites.sites.map { site ->
+                    HomeGroupEntry(
+                        icon = HugeIcons.Book02,
+                        title = site.name,
+                        subtitle = site.baseUrl.removePrefix("https://").removePrefix("http://"),
+                        pillLabel = if (site.baseUrl == sites.active.baseUrl && sites.sites.size > 1) {
+                            activeLabel
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            repository.switchSite(site)
+                            nav.navigate(Screen.ExamDocs())
+                        },
+                    )
+                },
+                palette = palette,
+            )
+        }
+
+        item(key = "docs_recent_header") {
+            Spacer(Modifier.height(20.dp))
+            HomeSectionLabel(stringResource(R.string.home_recent_reading))
+            Spacer(Modifier.height(4.dp))
+        }
+
+        if (recent.isEmpty()) {
+            item(key = "docs_recent_empty") {
+                HomeEmptyPlaceholder(
+                    message = stringResource(R.string.home_recent_reading_empty),
+                    palette = palette,
+                )
+            }
+        } else {
+            items(recent, key = { "recent_${it.url}" }) { page ->
+                HomeFlatListRow(
+                    icon = HugeIcons.Clock01,
+                    title = page.title,
+                    subtitle = page.breadcrumb.ifBlank {
+                        page.url.removePrefix("https://").removePrefix("http://")
+                    },
+                    palette = palette,
+                    trailing = {
+                        Icon(
+                            imageVector = HugeIcons.ArrowRight01,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    onClick = { nav.navigate(Screen.ExamDocs(initialUrl = page.url)) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
@@ -100,8 +392,10 @@ internal fun DocumentsTab(padding: PaddingValues) {
 @Composable
 internal fun AgentTab(
     padding: PaddingValues,
+    listState: LazyListState,
     repository: AgentRepository,
     activeIds: Set<Uuid>,
+    palette: HomePalette,
     onNewTask: () -> Unit,
 ) {
     val nav = LocalNavController.current
@@ -111,40 +405,67 @@ internal fun AgentTab(
     val statuses by remember(repository) { repository.observeConversationStatusMap() }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     LaunchedEffect(repository) { repository.syncThreadsFromRemoteIfStale() }
+
     val untitled = stringResource(R.string.home_untitled_task)
     val running = stringResource(R.string.home_running)
-    val newTask = stringResource(R.string.home_new_task)
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = padding,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (tasks.isEmpty()) {
-            item {
-                CardGroup {
-                    destination(HugeIcons.Add01, newTask, "Antigravity Agent", onClick = onNewTask)
-                }
+            item(key = "agent_empty") {
+                Spacer(Modifier.height(12.dp))
+                HomeEmptyPlaceholder(
+                    title = stringResource(R.string.home_new_task),
+                    message = stringResource(R.string.home_agent_empty_hint),
+                    palette = palette,
+                    onClick = onNewTask,
+                )
             }
-        }
-        items(tasks, key = { it.id.toString() }) { task ->
-            val active = task.id in activeIds
-            val status = statuses[task.id]
-            CardGroup {
-                destination(
+        } else {
+            item(key = "agent_tasks_header") {
+                HomeSectionLabel(stringResource(R.string.home_agent_tasks))
+            }
+            items(tasks, key = { it.id.toString() }) { task ->
+                val active = task.id in activeIds
+                val status = statuses[task.id]
+                val dateLabel = task.updateAt.toHomeShortDate()
+                HomeFlatListRow(
                     icon = if (active) HugeIcons.Sparkles else HugeIcons.Clock01,
                     title = task.title.ifBlank { untitled },
-                    subtitle = (if (active) "$running · " else "") + task.updateAt.toLocalDateTime(),
-                    badge = if (!active && status?.hasUnread == true) {
-                        { ConversationResultBadge(failed = status.remoteStatus == "failed") }
-                    } else null,
-                ) { nav.navigate(Screen.Agent(task.id.toString())) }
+                    subtitle = if (active) "$running · $dateLabel" else task.preview.ifBlank { dateLabel },
+                    palette = palette,
+                    emphasized = active,
+                    iconBg = if (active) palette.statusPillBg else palette.cardSurface,
+                    iconTint = if (active) palette.statusPillContent else MaterialTheme.colorScheme.onSurface,
+                    trailing = {
+                        if (!active && status?.hasUnread == true) {
+                            ConversationResultBadge(failed = status.remoteStatus == "failed")
+                        } else {
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                        }
+                    },
+                    onClick = { nav.navigate(Screen.Agent(task.id.toString())) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
 }
 
 @Composable
-internal fun WorkflowTab(padding: PaddingValues) {
+internal fun WorkflowTab(
+    padding: PaddingValues,
+    listState: LazyListState,
+    palette: HomePalette,
+) {
     val nav = LocalNavController.current
     val session by koinInject<WorkflowRepository>().session.collectAsStateWithLifecycle()
     val workflow = stringResource(R.string.home_workflow)
@@ -160,28 +481,75 @@ internal fun WorkflowTab(padding: PaddingValues) {
             BuildConfig.VERSION_NAME,
             koinInject<ApkUpdates>().installedVersion,
         )
-    } else null
+    } else {
+        null
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = padding,
     ) {
-        item {
-            CardGroup {
-                destination(HugeIcons.GitFork, workflow, summary) {
-                    nav.navigate(Screen.Workflow)
-                }
-                destination(HugeIcons.CloudServer, servers, metrics) {
-                    nav.navigate(Screen.Beszel)
-                }
-                destination(HugeIcons.Database02, database, records) {
-                    nav.navigate(Screen.PocketBase)
-                }
-                if (installedVersion != null) {
-                    destination(HugeIcons.Download01, updates, installedVersion) {
-                        nav.navigate(Screen.ApkDownloads)
-                    }
-                }
+        item(key = "workflow_services_header") {
+            HomeSectionLabel(stringResource(R.string.home_workflow_services))
+            Spacer(Modifier.height(4.dp))
+        }
+        item(key = "workflow_services_group") {
+            HomeGroupedCard(
+                entries = listOf(
+                    HomeGroupEntry(
+                        icon = HugeIcons.GitFork,
+                        title = workflow,
+                        subtitle = summary,
+                        onClick = { nav.navigate(Screen.Workflow) },
+                    ),
+                    HomeGroupEntry(
+                        icon = HugeIcons.CloudServer,
+                        title = servers,
+                        subtitle = metrics,
+                        onClick = { nav.navigate(Screen.Beszel) },
+                    ),
+                    HomeGroupEntry(
+                        icon = HugeIcons.Database02,
+                        title = database,
+                        subtitle = records,
+                        onClick = { nav.navigate(Screen.PocketBase) },
+                    ),
+                ),
+                palette = palette,
+            )
+        }
+
+        if (installedVersion != null) {
+            item(key = "workflow_app_header") {
+                Spacer(Modifier.height(20.dp))
+                HomeSectionLabel(stringResource(R.string.home_workflow_app))
+                Spacer(Modifier.height(4.dp))
+            }
+            item(key = "workflow_app_group") {
+                HomeGroupedCard(
+                    entries = listOf(
+                        HomeGroupEntry(
+                            icon = HugeIcons.Download01,
+                            title = updates,
+                            subtitle = installedVersion,
+                            onClick = { nav.navigate(Screen.ApkDownloads) },
+                        ),
+                    ),
+                    palette = palette,
+                )
             }
         }
+    }
+}
+
+private fun Instant.toHomeShortDate(): String {
+    val dateTime = atZone(ZoneId.systemDefault())
+    val date = dateTime.toLocalDate()
+    val today = LocalDate.now()
+    return if (date == today) {
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).format(dateTime)
+    } else {
+        date.toLocalString(includeYear = date.year != today.year)
     }
 }

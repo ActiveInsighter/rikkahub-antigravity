@@ -74,6 +74,7 @@ fun AssistantsTab(
     contentPadding: PaddingValues,
     onStartChat: (Assistant) -> Unit,
     onEdit: (Assistant) -> Unit,
+    palette: HomePalette = rememberHomePalette(),
 ) {
     // 存 tag 的字符串形式，rememberSaveable 才能直接保存
     var selectedTagIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -91,8 +92,8 @@ fun AssistantsTab(
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (settings.assistantTags.isNotEmpty()) {
             item(key = "tags", span = { GridItemSpan(maxLineSpan) }, contentType = "tags") {
@@ -109,6 +110,7 @@ fun AssistantsTab(
             AssistantCard(
                 assistant = assistant,
                 settings = settings,
+                palette = palette,
                 onClick = { onStartChat(assistant) },
                 onEdit = { onEdit(assistant) },
                 modifier = Modifier.animateItem(),
@@ -153,6 +155,7 @@ internal fun AssistantTagFilter(
 private fun AssistantCard(
     assistant: Assistant,
     settings: Settings,
+    palette: HomePalette,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -166,15 +169,16 @@ private fun AssistantCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val corner by animateDpAsState(
-        targetValue = if (pressed) 16.dp else 32.dp,
+        targetValue = if (pressed) 16.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "assistant_card_corner",
     )
 
     Surface(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(corner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = palette.cardSurface,
         interactionSource = interactionSource,
     ) {
         Box {
@@ -189,7 +193,7 @@ private fun AssistantCard(
                     value = assistant.avatar,
                     shape = avatarShape,
                     onClick = onClick,
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier.size(84.dp),
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -213,12 +217,20 @@ private fun AssistantCard(
             FilledTonalIconButton(
                 onClick = onEdit,
                 shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = palette.sheet,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(36.dp),
+                    .padding(8.dp)
+                    .size(34.dp),
             ) {
-                Icon(HugeIcons.Edit03, contentDescription = stringResource(R.string.edit) + " " + name, modifier = Modifier.size(18.dp))
+                Icon(
+                    HugeIcons.Edit03,
+                    contentDescription = stringResource(R.string.edit) + " " + name,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }

@@ -1989,4 +1989,14 @@
   <string name="home_server_summary">Beszel · Live metrics and alerts</string>
   <string name="home_database">Database</string>
   <string name="home_database_summary">PocketBase · Tables, records and SQL</string>
+  <string name="home_new_chat">New chat</string>
+  <string name="home_docs_sites">Sites</string>
+  <string name="home_recent_reading_empty">Recently opened documents will appear here.</string>
+  <string name="home_agent_tasks">Tasks</string>
+  <string name="home_agent_empty_hint">Create an Agent task to work directly on your code and workflows.</string>
+  <string name="home_workflow_services">Services</string>
+  <string name="home_workflow_app">App</string>
+  <string name="home_status_running_count">%1$d running</string>
+  <string name="home_status_replying_count">%1$d replying</string>
+  <string name="home_active_site">Active</string>
 </resources>
