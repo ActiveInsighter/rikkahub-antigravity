@@ -218,7 +218,7 @@ private fun AssistantCard(
                 onClick = onEdit,
                 shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = palette.sheet,
+                    containerColor = palette.canvas,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 modifier = Modifier

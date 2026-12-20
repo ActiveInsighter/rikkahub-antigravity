@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -22,7 +23,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +46,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,14 +95,13 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 
-internal val HomeBottomBarHeight = 60.dp
+internal val HomeBottomBarHeight = 58.dp
 internal val HomeBottomFadeHeight = 14.dp
 
-internal data class HomeHeaderAction(
-    val key: String,
-    val icon: ImageVector,
-    val contentDescriptionRes: Int,
-    val onClick: () -> Unit,
+private data class HeaderTitleState(
+    val tabIndex: Int,
+    val assistants: Boolean,
+    val titleRes: Int,
 )
 
 private enum class HeaderActionLayout {
@@ -109,16 +110,16 @@ private enum class HeaderActionLayout {
     AssistantsExpanded,
 }
 
-private data class HeaderTitleState(
-    val tabIndex: Int,
-    val assistants: Boolean,
-    val titleRes: Int,
-)
-
+/**
+ * RikkaHub native Material 3 Expressive single-row top bar:
+ * Bold directional animated title on the left, clean native icon actions + user avatar on the right,
+ * and a scroll-reactive tonal transition + subtle hairline divider.
+ */
 @Composable
 internal fun HomeTopBar(
     tab: HomeTab,
     assistants: Boolean,
+    scrolled: Boolean,
     settings: Settings,
     palette: HomePalette,
     liveStatusText: String?,
@@ -135,243 +136,232 @@ internal fun HomeTopBar(
         stringResource(R.string.user_default_name)
     }
 
+    val containerColor by animateColorAsState(
+        targetValue = if (scrolled) palette.topBarScrolled else palette.canvas,
+        animationSpec = tween(180),
+        label = "home_top_bar_bg",
+    )
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (scrolled) 1f else 0f,
+        animationSpec = tween(180),
+        label = "home_top_bar_divider",
+    )
+
     val actionLayout = when {
         tab == HomeTab.Conversations && assistants -> HeaderActionLayout.AssistantsExpanded
         tab == HomeTab.Conversations -> HeaderActionLayout.SearchAndAssistants
         else -> HeaderActionLayout.SearchAndSettings
     }
-
     val onContextSettings = when (tab) {
         HomeTab.Documents -> onDocsSettings
         HomeTab.Agent -> onAgentSettings
         else -> onSettings
     }
 
+    val titleState = HeaderTitleState(
+        tabIndex = tab.ordinal,
+        assistants = tab == HomeTab.Conversations && assistants,
+        titleRes = if (tab == HomeTab.Conversations && assistants) {
+            R.string.home_page_tab_assistants
+        } else {
+            tab.labelRes
+        },
+    )
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(top = 8.dp, bottom = 14.dp),
+            .background(containerColor)
+            .statusBarsPadding(),
     ) {
-        // Floating pill row (left circular Profile button + right connected action capsule)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .height(60.dp)
+                .padding(start = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            HeaderProfileButton(
-                nickname = nickname,
-                settings = settings,
-                palette = palette,
-                onClick = onProfile,
-            )
-
-            AnimatedContent(
-                targetState = actionLayout,
-                transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180)))
-                        .togetherWith(fadeOut(tween(130)))
-                        .using(SizeTransform(clip = false))
-                },
-                label = "home_header_actions",
-            ) { layout ->
-                val currentActions = when (layout) {
-                    HeaderActionLayout.SearchAndSettings -> listOf(
-                        HomeHeaderAction(
-                            key = "search",
-                            icon = HugeIcons.Search01,
-                            contentDescriptionRes = R.string.chat_page_search_chats,
-                            onClick = onSearch,
+            // Left: Bold expressive title + optional live status pill
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AnimatedContent(
+                    targetState = titleState,
+                    transitionSpec = {
+                        val sameTab = initialState.tabIndex == targetState.tabIndex
+                        if (sameTab) {
+                            val direction = if (targetState.assistants) 1 else -1
+                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { direction * it / 4 })
+                                .togetherWith(
+                                    fadeOut(tween(120)) + slideOutVertically(tween(150)) { -direction * it / 4 }
+                                )
+                        } else {
+                            val direction = if (targetState.tabIndex > initialState.tabIndex) 1 else -1
+                            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * 28 })
+                                .togetherWith(
+                                    fadeOut(tween(120)) +
+                                        slideOutHorizontally(tween(160)) { -direction * 22 }
+                                )
+                        }.using(SizeTransform(clip = false))
+                    },
+                    label = "home_title",
+                ) { state ->
+                    Text(
+                        text = stringResource(state.titleRes),
+                        style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
                         ),
-                        HomeHeaderAction(
-                            key = "context_settings",
-                            icon = HugeIcons.Settings03,
-                            contentDescriptionRes = R.string.settings,
-                            onClick = onContextSettings,
-                        ),
-                    )
-
-                    HeaderActionLayout.SearchAndAssistants -> listOf(
-                        HomeHeaderAction(
-                            key = "search",
-                            icon = HugeIcons.Search01,
-                            contentDescriptionRes = R.string.chat_page_search_chats,
-                            onClick = onSearch,
-                        ),
-                        HomeHeaderAction(
-                            key = "show_assistants",
-                            icon = HugeIcons.LookTop,
-                            contentDescriptionRes = R.string.home_page_tab_assistants,
-                            onClick = onToggleAssistants,
-                        ),
-                    )
-
-                    HeaderActionLayout.AssistantsExpanded -> listOf(
-                        HomeHeaderAction(
-                            key = "search",
-                            icon = HugeIcons.Search01,
-                            contentDescriptionRes = R.string.chat_page_search_chats,
-                            onClick = onSearch,
-                        ),
-                        HomeHeaderAction(
-                            key = "manage_assistants",
-                            icon = HugeIcons.UserSettings01,
-                            contentDescriptionRes = R.string.assistant_page_title,
-                            onClick = onManageAssistants,
-                        ),
-                        HomeHeaderAction(
-                            key = "show_chats",
-                            icon = HugeIcons.BubbleChat,
-                            contentDescriptionRes = R.string.home_page_tab_conversations,
-                            onClick = onToggleAssistants,
-                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
                     )
                 }
-                HeaderActionCapsule(
-                    actions = currentActions,
-                    palette = palette,
+
+                AnimatedVisibility(
+                    visible = liveStatusText != null,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(180)),
+                    exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.88f, animationSpec = tween(130)),
+                ) {
+                    if (liveStatusText != null) {
+                        LiveStatusChip(text = liveStatusText, palette = palette)
+                    }
+                }
+            }
+
+            // Right: Native RikkaHub icon actions + Profile avatar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                IconButton(onClick = onSearch) {
+                    Icon(
+                        imageVector = HugeIcons.Search01,
+                        contentDescription = stringResource(R.string.chat_page_search_chats),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = actionLayout,
+                    transitionSpec = {
+                        (fadeIn(tween(160)) + scaleIn(initialScale = 0.9f, animationSpec = tween(160)))
+                            .togetherWith(fadeOut(tween(110)))
+                            .using(SizeTransform(clip = false))
+                    },
+                    label = "home_context_actions",
+                ) { layout ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        when (layout) {
+                            HeaderActionLayout.SearchAndSettings -> {
+                                IconButton(onClick = onContextSettings) {
+                                    Icon(
+                                        imageVector = HugeIcons.Settings03,
+                                        contentDescription = stringResource(R.string.settings),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+
+                            HeaderActionLayout.SearchAndAssistants -> {
+                                IconButton(onClick = onToggleAssistants) {
+                                    Icon(
+                                        imageVector = HugeIcons.LookTop,
+                                        contentDescription = stringResource(R.string.home_page_tab_assistants),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+
+                            HeaderActionLayout.AssistantsExpanded -> {
+                                IconButton(onClick = onManageAssistants) {
+                                    Icon(
+                                        imageVector = HugeIcons.UserSettings01,
+                                        contentDescription = stringResource(R.string.assistant_page_title),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                IconButton(onClick = onToggleAssistants) {
+                                    Icon(
+                                        imageVector = HugeIcons.BubbleChat,
+                                        contentDescription = stringResource(R.string.home_page_tab_conversations),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(4.dp))
+
+                ProfileAvatarButton(
+                    nickname = nickname,
+                    settings = settings,
+                    onClick = onProfile,
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-
-        // Editorial bold title row with directional transition & optional live status pill
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val titleState = HeaderTitleState(
-                tabIndex = tab.ordinal,
-                assistants = tab == HomeTab.Conversations && assistants,
-                titleRes = if (tab == HomeTab.Conversations && assistants) {
-                    R.string.home_page_tab_assistants
-                } else {
-                    tab.labelRes
-                },
+        if (dividerAlpha > 0.01f) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = palette.divider.copy(alpha = palette.divider.alpha * dividerAlpha),
             )
-            AnimatedContent(
-                targetState = titleState,
-                transitionSpec = {
-                    val sameTab = initialState.tabIndex == targetState.tabIndex
-                    if (sameTab) {
-                        val direction = if (targetState.assistants) 1 else -1
-                        (fadeIn(tween(200)) + slideInVertically(tween(220)) { direction * it / 4 })
-                            .togetherWith(
-                                fadeOut(tween(140)) + slideOutVertically(tween(160)) { -direction * it / 4 }
-                            )
-                    } else {
-                        val direction = if (targetState.tabIndex > initialState.tabIndex) 1 else -1
-                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { direction * 36 })
-                            .togetherWith(
-                                fadeOut(tween(140)) +
-                                    slideOutHorizontally(tween(180)) { -direction * 28 }
-                            )
-                    }.using(SizeTransform(clip = false))
-                },
-                modifier = Modifier.weight(1f),
-                label = "home_title",
-            ) { state ->
-                Text(
-                    text = stringResource(state.titleRes),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                        lineHeight = 34.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = liveStatusText != null,
-                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200)),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f, animationSpec = tween(150)),
-            ) {
-                if (liveStatusText != null) {
-                    LiveStatusChip(text = liveStatusText, palette = palette)
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun HeaderProfileButton(
+private fun ProfileAvatarButton(
     nickname: String,
     settings: Settings,
-    palette: HomePalette,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
+        targetValue = if (pressed) 0.90f else 1f,
         animationSpec = HomeMotion.pressSpring,
-        label = "profile_btn_scale",
+        label = "profile_avatar_scale",
     )
 
-    Surface(
-        shape = CircleShape,
-        color = palette.headerPill,
-        border = BorderStroke(0.75.dp, palette.headerPillBorder),
-        shadowElevation = 0.5.dp,
+    Box(
         modifier = Modifier
-            .size(44.dp)
+            .padding(end = 4.dp)
+            .size(36.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            UIAvatar(
-                name = nickname,
-                value = settings.displaySetting.userAvatar,
-                shape = CircleShape,
-                modifier = Modifier.size(36.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick,
-                    ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeaderActionCapsule(
-    actions: List<HomeHeaderAction>,
-    palette: HomePalette,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        actions.forEachIndexed { index, action ->
-            val shape = segmentedPillShape(index = index, count = actions.size)
-            HeaderPillIconButton(
-                action = action,
-                shape = shape,
-                palette = palette,
-                widthDp = if (actions.size == 1) 44 else 46,
-            )
-        }
+        UIAvatar(
+            name = nickname,
+            value = settings.displaySetting.userAvatar,
+            shape = CircleShape,
+            modifier = Modifier.size(34.dp),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        )
     }
 }
 
@@ -383,46 +373,6 @@ internal fun segmentedPillShape(index: Int, count: Int): Shape {
         0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
         count - 1 -> RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer)
         else -> RoundedCornerShape(inner)
-    }
-}
-
-@Composable
-private fun HeaderPillIconButton(
-    action: HomeHeaderAction,
-    shape: Shape,
-    palette: HomePalette,
-    widthDp: Int,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = HomeMotion.pressSpring,
-        label = "header_action_scale_${action.key}",
-    )
-
-    Surface(
-        onClick = action.onClick,
-        interactionSource = interactionSource,
-        shape = shape,
-        color = palette.headerPill,
-        border = BorderStroke(0.75.dp, palette.headerPillBorder),
-        shadowElevation = 0.5.dp,
-        modifier = Modifier
-            .size(width = widthDp.dp, height = 44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = stringResource(action.contentDescriptionRes),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp),
-            )
-        }
     }
 }
 
@@ -447,19 +397,19 @@ private fun LiveStatusChip(
         color = palette.statusPillBg,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .graphicsLayer { alpha = dotAlpha }
                     .background(palette.statusDot, CircleShape),
             )
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                 color = palette.statusPillContent,
                 maxLines = 1,
             )
@@ -468,7 +418,7 @@ private fun LiveStatusChip(
 }
 
 /**
- * Claude-style sleek high-contrast dark pill extended FAB (`+ 新对话` / `+ 新建任务`).
+ * Expressive pill extended FAB harmonized with the active Material 3 theme (`+ 新对话` / `+ 新建任务`).
  */
 @Composable
 internal fun HomeActionPillFab(
@@ -490,10 +440,10 @@ internal fun HomeActionPillFab(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)) +
-            scaleIn(initialScale = 0.86f, animationSpec = HomeMotion.pressSpring) +
+            scaleIn(initialScale = 0.88f, animationSpec = HomeMotion.pressSpring) +
             slideInVertically(tween(220)) { it / 3 },
-        exit = fadeOut(tween(140)) +
-            scaleOut(targetScale = 0.88f, animationSpec = tween(140)) +
+        exit = fadeOut(tween(130)) +
+            scaleOut(targetScale = 0.90f, animationSpec = tween(130)) +
             slideOutVertically(tween(160)) { it / 3 },
         modifier = modifier,
     ) {
@@ -504,7 +454,8 @@ internal fun HomeActionPillFab(
             shape = CircleShape,
             color = palette.fabContainer,
             contentColor = palette.fabContent,
-            shadowElevation = 6.dp,
+            shadowElevation = 4.dp,
+            tonalElevation = 2.dp,
             modifier = Modifier
                 .height(48.dp)
                 .graphicsLayer {
@@ -512,11 +463,11 @@ internal fun HomeActionPillFab(
                     scaleY = pressScale
                 }
                 .animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
                 ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -529,14 +480,14 @@ internal fun HomeActionPillFab(
                     targetState = if (isChat) R.string.home_new_chat else R.string.home_new_task,
                     transitionSpec = {
                         (fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 3 })
-                            .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(120)) { -it / 3 })
+                            .togetherWith(fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 3 })
                     },
                     label = "home_fab_label",
                 ) { labelRes ->
                     Text(
                         text = stringResource(labelRes),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 15.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.sp,
                         ),
@@ -549,15 +500,16 @@ internal fun HomeActionPillFab(
 }
 
 /**
- * Claude-style docked icon bottom navigation bar:
- * - Compact 60dp bar height seamlessly blending into the content sheet with a soft top fade
- * - Continuous draw-phase sliding & velocity-stretching pill indicator synchronized 1:1 with the pager
+ * Refined docked icon tab bar:
+ * - Compact 58dp bar height with scroll-aware hairline divider & soft top gradient fade
+ * - Continuous draw-phase sliding & velocity-stretching theme-harmonized pill indicator
  * - Bespoke outline-to-solid animated Canvas icons with tactile spring bounce & haptics
  */
 @Composable
 internal fun HomeBottomBar(
     selectedTab: HomeTab,
-    pagerPositionProvider: () -> Float,
+    indicatorPositionProvider: () -> Float,
+    showTopDivider: Boolean,
     generatingCount: Int,
     activeCount: Int,
     palette: HomePalette,
@@ -566,24 +518,36 @@ internal fun HomeBottomBar(
 ) {
     val tabs = HomeTab.entries
     val haptic = LocalHapticFeedback.current
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (showTopDivider) 1f else 0f,
+        animationSpec = tween(180),
+        label = "bottom_bar_divider_alpha",
+    )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Subtle vertical gradient dissolves scrolling content cleanly into the bottom bar
+        // Subtle vertical fade dissolves scrolled content smoothly above the bar
         Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(HomeBottomFadeHeight)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, palette.sheet),
+                        colors = listOf(Color.Transparent, palette.bottomBar),
                     )
                 ),
         )
 
+        if (dividerAlpha > 0.01f) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = palette.divider.copy(alpha = palette.divider.alpha * dividerAlpha),
+            )
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(palette.sheet)
+                .background(palette.bottomBar)
                 .navigationBarsPadding(),
         ) {
             Row(
@@ -596,11 +560,11 @@ internal fun HomeBottomBar(
                         val metrics = calculateSlidingPillMetrics(
                             rowWidthPx = size.width,
                             tabCount = tabs.size,
-                            position = pagerPositionProvider(),
-                            maxPillWidthPx = 74.dp.toPx(),
+                            position = indicatorPositionProvider(),
+                            maxPillWidthPx = 68.dp.toPx(),
                             minInsetPx = 6.dp.toPx(),
                         )
-                        val pillHeight = 42.dp.toPx().coerceAtMost(size.height - 8.dp.toPx())
+                        val pillHeight = 40.dp.toPx().coerceAtMost(size.height - 8.dp.toPx())
                         val pillTop = (size.height - pillHeight) / 2f
                         val radius = pillHeight / 2f
                         drawRoundRect(
@@ -622,7 +586,7 @@ internal fun HomeBottomBar(
                     HomeBottomTabItem(
                         tab = tab,
                         selected = isSelected,
-                        selectionProvider = { tabSelectionProgress(tab.ordinal, pagerPositionProvider()) },
+                        selectionProvider = { tabSelectionProgress(tab.ordinal, indicatorPositionProvider()) },
                         badgeCount = badgeCount,
                         palette = palette,
                         onClick = {
@@ -655,7 +619,7 @@ private fun HomeBottomTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.89f else 1f,
+        targetValue = if (pressed) 0.88f else 1f,
         animationSpec = HomeMotion.pressSpring,
         label = "tab_press_scale_${tab.name}",
     )
@@ -709,11 +673,10 @@ private fun HomeBottomTabItem(
                 bounceProvider = { bounce.value },
                 selectedColor = palette.iconSelected,
                 unselectedColor = palette.iconUnselected,
-                barColor = palette.sheet,
+                barColor = palette.bottomBar,
                 pillColor = palette.activeTabPill,
             )
 
-            // Crisp minimal corner badge when conversations are replying or agent tasks are running.
             AnimatedVisibility(
                 visible = badgeCount > 0,
                 enter = scaleIn(HomeMotion.iconBounceUp) + fadeIn(tween(150)),
@@ -726,7 +689,7 @@ private fun HomeBottomTabItem(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                         .background(palette.statusDot, CircleShape)
-                        .border(1.5.dp, if (selected) palette.activeTabPill else palette.sheet, CircleShape)
+                        .border(1.5.dp, if (selected) palette.activeTabPill else palette.bottomBar, CircleShape)
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {

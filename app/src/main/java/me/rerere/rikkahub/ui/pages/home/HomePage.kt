@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.pages.home
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,8 +24,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -40,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
@@ -77,6 +78,12 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     var assistants by rememberSaveable { mutableStateOf(false) }
     var showAssistantPicker by rememberSaveable { mutableStateOf(false) }
 
+    // Smooth non-adjacent tab jump state: lets the bottom pill glide directly across slots
+    // while the pager slides cleanly by 1 step without flashing intermediate pages.
+    var isMultiTabJumping by remember { mutableStateOf(false) }
+    val jumpPillPos = remember { Animatable(HomeTab.Conversations.ordinal.toFloat()) }
+    var activeJumpJob by remember { mutableStateOf<Job?>(null) }
+
     val agents = koinInject<AgentRepository>()
     val activeIds by remember(agents) {
         agents.observeActiveConversationIds()
@@ -93,6 +100,35 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     val conversationListState = rememberLazyListState()
     val assistantGridState = rememberLazyGridState()
     val workflowListState = rememberLazyListState()
+
+    val activeScrolled by remember {
+        derivedStateOf {
+            when (currentTab) {
+                HomeTab.Documents -> docsListState.canScrollBackward
+                HomeTab.Agent -> agentListState.canScrollBackward
+                HomeTab.Conversations -> if (assistants) {
+                    assistantGridState.canScrollBackward
+                } else {
+                    conversationListState.canScrollBackward
+                }
+                HomeTab.Workflow -> workflowListState.canScrollBackward
+            }
+        }
+    }
+    val activeCanScrollForward by remember {
+        derivedStateOf {
+            when (currentTab) {
+                HomeTab.Documents -> docsListState.canScrollForward
+                HomeTab.Agent -> agentListState.canScrollForward
+                HomeTab.Conversations -> if (assistants) {
+                    assistantGridState.canScrollForward
+                } else {
+                    conversationListState.canScrollForward
+                }
+                HomeTab.Workflow -> workflowListState.canScrollForward
+            }
+        }
+    }
 
     val newAgent: () -> Unit = { navController.navigate(Screen.Agent(Uuid.random().toString())) }
     // 会话不按助手区分，新建前先选助手；只有一个助手时不用选
@@ -125,11 +161,12 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.backdrop),
+            .background(palette.canvas),
     ) {
         HomeTopBar(
             tab = currentTab,
             assistants = assistants,
+            scrolled = activeScrolled,
             settings = settings,
             palette = palette,
             liveStatusText = liveStatusText,
@@ -142,160 +179,200 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
             onSettings = { navController.navigate(Screen.Setting) },
         )
 
-        // Claude-style elevated rounded content canvas spanning seamlessly down to the docked tab bar.
-        Surface(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = palette.sheet,
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val baseBottomPadding = navBarBottom + HomeBottomBarHeight + HomeBottomFadeHeight + 12.dp
-                val fabClearance = 66.dp
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val baseBottomPadding = navBarBottom + HomeBottomBarHeight + HomeBottomFadeHeight + 12.dp
+            val fabClearance = 66.dp
 
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    val pageTab = HomeTab.entries[page]
-                    val tabPadding = PaddingValues(
-                        top = 12.dp,
-                        bottom = if (pageTab == HomeTab.Conversations || pageTab == HomeTab.Agent) {
-                            baseBottomPadding + fabClearance
-                        } else {
-                            baseBottomPadding
-                        },
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                                val transform = pageTransitionValues(offset)
-                                scaleX = transform.scale
-                                scaleY = transform.scale
-                                alpha = transform.alpha
-                                translationX = transform.parallaxFraction * 16.dp.toPx()
-                            },
-                    ) {
-                        when (pageTab) {
-                            HomeTab.Documents -> DocumentsTab(
-                                padding = tabPadding,
-                                listState = docsListState,
-                                palette = palette,
-                            )
-
-                            HomeTab.Agent -> AgentTab(
-                                padding = tabPadding,
-                                listState = agentListState,
-                                repository = agents,
-                                activeIds = activeIds,
-                                palette = palette,
-                                onNewTask = newAgent,
-                            )
-
-                            HomeTab.Conversations -> AnimatedContent(
-                                targetState = assistants,
-                                transitionSpec = {
-                                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.97f, animationSpec = tween(220)))
-                                        .togetherWith(fadeOut(tween(140)))
-                                },
-                                label = "home_conversations_subview",
-                            ) { showingAssistants ->
-                                if (!showingAssistants) {
-                                    ConversationsTab(
-                                        conversations = conversations,
-                                        generatingIds = generatingIds,
-                                        selectedId = selectedId,
-                                        settings = settings,
-                                        listState = conversationListState,
-                                        contentPadding = tabPadding,
-                                        palette = palette,
-                                        onClick = { navigateToChatPage(navController, chatId = it.id) },
-                                        onTogglePinned = vm::togglePinned,
-                                        onRegenerateTitle = vm::regenerateTitle,
-                                        onDelete = vm::deleteConversation,
-                                    )
-                                } else {
-                                    AssistantsTab(
-                                        settings = settings,
-                                        gridState = assistantGridState,
-                                        contentPadding = tabPadding,
-                                        palette = palette,
-                                        onStartChat = { assistant ->
-                                            navigateToChatPage(navController, assistantId = assistant.id)
-                                        },
-                                        onEdit = { assistant ->
-                                            navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
-                                        },
-                                    )
-                                }
-                            }
-
-                            HomeTab.Workflow -> WorkflowTab(
-                                padding = tabPadding,
-                                listState = workflowListState,
-                                palette = palette,
-                            )
-                        }
-                    }
-                }
-
-                HomeActionPillFab(
-                    tab = currentTab,
-                    palette = palette,
-                    onNewChat = newChat,
-                    onNewAgent = newAgent,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 18.dp, bottom = HomeBottomBarHeight + 14.dp),
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val pageTab = HomeTab.entries[page]
+                val tabPadding = PaddingValues(
+                    top = 8.dp,
+                    bottom = if (pageTab == HomeTab.Conversations || pageTab == HomeTab.Agent) {
+                        baseBottomPadding + fabClearance
+                    } else {
+                        baseBottomPadding
+                    },
                 )
 
-                HomeBottomBar(
-                    selectedTab = currentTab,
-                    pagerPositionProvider = {
-                        (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                            .coerceIn(0f, (HomeTab.entries.size - 1).toFloat())
-                    },
-                    generatingCount = generatingIds.size,
-                    activeCount = activeIds.size,
-                    palette = palette,
-                    onSelect = { target ->
-                        if (target == currentTab) {
-                            if (target == HomeTab.Conversations && assistants) {
-                                assistants = false
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                            val transform = pageTransitionValues(offset)
+                            scaleX = transform.scale
+                            scaleY = transform.scale
+                            alpha = transform.alpha
+                            translationX = transform.parallaxFraction * 14.dp.toPx()
+                        },
+                ) {
+                    when (pageTab) {
+                        HomeTab.Documents -> DocumentsTab(
+                            padding = tabPadding,
+                            listState = docsListState,
+                            palette = palette,
+                        )
+
+                        HomeTab.Agent -> AgentTab(
+                            padding = tabPadding,
+                            listState = agentListState,
+                            repository = agents,
+                            activeIds = activeIds,
+                            palette = palette,
+                            onNewTask = newAgent,
+                        )
+
+                        HomeTab.Conversations -> AnimatedContent(
+                            targetState = assistants,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.97f, animationSpec = tween(200)))
+                                    .togetherWith(fadeOut(tween(130)))
+                            },
+                            label = "home_conversations_subview",
+                        ) { showingAssistants ->
+                            if (!showingAssistants) {
+                                ConversationsTab(
+                                    conversations = conversations,
+                                    generatingIds = generatingIds,
+                                    selectedId = selectedId,
+                                    settings = settings,
+                                    listState = conversationListState,
+                                    contentPadding = tabPadding,
+                                    palette = palette,
+                                    onClick = { navigateToChatPage(navController, chatId = it.id) },
+                                    onOpenDemoAgent = { demoId ->
+                                        navController.navigate(Screen.Agent(demoId.toString()))
+                                    },
+                                    onTogglePinned = vm::togglePinned,
+                                    onRegenerateTitle = vm::regenerateTitle,
+                                    onDelete = vm::deleteConversation,
+                                )
                             } else {
-                                scope.launch {
-                                    when (target) {
-                                        HomeTab.Documents -> docsListState.animateScrollToItem(0)
-                                        HomeTab.Agent -> agentListState.animateScrollToItem(0)
-                                        HomeTab.Conversations -> if (assistants) {
-                                            assistantGridState.animateScrollToItem(0)
-                                        } else {
-                                            conversationListState.animateScrollToItem(0)
-                                        }
-                                        HomeTab.Workflow -> workflowListState.animateScrollToItem(0)
-                                    }
-                                }
-                            }
-                        } else {
-                            val distance = abs(target.ordinal - pagerState.currentPage)
-                            scope.launch {
-                                pagerState.animateScrollToPage(
-                                    page = target.ordinal,
-                                    animationSpec = HomeMotion.pagerSpring(distance),
+                                AssistantsTab(
+                                    settings = settings,
+                                    gridState = assistantGridState,
+                                    contentPadding = tabPadding,
+                                    palette = palette,
+                                    onStartChat = { assistant ->
+                                        navigateToChatPage(navController, assistantId = assistant.id)
+                                    },
+                                    onEdit = { assistant ->
+                                        navController.navigate(Screen.AssistantDetail(id = assistant.id.toString()))
+                                    },
                                 )
                             }
                         }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+
+                        HomeTab.Workflow -> WorkflowTab(
+                            padding = tabPadding,
+                            listState = workflowListState,
+                            palette = palette,
+                        )
+                    }
+                }
             }
+
+            HomeActionPillFab(
+                tab = currentTab,
+                palette = palette,
+                onNewChat = newChat,
+                onNewAgent = newAgent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 18.dp, bottom = HomeBottomBarHeight + 14.dp),
+            )
+
+            HomeBottomBar(
+                selectedTab = currentTab,
+                indicatorPositionProvider = {
+                    val raw = if (isMultiTabJumping) {
+                        jumpPillPos.value
+                    } else {
+                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    }
+                    raw.coerceIn(0f, (HomeTab.entries.size - 1).toFloat())
+                },
+                showTopDivider = activeCanScrollForward,
+                generatingCount = generatingIds.size,
+                activeCount = activeIds.size,
+                palette = palette,
+                onSelect = { target ->
+                    if (target == currentTab && !isMultiTabJumping) {
+                        if (target == HomeTab.Conversations && assistants) {
+                            assistants = false
+                        } else {
+                            scope.launch {
+                                when (target) {
+                                    HomeTab.Documents -> docsListState.animateScrollToItem(0)
+                                    HomeTab.Agent -> agentListState.animateScrollToItem(0)
+                                    HomeTab.Conversations -> if (assistants) {
+                                        assistantGridState.animateScrollToItem(0)
+                                    } else {
+                                        conversationListState.animateScrollToItem(0)
+                                    }
+                                    HomeTab.Workflow -> workflowListState.animateScrollToItem(0)
+                                }
+                            }
+                        }
+                    } else {
+                        val currentPos = if (isMultiTabJumping) {
+                            jumpPillPos.value
+                        } else {
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                .coerceIn(0f, (HomeTab.entries.size - 1).toFloat())
+                        }
+                        val distance = abs(target.ordinal - pagerState.currentPage)
+                        activeJumpJob?.cancel()
+                        activeJumpJob = scope.launch {
+                            if (distance <= 1) {
+                                isMultiTabJumping = false
+                                pagerState.animateScrollToPage(
+                                    page = target.ordinal,
+                                    animationSpec = HomeMotion.pagerSpring(1),
+                                )
+                            } else {
+                                val neighbor = if (target.ordinal > pagerState.currentPage) {
+                                    target.ordinal - 1
+                                } else {
+                                    target.ordinal + 1
+                                }
+                                jumpPillPos.snapTo(currentPos)
+                                isMultiTabJumping = true
+                                try {
+                                    coroutineScope {
+                                        launch {
+                                            jumpPillPos.animateTo(
+                                                targetValue = target.ordinal.toFloat(),
+                                                animationSpec = HomeMotion.pillGlideSpring,
+                                            )
+                                        }
+                                        launch {
+                                            pagerState.scrollToPage(neighbor)
+                                            pagerState.animateScrollToPage(
+                                                page = target.ordinal,
+                                                animationSpec = HomeMotion.pagerSpring(1),
+                                            )
+                                        }
+                                    }
+                                } finally {
+                                    isMultiTabJumping = false
+                                }
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 

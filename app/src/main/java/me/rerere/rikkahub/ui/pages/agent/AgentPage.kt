@@ -112,6 +112,7 @@ import me.rerere.hugeicons.stroke.Tick01
 import me.rerere.hugeicons.stroke.View
 import me.rerere.hugeicons.stroke.ViewOff
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.agent.AgentDemoFixtures
 import me.rerere.rikkahub.data.agent.AgentModelCategory
 import me.rerere.rikkahub.data.agent.AgentModelEntity
 import me.rerere.rikkahub.data.agent.DEFAULT_GEMINI_GATEWAY_URL
@@ -368,6 +369,7 @@ fun AgentPage(id: Uuid) {
                                         isGenerating && !activeStatusText.isNullOrBlank() -> "运行中 · $activeStatusText"
                                         !activeStatusText.isNullOrBlank() -> activeStatusText
                                         isSyncing -> "正在同步…"
+                                        vm.isDemoConversation && session == null -> "本地示例 · 无需登录"
                                         selectedModelCategory == AgentModelCategory.CHAT -> "Chat · $modelLabel"
                                         selectedModelCategory == AgentModelCategory.DECISION -> "Decision · $modelLabel"
                                         session == null -> "Agent Action · $modelLabel"
@@ -475,7 +477,24 @@ fun AgentPage(id: Uuid) {
 
                         conversation.messageNodes.isEmpty() && !isGenerating -> {
                             val server by vm.server.collectAsStateWithLifecycle()
-                            AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding),
+                            ) {
+                                AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize())
+                                if (session == null && !vm.isDemoConversation) {
+                                    FilledTonalButton(
+                                        onClick = { navigateToAgentConversation(AgentDemoFixtures.PRIMARY_DEMO_ID) },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 18.dp),
+                                    ) {
+                                        Text("体验本地示例对话（无需登录）")
+                                    }
+                                }
+                            }
                         }
 
                         else -> {

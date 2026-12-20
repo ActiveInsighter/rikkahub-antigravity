@@ -352,4 +352,102 @@ class ServerToolFormatterTest {
         val malformed = tool.copy(output = JsonPrimitive("{broken}"))
         assertEquals("{broken}", formatServerTool(malformed).outputSections.filterIsInstance<ToolDetailSection.Code>().single().code)
     }
+
+    @Test
+    fun `splits mixed prose and multiple fenced code or diff blocks cleanly`() {
+        val outputText = """
+            已完成分析，结果如下：
+
+            ```json title="report.json"
+            {"passed": 3, "total": 3}
+            ```
+
+            需要修改的差异：
+
+            ```diff title="src/App.kt"
+            --- a/src/App.kt
+            +++ b/src/App.kt
+            @@ -1,2 +1,2 @@
+            -val old = 1
+            +val next = 2
+            ```
+
+            附带未标注语言的代码块：
+
+            ```
+            # check status
+            def check(ok: bool) -> int:
+                return 0 if ok else 1
+            ```
+        """.trimIndent()
+
+        val sections = splitSmartTextSections(outputText, label = "输出")
+        val texts = sections.filterIsInstance<ToolDetailSection.Text>()
+        val codes = sections.filterIsInstance<ToolDetailSection.Code>()
+        val diffs = sections.filterIsInstance<ToolDetailSection.Diff>()
+
+        assertEquals(3, texts.size)
+        assertEquals(2, codes.size)
+        assertEquals("json", codes[0].language)
+        assertEquals("report.json", codes[0].label)
+        assertEquals("python", codes[1].language)
+        assertEquals(1, diffs.size)
+        assertEquals("src/App.kt", diffs[0].path)
+        assertEquals(DiffStats(added = 1, removed = 1), parseDiffStats(diffs[0].diff))
+    }
+
+    @Test
+    fun `detects languages accurately with leading comments and across ecosystems`() {
+        assertEquals(
+            "python",
+            inferCodeLanguage(code = "# Verify metrics\nimport json\ndef run(x: int) -> int:\n    return x + 1"),
+        )
+        assertEquals(
+            "sql",
+            inferCodeLanguage(code = "-- Query active jobs\nWITH active AS (SELECT id FROM jobs)\nSELECT * FROM active;"),
+        )
+        assertEquals(
+            "typescript",
+            inferCodeLanguage(code = "// Health check\nexport interface Status { ok: boolean }\nexport const check = (): boolean => true;"),
+        )
+        assertEquals(
+            "yaml",
+            inferCodeLanguage(code = "name: CI\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest"),
+        )
+        assertEquals(
+            "rust",
+            inferCodeLanguage(code = "use std::fmt;\npub struct Point { x: i32 }\nfn main() {\n    let mut n = 1;\n    println!(\"{n}\");\n}"),
+        )
+        assertEquals(
+            "go",
+            inferCodeLanguage(code = "package main\nimport \"fmt\"\nfunc main() {\n    fmt.Println(\"ok\")\n}"),
+        )
+        assertEquals(
+            "dockerfile",
+            inferCodeLanguage(code = "FROM node:22-alpine\nWORKDIR /app\nCOPY . .\nRUN pnpm install\nCMD [\"node\", \"index.js\"]"),
+        )
+        assertEquals(
+            "svg",
+            inferCodeLanguage(code = "<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\"/></svg>"),
+        )
+        assertEquals("kotlin", inferCodeLanguage(path = "app/build.gradle.kts"))
+        assertEquals("ini", inferCodeLanguage(path = ".env.production"))
+    }
+
+    @Test
+    fun `demo fixtures parse into structured tools, diffs, and smart code blocks`() {
+        val demos = me.rerere.rikkahub.data.agent.AgentDemoFixtures.demoConversations()
+        assertEquals(2, demos.size)
+        val primary = demos.first()
+        val tools = primary.currentMessages
+            .flatMap { it.parts }
+            .filterIsInstance<UIMessagePart.ServerTool>()
+        assertTrue(tools.size >= 4)
+
+        val formattedTools = tools.map(::formatServerTool)
+        assertTrue(formattedTools.any { it.category == ServerToolCategory.FILE_READ && it.outputSections.any { s -> s is ToolDetailSection.Code && s.language == "kotlin" } })
+        assertTrue(formattedTools.any { it.category == ServerToolCategory.FILE_EDIT && it.inputSections.any { s -> s is ToolDetailSection.Diff } })
+        assertTrue(formattedTools.any { it.category == ServerToolCategory.CODE_EXECUTION && it.outputSections.filterIsInstance<ToolDetailSection.Code>().map { c -> c.language }.containsAll(listOf("json", "sql")) })
+        assertTrue(formattedTools.any { it.isError })
+    }
 }

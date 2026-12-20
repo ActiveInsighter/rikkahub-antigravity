@@ -362,18 +362,14 @@ private fun formatCommandTool(
         if (structured is JsonObject || structured is JsonArray) {
             addAll(nestedSections(structured, "输出"))
         } else if (!stdout.isNullOrBlank()) {
-            val detectionSample = if (isReadFileCommand) stripLineNumbersForDetection(stdout) else stdout
-            val outLang = inferCodeLanguage(
-                explicitLang = null,
-                path = readTargetPath,
-                code = detectionSample,
-                defaultLanguage = "bash",
-            )
-            add(
-                ToolDetailSection.Code(
+            addAll(
+                splitSmartTextSections(
+                    text = stdout,
                     label = readTargetPath ?: "输出",
-                    code = stdout,
-                    language = outLang,
+                    path = readTargetPath,
+                    explicitLang = null,
+                    defaultLanguage = "bash",
+                    stripNumbers = isReadFileCommand,
                 )
             )
         }
@@ -492,8 +488,15 @@ private fun formatCodeExecutionTool(
         if (structured is JsonObject || structured is JsonArray) {
             addAll(nestedSections(structured, "输出"))
         } else if (!stdout.isNullOrBlank()) {
-            val outLang = inferCodeLanguage(explicitLang = null, path = null, code = stdout, defaultLanguage = "bash")
-            add(ToolDetailSection.Code(label = "输出", code = stdout, language = outLang))
+            addAll(
+                splitSmartTextSections(
+                    text = stdout,
+                    label = "输出",
+                    path = null,
+                    explicitLang = null,
+                    defaultLanguage = "bash",
+                )
+            )
         }
         if (!stderr.isNullOrBlank()) {
             add(ToolDetailSection.Text(label = "错误输出", text = stderr, isError = true))
@@ -1054,8 +1057,15 @@ private fun formatMcpTool(
         } else if (structured is JsonObject || structured is JsonArray) {
             addAll(nestedSections(structured, "返回结果"))
         } else if (!mcpText.isNullOrBlank()) {
-            val lang = inferCodeLanguage(null, null, mcpText, "bash")
-            add(ToolDetailSection.Code(label = "返回结果", code = mcpText, language = lang))
+            addAll(
+                splitSmartTextSections(
+                    text = mcpText,
+                    label = "返回结果",
+                    path = null,
+                    explicitLang = null,
+                    defaultLanguage = "bash",
+                )
+            )
         } else if (resultElement != null) {
             addAll(extractGenericSections(resultElement))
         } else if (rawOutput != null && errorMsg == null) {
@@ -1159,11 +1169,24 @@ private fun extractGenericSections(
     is JsonNull -> emptyList()
     is JsonPrimitive -> {
         val text = element.content
-        val lang = inferCodeLanguage(code = text, defaultLanguage = defaultLanguage)
         when {
             text.isBlank() -> emptyList()
-            lang != "plaintext" || '\n' in text -> listOf(ToolDetailSection.Code(code = text, language = lang))
-            else -> listOf(ToolDetailSection.Text(text = text))
+            hasFencedCodeBlock(text) -> splitSmartTextSections(
+                text = text,
+                label = null,
+                path = null,
+                explicitLang = null,
+                defaultLanguage = defaultLanguage,
+            )
+            isLikelyDiff(text) -> listOf(ToolDetailSection.Diff(path = extractPathFromDiff(text), diff = text))
+            else -> {
+                val lang = inferCodeLanguage(code = text, defaultLanguage = defaultLanguage)
+                if (lang != "plaintext" || '\n' in text) {
+                    listOf(ToolDetailSection.Code(code = text, language = lang))
+                } else {
+                    listOf(ToolDetailSection.Text(text = text))
+                }
+            }
         }
     }
     is JsonObject -> extractRemainingObject(element, emptySet(), defaultLanguage)
@@ -1174,7 +1197,179 @@ private val languageKeys = setOf(
     "python", "javascript", "typescript", "java", "kotlin", "html", "css", "sql",
     "bash", "shell", "powershell", "rust", "go", "ruby", "php", "swift", "cpp", "yaml", "xml",
 )
-private val fencedCode = Regex("""\x60{3}([\w+#.-]*)\s*\n([\s\S]*?)\n?\x60{3}""")
+private val fenceOpenRegex = Regex("""^\s*(`{3,}|~{3,})\s*([^\n]*)$""")
+private val fenceTitleAttrRegex = Regex("""(?:title|file|path)\s*=\s*["']([^"']+)["']""")
+
+internal data class DiffStats(val added: Int, val removed: Int)
+
+internal fun parseDiffStats(diff: String): DiffStats {
+    var added = 0
+    var removed = 0
+    for (line in diff.lineSequence()) {
+        when {
+            line.startsWith("+++") || line.startsWith("---") -> Unit
+            line.startsWith("+") -> added++
+            line.startsWith("-") -> removed++
+        }
+    }
+    return DiffStats(added = added, removed = removed)
+}
+
+internal fun extractPathFromDiff(diff: String): String? {
+    for (line in diff.lineSequence()) {
+        when {
+            line.startsWith("diff --git ") -> {
+                val parts = line.split(' ')
+                val bPath = parts.lastOrNull()?.removePrefix("b/")
+                if (!bPath.isNullOrBlank()) return bPath
+            }
+            line.startsWith("+++ ") -> {
+                val raw = line.removePrefix("+++ ").trim().removePrefix("b/")
+                if (raw.isNotBlank() && raw != "/dev/null") return raw
+            }
+            line.startsWith("*** Update File: ") -> return line.removePrefix("*** Update File: ").trim().ifBlank { null }
+            line.startsWith("*** Add File: ") -> return line.removePrefix("*** Add File: ").trim().ifBlank { null }
+            line.startsWith("*** Delete File: ") -> return line.removePrefix("*** Delete File: ").trim().ifBlank { null }
+        }
+    }
+    return null
+}
+
+internal fun isLikelyDiff(text: String): Boolean {
+    val sample = text.trimStart()
+    if (sample.startsWith("diff --git ") ||
+        sample.startsWith("*** Begin Patch") ||
+        sample.startsWith("*** Update File:") ||
+        sample.startsWith("*** Add File:") ||
+        sample.startsWith("*** Delete File:")
+    ) {
+        return true
+    }
+    val hasHeader = sample.contains("\n--- ") && sample.contains("\n+++ ") ||
+        (sample.startsWith("--- ") && sample.contains("\n+++ "))
+    val hasHunk = Regex("""^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@""", RegexOption.MULTILINE).containsMatchIn(sample)
+    return hasHeader && hasHunk
+}
+
+internal fun hasFencedCodeBlock(text: String): Boolean =
+    text.lineSequence().any { fenceOpenRegex.matches(it) }
+
+/**
+ * 智能拆分包含 Markdown 代码围栏（支持多段文本 + 多代码块、diff 块与未闭合流式围栏）或原生 Diff 的输出。
+ */
+internal fun splitSmartTextSections(
+    text: String,
+    label: String? = null,
+    path: String? = null,
+    explicitLang: String? = null,
+    defaultLanguage: String = "plaintext",
+    stripNumbers: Boolean = false,
+): List<ToolDetailSection> {
+    if (text.isBlank()) return emptyList()
+
+    if (!hasFencedCodeBlock(text)) {
+        val sample = if (stripNumbers) stripLineNumbersForDetection(text) else text
+        if (explicitLang.equals("diff", ignoreCase = true) ||
+            explicitLang.equals("patch", ignoreCase = true) ||
+            isLikelyDiff(text)
+        ) {
+            return listOf(ToolDetailSection.Diff(path = path ?: extractPathFromDiff(text) ?: label, diff = text))
+        }
+        val lang = inferCodeLanguage(
+            explicitLang = explicitLang,
+            path = path,
+            code = sample,
+            defaultLanguage = defaultLanguage,
+        )
+        return listOf(ToolDetailSection.Code(label = label, code = text, language = lang))
+    }
+
+    val sections = mutableListOf<ToolDetailSection>()
+    val textBuf = StringBuilder()
+    val codeBuf = StringBuilder()
+    var inFence = false
+    var fenceChar = '`'
+    var fenceLen = 3
+    var fenceLang: String? = null
+    var fenceLabel: String? = null
+
+    fun flushText() {
+        val prose = textBuf.toString().trim()
+        textBuf.clear()
+        if (prose.isNotEmpty()) {
+            sections += ToolDetailSection.Text(
+                label = if (sections.isEmpty()) label else null,
+                text = prose,
+            )
+        }
+    }
+
+    fun flushCode() {
+        val rawCode = codeBuf.toString().trimEnd('\r', '\n')
+        codeBuf.clear()
+        if (rawCode.isEmpty()) return
+        val resolvedLang = inferCodeLanguage(
+            explicitLang = fenceLang,
+            path = fenceLabel ?: path,
+            code = rawCode,
+            defaultLanguage = "plaintext",
+        )
+        if (resolvedLang == "diff" || isLikelyDiff(rawCode)) {
+            sections += ToolDetailSection.Diff(
+                path = fenceLabel ?: extractPathFromDiff(rawCode) ?: path ?: label,
+                diff = rawCode,
+            )
+        } else {
+            sections += ToolDetailSection.Code(
+                label = fenceLabel ?: (if (sections.isEmpty()) label else null),
+                code = rawCode,
+                language = resolvedLang,
+            )
+        }
+    }
+
+    for (line in text.lineSequence()) {
+        if (!inFence) {
+            val openMatch = fenceOpenRegex.matchEntire(line)
+            if (openMatch != null) {
+                flushText()
+                val marker = openMatch.groupValues[1]
+                val info = openMatch.groupValues[2].trim()
+                inFence = true
+                fenceChar = marker.first()
+                fenceLen = marker.length
+                val firstToken = info.substringBefore(' ').trim().takeIf { it.isNotEmpty() }
+                val attrTitle = fenceTitleAttrRegex.find(info)?.groupValues?.getOrNull(1)?.trim()
+                val colonFile = firstToken?.takeIf { ':' in it }?.substringAfter(':')?.takeIf { it.isNotBlank() }
+                fenceLang = firstToken?.substringBefore(':')?.takeIf { it.isNotBlank() }
+                fenceLabel = attrTitle ?: colonFile
+            } else {
+                if (textBuf.isNotEmpty()) textBuf.append('\n')
+                textBuf.append(line)
+            }
+        } else {
+            val trimmed = line.trim()
+            val isClosing = trimmed.length >= fenceLen && trimmed.all { it == fenceChar }
+            if (isClosing) {
+                flushCode()
+                inFence = false
+                fenceLang = null
+                fenceLabel = null
+            } else {
+                if (codeBuf.isNotEmpty()) codeBuf.append('\n')
+                codeBuf.append(line)
+            }
+        }
+    }
+    if (inFence) {
+        flushCode()
+    } else {
+        flushText()
+    }
+    return sections.ifEmpty {
+        listOf(ToolDetailSection.Code(label = label, code = text, language = defaultLanguage))
+    }
+}
 
 private fun extractRemainingObject(
     obj: JsonObject,
@@ -1222,18 +1417,36 @@ private fun nestedSections(
             }
             is JsonPrimitive -> {
                 val text = node.content
-                val fence = fencedCode.matchEntire(text.trim())
+                val hasFence = node.isString && hasFencedCodeBlock(text)
                 val explicit = when {
-                    fence != null -> fence.groupValues[1]
                     field in languageKeys || field == "diff" || field == "patch" -> field
                     field in setOf("cmd", "command", "commandline", "command_line") -> "bash"
                     else -> lang
                 }
-                if (node.isString && (field in CODE_LIKE_KEYS || field in languageKeys ||
-                        fence != null || '\n' in text || text.length > 120 || detectLanguageFromCode(text) != null)) {
-                    val code = fence?.groupValues?.get(2) ?: text
+                if (hasFence) {
                     val fallback = if (field == "script") "bash" else defaultLanguage
-                    sections += ToolDetailSection.Code(key, code, inferCodeLanguage(explicit, path, code, fallback))
+                    sections += splitSmartTextSections(
+                        text = text,
+                        label = key.ifBlank { null },
+                        path = path,
+                        explicitLang = explicit,
+                        defaultLanguage = fallback,
+                    )
+                } else if (node.isString && (field in CODE_LIKE_KEYS || field in languageKeys ||
+                        isLikelyDiff(text) || '\n' in text || text.length > 120 || detectLanguageFromCode(text) != null)) {
+                    val fallback = if (field == "script") "bash" else defaultLanguage
+                    if (field == "diff" || field == "patch" || isLikelyDiff(text)) {
+                        sections += ToolDetailSection.Diff(
+                            path = path ?: extractPathFromDiff(text) ?: key.ifBlank { null },
+                            diff = text,
+                        )
+                    } else {
+                        sections += ToolDetailSection.Code(
+                            label = key,
+                            code = text,
+                            language = inferCodeLanguage(explicit, path, text, fallback),
+                        )
+                    }
                 } else {
                     metadata += key to text
                 }
@@ -1482,11 +1695,11 @@ private fun normalizeLanguageName(lang: String?): String? {
         "kt", "kts", "kotlin" -> "kotlin"
         "java" -> "java"
         "py", "python", "python3" -> "python"
-        "sh", "bash", "zsh", "shell" -> "bash"
-        "js", "javascript", "mjs", "cjs" -> "javascript"
-        "ts", "typescript", "tsx" -> "typescript"
-        "c" -> "c"
-        "cpp", "c++", "cc", "cxx" -> "cpp"
+        "sh", "bash", "zsh", "shell", "fish" -> "bash"
+        "js", "javascript", "mjs", "cjs", "jsx" -> "javascript"
+        "ts", "typescript", "tsx", "mts", "cts" -> "typescript"
+        "c", "h" -> "c"
+        "cpp", "c++", "cc", "cxx", "hpp", "hxx" -> "cpp"
         "cs", "csharp", "c#" -> "csharp"
         "go", "golang" -> "go"
         "rs", "rust" -> "rust"
@@ -1494,36 +1707,49 @@ private fun normalizeLanguageName(lang: String?): String? {
         "php" -> "php"
         "swift" -> "swift"
         "dart" -> "dart"
-        "sql" -> "sql"
-        "json" -> "json"
+        "sql", "postgres", "postgresql", "mysql", "sqlite" -> "sql"
+        "json", "jsonc", "jsonl", "ndjson" -> "json"
         "xml" -> "xml"
-        "html", "htm" -> "html"
-        "css" -> "css"
+        "svg" -> "svg"
+        "html", "htm", "vue", "svelte" -> "html"
+        "css", "scss", "sass", "less" -> "css"
         "yaml", "yml" -> "yaml"
         "md", "markdown" -> "markdown"
         "diff", "patch" -> "diff"
         "dockerfile", "docker" -> "dockerfile"
-        "powershell", "ps1" -> "powershell"
+        "powershell", "ps1", "pwsh" -> "powershell"
         "lua" -> "lua"
-        "ini", "toml" -> "ini"
+        "ini", "toml", "env", "dotenv", "conf", "cfg" -> "ini"
         "properties" -> "properties"
-        "plaintext", "text", "txt" -> "plaintext"
+        "gradle", "groovy" -> "groovy"
+        "makefile", "make" -> "makefile"
+        "proto", "protobuf" -> "protobuf"
+        "graphql", "gql" -> "graphql"
+        "plaintext", "text", "txt", "log" -> "plaintext"
         else -> clean
     }
 }
 
 private fun languageFromPath(path: String?): String? {
     val fileName = path?.fileNameOfPath() ?: return null
-    if (fileName.equals("Dockerfile", ignoreCase = true)) return "dockerfile"
-    if (fileName.equals("CMakeLists.txt", ignoreCase = true)) return "cmake"
-    val ext = fileName.substringAfterLast('.', "").lowercase()
-    if (ext.isBlank() || ext == fileName.lowercase()) return null
+    val lower = fileName.lowercase()
+    when {
+        lower == "dockerfile" || lower.startsWith("dockerfile.") -> return "dockerfile"
+        lower == "cmakelists.txt" -> return "cmake"
+        lower == "makefile" || lower == "gnumakefile" -> return "makefile"
+        lower in setOf("podfile", "gemfile", "fastfile", "rakefile") -> return "ruby"
+        lower == ".env" || lower.startsWith(".env.") || lower in setOf(".gitignore", ".editorconfig") -> return "ini"
+        lower.endsWith(".gradle.kts") -> return "kotlin"
+        lower.endsWith(".gradle") -> return "groovy"
+    }
+    val ext = lower.substringAfterLast('.', "")
+    if (ext.isBlank() || ext == lower) return null
     return when (ext) {
         "kt", "kts" -> "kotlin"
         "java" -> "java"
         "js", "mjs", "cjs", "jsx" -> "javascript"
         "ts", "tsx", "mts", "cts" -> "typescript"
-        "py" -> "python"
+        "py", "pyi" -> "python"
         "rb" -> "ruby"
         "go" -> "go"
         "rs" -> "rust"
@@ -1533,64 +1759,185 @@ private fun languageFromPath(path: String?): String? {
         "swift" -> "swift"
         "dart" -> "dart"
         "php" -> "php"
-        "sh", "bash", "zsh" -> "bash"
+        "sh", "bash", "zsh", "fish" -> "bash"
         "ps1" -> "powershell"
-        "json" -> "json"
-        "xml" -> "xml"
-        "html", "htm" -> "html"
-        "css", "scss" -> "css"
+        "bat", "cmd" -> "batch"
+        "json", "jsonc", "jsonl", "ndjson" -> "json"
+        "xml", "plist", "xcconfig" -> "xml"
+        "svg" -> "svg"
+        "html", "htm", "vue", "svelte" -> "html"
+        "css", "scss", "sass", "less" -> "css"
         "yaml", "yml" -> "yaml"
-        "toml", "ini", "cfg" -> "ini"
+        "toml", "ini", "cfg", "conf", "env" -> "ini"
         "properties" -> "properties"
-        "md", "markdown" -> "markdown"
+        "md", "markdown", "mdx" -> "markdown"
         "sql" -> "sql"
         "diff", "patch" -> "diff"
         "lua" -> "lua"
+        "proto" -> "protobuf"
+        "graphql", "gql" -> "graphql"
+        "tf", "tfvars" -> "hcl"
+        "zig" -> "zig"
+        "ex", "exs" -> "elixir"
+        "groovy" -> "groovy"
         "gradle" -> "kotlin"
         else -> null
     }
 }
 
 private fun detectLanguageFromCode(code: String?): String? {
-    val sample = code?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val firstLine = sample.lineSequence().firstOrNull()?.trim().orEmpty()
-    if (Regex("""^(?:from [\w.]+ import |import [\w.]+$|(?:async )?def \w+\(|print\()""").containsMatchIn(firstLine)) return "python"
-    if (Regex("""^(?:SELECT\s+|INSERT INTO |UPDATE .+ SET |CREATE TABLE |DELETE FROM )""", RegexOption.IGNORE_CASE).containsMatchIn(firstLine)) return "sql"
-    if (Regex("""^(?:const |let |var |console\.log\(|function \w+\()""").containsMatchIn(firstLine)) return "javascript"
-    if (firstLine.startsWith("#!/bin/bash") || firstLine.startsWith("#!/bin/sh") || firstLine.startsWith("#!/usr/bin/env bash")) {
-        return "bash"
+    val raw = code?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val cleaned = stripLineNumbersForDetection(raw) ?: raw
+    val lines = cleaned.lineSequence().take(48).toList()
+    val firstLine = lines.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+    // 1. High-confidence structural & shebang signatures
+    if (firstLine.startsWith("#!")) {
+        return when {
+            "python" in firstLine -> "python"
+            "bash" in firstLine || "/sh" in firstLine || "zsh" in firstLine -> "bash"
+            "node" in firstLine || "deno" in firstLine || "bun" in firstLine -> "javascript"
+            "ruby" in firstLine -> "ruby"
+            "php" in firstLine -> "php"
+            else -> "bash"
+        }
     }
-    if (firstLine.startsWith("#!/usr/bin/env python") || firstLine.startsWith("#!/usr/bin/python")) {
-        return "python"
+    if (isLikelyDiff(cleaned)) return "diff"
+    if ((raw.startsWith("{") && raw.endsWith("}")) || (raw.startsWith("[") && raw.endsWith("]"))) {
+        if (runCatching { JsonInstant.parseToJsonElement(raw) }.isSuccess) return "json"
     }
-    if (sample.startsWith("diff --git ") || (sample.contains("\n--- ") && sample.contains("\n+++ ") && sample.contains("\n@@ "))) {
-        return "diff"
-    }
-    if ((sample.startsWith("{") && sample.endsWith("}")) || (sample.startsWith("[") && sample.endsWith("]"))) {
-        if (runCatching { JsonInstant.parseToJsonElement(sample) }.isSuccess) return "json"
-    }
-    if (
-        Regex("""\b(data\s+class|sealed\s+class|sealed\s+interface|companion\s+object|fun\s+\w+\s*\()""").containsMatchIn(sample) ||
-        sample.contains("import kotlinx.") ||
-        sample.contains("import androidx.") ||
-        (sample.contains("val ") && sample.contains("fun "))
+    if (Regex("""^\s*<svg\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) return "svg"
+    if (Regex("""^\s*(?:<!DOCTYPE\s+html|<html\b)""", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) return "html"
+    if (Regex("""^\s*<\?xml\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) return "xml"
+    if (Regex("""^\s*FROM\s+\S+""", RegexOption.MULTILINE).containsMatchIn(cleaned) &&
+        Regex("""^\s*(?:RUN|COPY|WORKDIR|CMD|ENTRYPOINT|ENV|EXPOSE)\s+""", RegexOption.MULTILINE).containsMatchIn(cleaned)
     ) {
-        return "kotlin"
+        return "dockerfile"
     }
-    if (
-        Regex("""\b(public\s+class|private\s+class|protected\s+class|public\s+static\s+void\s+main|System\.out\.print)""").containsMatchIn(sample) ||
-        sample.contains("import java.") ||
-        sample.contains("import javax.") ||
-        Regex("""^package\s+[\w.]+;""", RegexOption.MULTILINE).containsMatchIn(sample)
+
+    // 2. Skip leading comment lines to find effective code lines
+    val effectiveLines = lines.filter { line ->
+        val t = line.trim()
+        t.isNotEmpty() && !t.startsWith("//") && !t.startsWith("#") && !t.startsWith("--") && !t.startsWith("*") && !t.startsWith("/*")
+    }
+    val sample = effectiveLines.joinToString("\n").ifBlank { cleaned }
+    val firstCodeLine = effectiveLines.firstOrNull()?.trim().orEmpty()
+
+    // Direct HTML / XML tag pair check
+    if (Regex("""<(?:div|span|section|article|main|header|footer|button|script|style|body)\b[^>]*>""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(sample) && sample.contains("</")
     ) {
-        return "java"
+        return "html"
     }
-    if (
-        Regex("""\b(interface\s+\w+\s*\{|type\s+\w+\s*=|export\s+(?:async\s+)?function|import\s+.*\s+from\s+['"])""").containsMatchIn(sample)
+    if (Regex("""^<[A-Za-z_][\w:.-]*(?:\s+[^>]*)?>""").containsMatchIn(firstCodeLine) &&
+        (sample.contains("</") || sample.contains("xmlns:") || sample.contains("/>"))
     ) {
-        return "typescript"
+        return "xml"
     }
-    return null
+
+    // 3. Weighted multi-signal classifier across major languages
+    val scores = mutableMapOf<String, Int>()
+    fun add(lang: String, weight: Int) {
+        scores[lang] = (scores[lang] ?: 0) + weight
+    }
+
+    // Kotlin
+    if (Regex("""\b(data\s+class|sealed\s+class|sealed\s+interface|companion\s+object|suspend\s+fun|@Composable)\b""").containsMatchIn(sample)) add("kotlin", 5)
+    if (Regex("""\bfun\s+\w+\s*(?:<[^>]*>)?\s*\(""").containsMatchIn(sample)) add("kotlin", 4)
+    if (sample.contains("import kotlinx.") || sample.contains("import androidx.") || sample.contains("import kotlin.")) add("kotlin", 4)
+    if (Regex("""\b(?:val|var)\s+\w+\s*:\s*[A-Z]\w*""").containsMatchIn(sample)) add("kotlin", 2)
+    if (Regex("""^\s*(?:plugins|dependencies|android)\s*\{""", RegexOption.MULTILINE).containsMatchIn(sample) &&
+        Regex("""\b(?:implementation|testImplementation|alias)\s*\(""").containsMatchIn(sample)
+    ) add("kotlin", 4)
+
+    // Java
+    if (Regex("""\b(public|private|protected)\s+(?:static\s+)?(?:final\s+)?class\s+\w+""").containsMatchIn(sample)) add("java", 5)
+    if (sample.contains("public static void main") || sample.contains("System.out.print")) add("java", 5)
+    if (sample.contains("import java.") || sample.contains("import javax.")) add("java", 4)
+    if (Regex("""^package\s+[\w.]+;""", RegexOption.MULTILINE).containsMatchIn(sample)) add("java", 4)
+    if (sample.contains("@Override")) add("java", 3)
+
+    // Python
+    if (Regex("""^(?:async\s+)?def\s+\w+\s*\([^)]*\)\s*(?:->\s*[^:]+)?:""", RegexOption.MULTILINE).containsMatchIn(sample)) add("python", 5)
+    if (Regex("""^from\s+[\w.]+\s+import\s+""", RegexOption.MULTILINE).containsMatchIn(sample)) add("python", 5)
+    if (Regex("""^import\s+[\w.]+(?:\s+as\s+\w+)?\s*$""", RegexOption.MULTILINE).containsMatchIn(sample)) add("python", 4)
+    if (Regex("""^class\s+\w+(?:\([^)]*\))?:\s*$""", RegexOption.MULTILINE).containsMatchIn(sample)) add("python", 4)
+    if (sample.contains("if __name__ ==") || sample.contains("elif ") || Regex("""\bself\.\w+""").containsMatchIn(sample)) add("python", 4)
+    if (Regex("""^\s*print\s*\(""", RegexOption.MULTILINE).containsMatchIn(sample)) add("python", 3)
+
+    // SQL
+    if (Regex("""\b(?:SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM|CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|VIEW|INDEX|FUNCTION)|ALTER\s+TABLE)\b""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(sample)) {
+        add("sql", 5)
+    }
+    if (Regex("""^\s*WITH\s+\w+\s+AS\s*\(""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)).containsMatchIn(sample)) add("sql", 4)
+    if (Regex("""\b(?:GROUP\s+BY|ORDER\s+BY|LEFT\s+JOIN|INNER\s+JOIN|WHERE\s+)\b""", RegexOption.IGNORE_CASE).containsMatchIn(sample)) add("sql", 2)
+
+    // TypeScript & JavaScript
+    val hasTsTypes = Regex("""\b(interface\s+\w+\s*\{|type\s+\w+\s*=|:\s*(?:string|number|boolean|void|unknown|never|Record<|Promise<)|as\s+const)\b""").containsMatchIn(sample)
+    if (hasTsTypes) add("typescript", 5)
+    if (Regex("""\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|const|class|interface|type)\b""").containsMatchIn(sample)) {
+        add(if (hasTsTypes) "typescript" else "javascript", 4)
+    }
+    if (Regex("""\bimport\s+.*\s+from\s+['"][^'"]+['"]""").containsMatchIn(sample)) {
+        add(if (hasTsTypes) "typescript" else "javascript", 3)
+    }
+    if (Regex("""^(?:const|let|var)\s+\w+\s*=""", RegexOption.MULTILINE).containsMatchIn(sample)) {
+        add(if (hasTsTypes) "typescript" else "javascript", 3)
+    }
+    if (sample.contains("console.log(") || Regex("""\bfunction\s+\w+\s*\(""").containsMatchIn(sample) || sample.contains("module.exports")) {
+        add(if (hasTsTypes) "typescript" else "javascript", 3)
+    }
+
+    // Rust
+    if (Regex("""\b(?:fn\s+\w+\s*(?:<[^>]*>)?\s*\(|let\s+mut\s+|pub\s+(?:fn|struct|enum|trait|mod)\b|impl(?:<[^>]*>)?\s+|use\s+(?:std|crate|super)::|println!\()""").containsMatchIn(sample)) {
+        add("rust", 5)
+    }
+
+    // Go
+    if (Regex("""^package\s+\w+\s*$""", RegexOption.MULTILINE).containsMatchIn(sample) &&
+        Regex("""^func\s+(?:\([^)]+\)\s*)?\w+\s*\(""", RegexOption.MULTILINE).containsMatchIn(sample)
+    ) {
+        add("go", 6)
+    } else if (sample.contains("fmt.Print") || sample.contains("fmt.Sprintf") || Regex("""\bfunc\s+\w+\s*\([^)]*\)\s*(?:\([^)]*\)|[\w*\[\]]+)\s*\{""").containsMatchIn(sample)) {
+        add("go", 4)
+    }
+
+    // C / C++
+    if (Regex("""^\s*#include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE).containsMatchIn(sample)) {
+        val isCpp = sample.contains("std::") || sample.contains("nullptr") || sample.contains("template<") ||
+            sample.contains("namespace ") || sample.contains("<iostream>") || sample.contains("<vector>")
+        add(if (isCpp) "cpp" else "c", 5)
+    }
+
+    // CSS
+    if (Regex("""@(?:media|keyframes|supports)\b|:root\s*\{""").containsMatchIn(sample)) add("css", 5)
+    if (Regex("""[.#][\w-]+\s*\{[^}]*:[^}]*;""", RegexOption.DOT_MATCHES_ALL).containsMatchIn(sample)) add("css", 4)
+
+    // YAML (key: value structure without braces/semicolons typical of C-like languages)
+    val yamlKeyLines = effectiveLines.count { Regex("""^\s*[\w.-]+:\s*(?:\S.*)?$""").matches(it) }
+    val yamlListLines = effectiveLines.count { Regex("""^\s+-\s+\S+""").matches(it) }
+    val looksCodeBraces = sample.contains("{") && sample.contains("}") && sample.contains(";")
+    if (!looksCodeBraces && yamlKeyLines >= 2 && (yamlKeyLines + yamlListLines) >= 3) {
+        val hasStrongYaml = Regex("""^\s*(?:services|jobs|steps|apiVersion|kind|dependencies|on|runs-on|uses):""", RegexOption.MULTILINE)
+            .containsMatchIn(sample)
+        add("yaml", if (hasStrongYaml) 5 else 3)
+    }
+
+    // TOML / INI
+    val hasIniSection = effectiveLines.any { Regex("""^\[[\w.-]+\]\s*$""").matches(it.trim()) }
+    val iniPairs = effectiveLines.count { Regex("""^[\w.-]+\s*=\s*.+$""").matches(it.trim()) }
+    if (hasIniSection && iniPairs >= 1) add("ini", 4)
+
+    // Bash / Shell commands
+    if (Regex("""^\s*(?:export\s+\w+=|set\s+-[euo]+|if\s+\[\[|for\s+\w+\s+in\b)""", RegexOption.MULTILINE).containsMatchIn(sample)) {
+        add("bash", 4)
+    }
+    if (Regex("""^(?:git|docker|kubectl|curl|npm|pnpm|./gradlew|chmod|mkdir|grep|rg|sed|awk)\s+""", RegexOption.MULTILINE).containsMatchIn(firstCodeLine)) {
+        add("bash", 3)
+    }
+
+    val best = scores.maxByOrNull { it.value } ?: return null
+    return best.key.takeIf { best.value >= 3 }
 }
 
 private fun extractDurationMs(

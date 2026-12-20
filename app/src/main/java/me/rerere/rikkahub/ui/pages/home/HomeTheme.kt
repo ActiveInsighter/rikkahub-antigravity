@@ -11,15 +11,18 @@ import androidx.compose.ui.graphics.Color
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sin
 
+/**
+ * RikkaHub Material 3 Expressive home palette.
+ * Adapts naturally to every preset theme and dynamic color in Light, Dark, and AMOLED modes.
+ */
 @Immutable
 data class HomePalette(
-    val backdrop: Color,
-    val sheet: Color,
-    val sheetBorder: Color,
-    val headerPill: Color,
-    val headerPillBorder: Color,
+    val canvas: Color,
+    val topBarScrolled: Color,
+    val bottomBar: Color,
     val activeTabPill: Color,
     val cardSurface: Color,
     val cardHighlight: Color,
@@ -31,6 +34,8 @@ data class HomePalette(
     val statusDot: Color,
     val statusPillBg: Color,
     val statusPillContent: Color,
+    val demoBadgeBg: Color,
+    val demoBadgeContent: Color,
 )
 
 @Composable
@@ -40,41 +45,41 @@ fun rememberHomePalette(): HomePalette {
     return remember(colors, dark) {
         if (!dark) {
             HomePalette(
-                backdrop = colors.surfaceContainer,
-                sheet = colors.surfaceBright,
-                sheetBorder = colors.outlineVariant.copy(alpha = 0.42f),
-                headerPill = colors.surfaceBright,
-                headerPillBorder = colors.outlineVariant.copy(alpha = 0.55f),
-                activeTabPill = colors.surfaceContainer,
-                cardSurface = colors.surfaceContainerLow,
-                cardHighlight = colors.surfaceContainer,
-                divider = colors.outlineVariant.copy(alpha = 0.50f),
-                fabContainer = colors.onSurface,
-                fabContent = colors.surfaceBright,
-                iconSelected = colors.onSurface,
-                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.85f),
+                canvas = colors.surface,
+                topBarScrolled = colors.surfaceContainerLow,
+                bottomBar = colors.surface,
+                activeTabPill = colors.secondaryContainer.copy(alpha = 0.88f),
+                cardSurface = colors.surfaceBright,
+                cardHighlight = colors.secondaryContainer.copy(alpha = 0.55f),
+                divider = colors.outlineVariant.copy(alpha = 0.45f),
+                fabContainer = colors.primaryContainer,
+                fabContent = colors.onPrimaryContainer,
+                iconSelected = colors.onSecondaryContainer,
+                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.78f),
                 statusDot = colors.primary,
-                statusPillBg = colors.primaryContainer.copy(alpha = 0.72f),
+                statusPillBg = colors.primaryContainer.copy(alpha = 0.75f),
                 statusPillContent = colors.onPrimaryContainer,
+                demoBadgeBg = colors.tertiaryContainer.copy(alpha = 0.72f),
+                demoBadgeContent = colors.onTertiaryContainer,
             )
         } else {
             HomePalette(
-                backdrop = colors.background,
-                sheet = colors.surfaceContainerLow,
-                sheetBorder = colors.outlineVariant.copy(alpha = 0.40f),
-                headerPill = colors.surfaceContainerHigh,
-                headerPillBorder = colors.outlineVariant.copy(alpha = 0.45f),
-                activeTabPill = colors.surfaceContainerHigh,
-                cardSurface = colors.surfaceContainer,
-                cardHighlight = colors.surfaceContainerHigh,
-                divider = colors.outlineVariant.copy(alpha = 0.40f),
-                fabContainer = colors.onSurface,
-                fabContent = colors.surface,
-                iconSelected = colors.onSurface,
-                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.76f),
+                canvas = colors.surface,
+                topBarScrolled = colors.surfaceContainerLow,
+                bottomBar = colors.surface,
+                activeTabPill = colors.secondaryContainer.copy(alpha = 0.82f),
+                cardSurface = colors.surfaceContainerLow,
+                cardHighlight = colors.secondaryContainer.copy(alpha = 0.45f),
+                divider = colors.outlineVariant.copy(alpha = 0.36f),
+                fabContainer = colors.primaryContainer,
+                fabContent = colors.onPrimaryContainer,
+                iconSelected = colors.onSecondaryContainer,
+                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.72f),
                 statusDot = colors.primary,
-                statusPillBg = colors.primaryContainer.copy(alpha = 0.60f),
+                statusPillBg = colors.primaryContainer.copy(alpha = 0.65f),
                 statusPillContent = colors.onPrimaryContainer,
+                demoBadgeBg = colors.tertiaryContainer.copy(alpha = 0.62f),
+                demoBadgeContent = colors.onTertiaryContainer,
             )
         }
     }
@@ -82,23 +87,28 @@ fun rememberHomePalette(): HomePalette {
 
 internal object HomeMotion {
     fun pagerSpring(distance: Int): SpringSpec<Float> = spring(
-        dampingRatio = if (distance > 1) 0.90f else 0.86f,
-        stiffness = if (distance > 1) 520f else 420f,
+        dampingRatio = if (distance > 1) 0.88f else 0.84f,
+        stiffness = if (distance > 1) 500f else 430f,
+    )
+
+    val pillGlideSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.78f,
+        stiffness = 460f,
     )
 
     val pressSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.65f,
-        stiffness = 700f,
+        dampingRatio = 0.66f,
+        stiffness = 720f,
     )
 
     val iconBounceUp: SpringSpec<Float> = spring(
-        dampingRatio = 0.52f,
-        stiffness = 620f,
+        dampingRatio = 0.56f,
+        stiffness = 640f,
     )
 
     val iconBounceSettle: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = 380f,
+        stiffness = 420f,
     )
 }
 
@@ -128,16 +138,16 @@ internal fun calculateSlidingPillMetrics(
     val clampedPos = position.coerceIn(0f, (tabCount - 1).toFloat())
     val slotWidth = rowWidthPx / tabCount
     val baseWidth = minOf(maxPillWidthPx, (slotWidth - minInsetPx * 2f).coerceAtLeast(slotWidth * 0.55f))
-    val fraction = clampedPos - kotlin.math.floor(clampedPos)
-    val stretchFactor = 1f + 0.16f * sin(PI * fraction).toFloat()
-    val width = (baseWidth * stretchFactor).coerceAtMost(slotWidth * 1.15f).coerceAtMost(rowWidthPx)
+    val fraction = clampedPos - floor(clampedPos)
+    val stretchFactor = 1f + 0.14f * sin(PI * fraction).toFloat()
+    val width = (baseWidth * stretchFactor).coerceAtMost(slotWidth * 1.12f).coerceAtMost(rowWidthPx)
     val centerX = (clampedPos + 0.5f) * slotWidth
     val left = (centerX - width / 2f).coerceIn(0f, (rowWidthPx - width).coerceAtLeast(0f))
     return TabPillMetrics(leftPx = left, widthPx = width)
 }
 
 /**
- * Continuous selection weight in [0f, 1f] for a tab at [tabIndex] given the pager's fractional position.
+ * Continuous selection weight in [0f, 1f] for a tab at [tabIndex] given the indicator's fractional position.
  */
 internal fun tabSelectionProgress(tabIndex: Int, pagerPosition: Float): Float =
     (1f - abs(pagerPosition - tabIndex)).coerceIn(0f, 1f)
@@ -147,8 +157,8 @@ internal fun tabSelectionProgress(tabIndex: Int, pagerPosition: Float): Float =
  */
 internal fun pageTransitionValues(pageOffset: Float): PageTransformValues {
     val absOffset = abs(pageOffset).coerceIn(0f, 1f)
-    val scale = 1f - 0.038f * absOffset
-    val alpha = 1f - 0.52f * absOffset
+    val scale = 1f - 0.032f * absOffset
+    val alpha = 1f - 0.48f * absOffset
     return PageTransformValues(
         scale = scale,
         alpha = alpha,

@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.pages.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +56,7 @@ import me.rerere.hugeicons.stroke.Pin
 import me.rerere.hugeicons.stroke.PinOff
 import me.rerere.hugeicons.stroke.Refresh01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.agent.AgentDemoFixtures
 import me.rerere.rikkahub.data.datastore.ConversationSortOrder
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
@@ -68,7 +73,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.uuid.Uuid
 
-/** 会话 tab：全部会话平铺成清爽的 Claude 风格列表，按置顶 / 日期加小标题 */
+/** 会话 tab：全部会话平铺成清爽的列表，按置顶 / 日期加小标题；空库时展示可点击预览的本地示例会话 */
 @Composable
 fun ConversationsTab(
     conversations: LazyPagingItems<ConversationListItem>,
@@ -81,11 +86,16 @@ fun ConversationsTab(
     onTogglePinned: (Conversation) -> Unit,
     onRegenerateTitle: (Conversation) -> Unit,
     onDelete: (Conversation) -> Unit,
+    onOpenDemoAgent: ((Uuid) -> Unit)? = null,
     palette: HomePalette = rememberHomePalette(),
 ) {
     // 首次加载完成前不显示空状态，避免一闪而过
     if (conversations.itemCount == 0 && conversations.loadState.refresh is LoadState.NotLoading) {
-        EmptyConversations(contentPadding = contentPadding, palette = palette)
+        DemoConversationsPlaceholder(
+            contentPadding = contentPadding,
+            palette = palette,
+            onOpenDemoAgent = onOpenDemoAgent,
+        )
         return
     }
 
@@ -135,6 +145,131 @@ fun ConversationsTab(
                 }
 
                 null -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun DemoConversationsPlaceholder(
+    contentPadding: PaddingValues,
+    palette: HomePalette,
+    onOpenDemoAgent: ((Uuid) -> Unit)?,
+) {
+    val demos = remember { AgentDemoFixtures.demoConversations() }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+    ) {
+        item(key = "demo_chat_banner") {
+            HomeSectionLabel(
+                text = "快速预览",
+                badge = "本地示例",
+                palette = palette,
+            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.cardSurface,
+                border = BorderStroke(0.6.dp, palette.divider),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "暂无本地聊天记录，以下为内置示例对话（无需登录），点击可直接查看 AI 回复、思考块弹窗与智能代码高亮。开始真实对话后将自动隐藏。",
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
+        items(demos, key = { "demo_conv_${it.id}" }) { demo ->
+            val assistantLabel = if (demo.id == AgentDemoFixtures.PRIMARY_DEMO_ID) {
+                "Antigravity Agent"
+            } else {
+                "Claude Code"
+            }
+            val timeLabel = demo.updateAt.toHomeShortDate()
+            Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 1.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(enabled = onOpenDemoAgent != null) {
+                            onOpenDemoAgent?.invoke(demo.id)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        UIAvatar(
+                            name = assistantLabel,
+                            value = Avatar.Dummy,
+                            onClick = { onOpenDemoAgent?.invoke(demo.id) },
+                            modifier = Modifier.size(46.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = demo.title,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.demoBadgeBg,
+                                        contentColor = palette.demoBadgeContent,
+                                    ) {
+                                        Text(
+                                            text = "示例",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = timeLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = "$assistantLabel · ${demo.preview}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -347,26 +482,6 @@ private fun ConversationMenu(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun EmptyConversations(
-    contentPadding: PaddingValues,
-    palette: HomePalette,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(contentPadding),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        HomeEmptyPlaceholder(
-            title = stringResource(R.string.chat_page_no_conversations),
-            message = stringResource(R.string.home_page_empty_hint),
-            palette = palette,
-            modifier = Modifier.padding(top = 18.dp),
-        )
     }
 }
 

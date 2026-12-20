@@ -34,6 +34,7 @@ import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.agent.AgentAssistantEntity
+import me.rerere.rikkahub.data.agent.AgentDemoFixtures
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_ANTHROPIC
 import me.rerere.rikkahub.data.agent.AGENT_PROVIDER_TYPE_GEMINI
 import me.rerere.rikkahub.data.agent.AgentConversationSnapshot
@@ -125,12 +126,18 @@ class AgentVM(
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _pendingRemoteSubmission = MutableStateFlow<Pair<Uuid, Long>?>(null)
 
+    val isDemoConversation: Boolean = AgentDemoFixtures.isDemoConversationId(conversationId)
+    private var localDemoRepliesAppended = false
+
+    private val _isDemoGenerating = MutableStateFlow(false)
+
     val isGenerating: StateFlow<Boolean> = combine(
         snapshot,
         repository.submittingIds,
         localGeneration,
-    ) { cached, submitting, localGen ->
-        cached?.isActive == true || conversationId in submitting || localGen != null
+        _isDemoGenerating,
+    ) { cached, submitting, localGen, demoGenerating ->
+        cached?.isActive == true || conversationId in submitting || localGen != null || demoGenerating
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _isSyncing = MutableStateFlow(false)
@@ -273,13 +280,19 @@ class AgentVM(
             combine(
                 repository.observeConversation(conversationId),
                 localGeneration,
-            ) { cached, localGen ->
-                cached to localGen
-            }.collect { (cached, localGen) ->
+                workflowRepository.session,
+            ) { cached, localGen, currentSession ->
+                Triple(cached, localGen, currentSession)
+            }.collect { (cached, localGen, currentSession) ->
                 if (localGen != null) {
                     _conversation.value = localGen.conversation
                 } else if (cached != null) {
                     _conversation.value = cached.conversation
+                } else if (currentSession == null && isDemoConversation) {
+                    if (!localDemoRepliesAppended) {
+                        _conversation.value = AgentDemoFixtures.findDemoConversation(conversationId)
+                            ?: _conversation.value
+                    }
                 } else if (snapshot.value != null) {
                     _conversation.value = Conversation(
                         id = conversationId,
@@ -498,8 +511,35 @@ class AgentVM(
     }
 
     fun sendMessage(parts: List<UIMessagePart>): Boolean {
-        if (parts.isEmpty() || isBusy) return false
+        if (parts.isEmpty() || isBusy || _isDemoGenerating.value) return false
         _errorMessage.value = null
+
+        // In unauthenticated local demo threads, reply locally in memory without network/DB writes.
+        if (isDemoConversation && session.value == null && snapshot.value == null) {
+            val userMessage = UIMessage(role = MessageRole.USER, parts = parts)
+            val current = _conversation.value
+            val prompt = userMessage.toText().ifBlank { "查看本地示例回复" }
+            localDemoRepliesAppended = true
+            _conversation.value = current.copy(
+                messageNodes = current.messageNodes + userMessage.toMessageNode(),
+                updateAt = Instant.now(),
+            )
+            _isDemoGenerating.value = true
+            viewModelScope.launch {
+                try {
+                    delay(450L)
+                    val reply = AgentDemoFixtures.buildSimulatedFollowUp(prompt)
+                    _conversation.value = _conversation.value.copy(
+                        messageNodes = _conversation.value.messageNodes + reply.toMessageNode(),
+                        updateAt = Instant.now(),
+                    )
+                } finally {
+                    _isDemoGenerating.value = false
+                }
+            }
+            return true
+        }
+
         val modelEntity = currentModelEntity() ?: return false
         val category = modelEntity.modelCategory
         if (!validateInput(parts, category)) return false
