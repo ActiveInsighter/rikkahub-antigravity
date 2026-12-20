@@ -77,7 +77,9 @@ internal fun BoxScope.MessageJumper(
     show: Boolean,
     onLeft: Boolean,
     scope: CoroutineScope,
-    state: LazyListState
+    state: LazyListState,
+    onPreviousMessage: (() -> Unit)? = null,
+    onNextMessage: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = show,
@@ -114,12 +116,16 @@ internal fun BoxScope.MessageJumper(
             }
             Surface(
                 onClick = {
-                    scope.launch {
-                        state.animateScrollToItem(
-                            (state.firstVisibleItemIndex - 1).fastCoerceAtLeast(
-                                0
+                    if (onPreviousMessage != null) {
+                        onPreviousMessage()
+                    } else {
+                        scope.launch {
+                            state.animateScrollToItem(
+                                (state.firstVisibleItemIndex - 1).fastCoerceAtLeast(
+                                    0
+                                )
                             )
-                        )
+                        }
                     }
                 },
                 shape = CircleShape,
@@ -137,8 +143,12 @@ internal fun BoxScope.MessageJumper(
             }
             Surface(
                 onClick = {
-                    scope.launch {
-                        state.animateScrollToItem(state.firstVisibleItemIndex + 1)
+                    if (onNextMessage != null) {
+                        onNextMessage()
+                    } else {
+                        scope.launch {
+                            state.animateScrollToItem(state.firstVisibleItemIndex + 1)
+                        }
                     }
                 },
                 shape = CircleShape,
@@ -156,7 +166,8 @@ internal fun BoxScope.MessageJumper(
             Surface(
                 onClick = {
                     scope.launch {
-                        state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
+                        val last = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                        state.scrollToItem(last)
                     }
                 },
                 shape = CircleShape,

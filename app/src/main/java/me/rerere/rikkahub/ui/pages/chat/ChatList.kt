@@ -1,11 +1,14 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,9 +24,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -46,8 +51,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalScrollCaptureInProgress
 import androidx.compose.ui.unit.Dp
@@ -56,27 +63,49 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import kotlin.math.roundToInt
-import kotlin.uuid.Uuid
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import me.rerere.ai.core.MessageRole
+import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
-import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.getAssistantById
+import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.MessageNode
 import me.rerere.rikkahub.data.model.withConversation
 import me.rerere.rikkahub.service.ChatError
 import me.rerere.rikkahub.ui.components.message.ChatMessage
+import me.rerere.rikkahub.ui.components.message.ChatMessageAssistantAvatar
+import me.rerere.rikkahub.ui.components.message.ChatMessageBubble
+import me.rerere.rikkahub.ui.components.message.ChatMessageCitations
+import me.rerere.rikkahub.ui.components.message.ChatMessageFooter
+import me.rerere.rikkahub.ui.components.message.ChatMessageMediaPart
+import me.rerere.rikkahub.ui.components.message.ChatMessageThinkingBlock
+import me.rerere.rikkahub.ui.components.message.CollapsibleTranslationText
+import me.rerere.rikkahub.ui.components.message.DecisionResultCard
+import me.rerere.rikkahub.ui.components.message.openMessageCitation
+import me.rerere.rikkahub.ui.components.richtext.MarkdownBlock
+import me.rerere.rikkahub.ui.components.richtext.RichMarkdownRenderer
+import me.rerere.rikkahub.ui.components.richtext.SelectableContent
+import me.rerere.rikkahub.ui.components.richtext.rememberRichMarkdownRenderer
 import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
+import me.rerere.rikkahub.ui.context.LocalWorkspaceId
 import me.rerere.rikkahub.ui.hooks.ImeLazyListAutoScroller
 import me.rerere.rikkahub.ui.theme.ChatFontProvider
+import me.rerere.rikkahub.ui.theme.LocalChatFontFamily
+import me.rerere.rikkahub.ui.theme.rememberChatFontFamily
 import me.rerere.rikkahub.utils.plus
+import me.rerere.ui.charts.ChartCard
+import me.rerere.ui.charts.ChartSpec
 import me.rerere.ui.components.ListSelectableItem
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.Uuid
 
 private const val TAG = "ChatList"
 private const val LoadingIndicatorKey = "LoadingIndicator"
@@ -117,6 +146,9 @@ fun ChatList(
     onProcessingStatusClick: (() -> Unit)? = null,
     onOpenAgentInsights: ((UIMessage) -> Unit)? = null,
     onOpenServerTool: ((UIMessage, UIMessagePart.ServerTool) -> Unit)? = null,
+    initialScrollNodeId: Uuid? = null,
+    isInitialScrollDone: () -> Boolean = { true },
+    onInitialScrollDone: (() -> Unit)? = null,
 ) {
     val previewProgress = rememberPreviewSwipeProgress(previewMode)
     val scope = rememberCoroutineScope()
@@ -129,6 +161,56 @@ fun ChatList(
     // 概览页只在露出来的时候组合，平时不占资源
     val showPreview by remember { derivedStateOf { previewProgress.value > 0f } }
     val showNormal by remember { derivedStateOf { previewProgress.value < 1f } }
+
+    val assistant = remember(
+        settings.assistants,
+        conversation.assistantId,
+        conversation.config,
+        conversation.modeInjectionIds,
+        conversation.lorebookIds,
+    ) {
+        // 工作区等配置在会话开始后以会话上固定的为准
+        settings.getAssistantById(conversation.assistantId)?.withConversation(conversation)
+    }
+
+    val streamingParser = remember(conversation.id) { ActiveStreamingMarkdownParser() }
+    val chatListLayout = remember(
+        conversation.messageNodes,
+        assistant,
+        settings.displaySetting.showAssistantBubble,
+        settings.displaySetting.splitAssistantBubbleByParagraph,
+        settings.displaySetting.showModelIcon,
+        settings.displaySetting.showModelName,
+        loading,
+        compressing,
+        streamingParser,
+    ) {
+        buildChatListLayout(
+            nodes = conversation.messageNodes,
+            assistant = assistant,
+            displaySetting = settings.displaySetting,
+            loading = loading,
+            compressing = compressing,
+            streamingParser = streamingParser,
+        )
+    }
+
+    var didInitialScroll by remember(conversation.id) { mutableStateOf(isInitialScrollDone()) }
+    LaunchedEffect(conversation.id, initialScrollNodeId, chatListLayout.entries.size) {
+        if (!didInitialScroll && !isInitialScrollDone() && chatListLayout.entries.isNotEmpty()) {
+            if (initialScrollNodeId != null) {
+                val targetIndex = chatListLayout.startIndexOfNodeId(initialScrollNodeId)
+                if (targetIndex >= 0) {
+                    state.scrollToItem(targetIndex)
+                }
+            } else {
+                // 精准跳到末尾的 ScrollBottomKey，避免按节点数估算落点不准
+                state.requestScrollToItem(chatListLayout.entries.size + 5)
+            }
+            didInitialScroll = true
+            onInitialScrollDone?.invoke()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -157,6 +239,8 @@ fun ChatList(
             ChatListNormal(
                 innerPadding = innerPadding,
                 conversation = conversation,
+                assistant = assistant,
+                chatListLayout = chatListLayout,
                 state = state,
                 scrollAnchor = scrollAnchor,
                 loading = loading,
@@ -200,11 +284,13 @@ fun ChatList(
                 ChatListPreview(
                     innerPadding = innerPadding,
                     conversation = conversation,
-                    chatListState = state,
+                    currentNodeIndex = chatListLayout.itemToNodeIndex(state.firstVisibleItemIndex),
                     listState = previewListState,
                     settings = settings,
                     hazeState = hazeState,
-                    onJumpToMessage = onJumpToMessage,
+                    onJumpToMessage = { nodeIndex ->
+                        onJumpToMessage(chatListLayout.startIndexOfNode(nodeIndex))
+                    },
                 )
             }
         }
@@ -230,10 +316,13 @@ internal fun Modifier.topFadingEdge(height: Dp): Modifier = this
         }
     }
 
+@OptIn(FlowPreview::class)
 @Composable
 private fun ChatListNormal(
     innerPadding: PaddingValues,
     conversation: Conversation,
+    assistant: Assistant?,
+    chatListLayout: ChatListLayout,
     state: LazyListState,
     scrollAnchor: ChatScrollAnchorState,
     loading: Boolean,
@@ -263,8 +352,11 @@ private fun ChatListNormal(
     selectionState: ChatSelectionState,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
     val loadingState by rememberUpdatedState(loading)
-    var isRecentScroll by remember { mutableStateOf(false) }
+    val currentConversation by rememberUpdatedState(conversation)
+    val currentLayout by rememberUpdatedState(chatListLayout)
     val density = LocalDensity.current
     val activity = LocalActivity.current as? me.rerere.rikkahub.RouteActivity
     // 监听器只注册一次，设置和内边距要实时读：首次组合时设置可能还是 Settings.dummy()
@@ -292,6 +384,19 @@ private fun ChatListNormal(
         }
     }
 
+    // 生成中震动反馈：只在实际开启且正在流式输出时启动单个协程
+    val hapticEnabled = loading && !compressing && settings.displaySetting.enableMessageGenerationHapticEffect
+    LaunchedEffect(hapticEnabled) {
+        if (!hapticEnabled) return@LaunchedEffect
+        snapshotFlow { currentConversation.messageNodes.lastOrNull()?.currentMessage?.parts }
+            .debounce(50.milliseconds)
+            .collect { parts ->
+                if (!parts.isNullOrEmpty()) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                }
+            }
+    }
+
     // 聊天选择
     val selectedItems = selectionState.selectedItems
     var showExportSheet by remember { mutableStateOf(false) }
@@ -304,24 +409,28 @@ private fun ChatListNormal(
         listState = state,
         nodes = conversation.messageNodes,
         bottomKey = ScrollBottomKey,
+        itemIndexForNodeId = { id -> currentLayout.startIndexOfNodeId(id) },
+        lastContentItemIndex = chatListLayout.entries.lastIndex,
     )
 
-    val assistant = remember(
-        settings.assistants,
-        conversation.assistantId,
-        conversation.config,
-        conversation.modeInjectionIds,
-        conversation.lorebookIds,
-    ) {
-        // 工作区等配置在会话开始后以会话上固定的为准
-        settings.getAssistantById(conversation.assistantId)?.withConversation(conversation)
-    }
     val modelById = remember(settings.providers) {
         settings.providers
             .flatMap { it.models }
             .associateBy { it.id }
     }
-    val lastMessageIndex = conversation.messageNodes.lastIndex
+    val hasCustomBackground = assistant?.useGradientBackground == true || assistant?.background != null
+    val enableBlurEffect = settings.displaySetting.enableBlurEffect
+    val topFadeHeight = innerPadding.calculateTopPadding() + 24.dp
+    val backgroundColor = MaterialTheme.colorScheme.background
+
+    val handleClickCitation: (String) -> Unit = remember(context) {
+        { citationId ->
+            val nodes = currentConversation.messageNodes
+            for (i in nodes.lastIndex downTo 0) {
+                openMessageCitation(context, nodes[i].currentMessage.parts, citationId)
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -362,30 +471,51 @@ private fun ChatListNormal(
 
         LaunchedEffect(state, scrollAnchor) {
             // 观察测量后的滚动范围。同行追加文字时无需滚动，换行或 Markdown 展开时再跟随。
+            // 仅在满足自动跟随条件时读取 layoutInfo，避免非流式或用户上滑阅读时的逐帧开销；
+            // 同时携带末尾可见项的下沿位置，避免连续两帧增高时因 Boolean 去重而漏跟。
             snapshotFlow {
-                loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
+                val shouldFollow = loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
                     followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward
-            }.collect { shouldFollow ->
-                if (shouldFollow) {
-                    // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
-                    state.requestScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                if (!shouldFollow) {
+                    null
+                } else {
+                    val info = state.layoutInfo
+                    val lastVisible = info.visibleItemsInfo.lastOrNull()
+                    Triple(info.totalItemsCount, lastVisible?.index ?: -1, lastVisible?.let { it.offset + it.size } ?: 0)
+                }
+            }.collect { target ->
+                if (target != null) {
+                    state.requestScrollToItem((target.first - 1).coerceAtLeast(0))
                 }
             }
         }
 
-        // 判断最近是否滚动
-        LaunchedEffect(state.isScrollInProgress) {
-            if (state.isScrollInProgress) {
-                isRecentScroll = true
-                delay(1500)
-                isRecentScroll = false
-            } else {
-                delay(1500)
-                isRecentScroll = false
-            }
-        }
-
         ChatFontProvider(displaySetting = settings.displaySetting) {
+            val displaySetting = settings.displaySetting
+            val chatFontFamily = LocalChatFontFamily.current ?: rememberChatFontFamily(displaySetting)
+            val baseTextStyle = LocalTextStyle.current
+            val chatTextStyle = remember(baseTextStyle, displaySetting.fontSizeRatio, chatFontFamily) {
+                baseTextStyle.copy(
+                    fontSize = baseTextStyle.fontSize * displaySetting.fontSizeRatio,
+                    lineHeight = baseTextStyle.lineHeight * displaySetting.fontSizeRatio,
+                    fontFamily = chatFontFamily,
+                )
+            }
+            val markdownBlockSpacing = remember(chatTextStyle.fontSize, density) {
+                if (chatTextStyle.fontSize.isSp) with(density) { chatTextStyle.fontSize.toDp() } else 12.dp
+            }
+            val renderMarkdown = rememberRichMarkdownRenderer(
+                style = chatTextStyle,
+                onClickCitation = handleClickCitation,
+            )
+            val entries = chatListLayout.entries
+            val lastEntryIndex = entries.lastIndex
+
+            val listModifier = Modifier
+                .fillMaxSize()
+                .then(if (hasCustomBackground) Modifier.topFadingEdge(topFadeHeight) else Modifier)
+                .then(if (enableBlurEffect) Modifier.hazeSource(state = hazeState) else Modifier)
+
             LazyColumn(
                 state = state,
                 // 顶部留白放进 contentPadding，让消息可以滚动到透明标题栏下面
@@ -394,98 +524,74 @@ private fun ChatListNormal(
                     bottom = 32.dp + innerPadding.calculateBottomPadding(),
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .topFadingEdge(innerPadding.calculateTopPadding() + 24.dp)
-                    .hazeSource(state = hazeState),
+                verticalArrangement = Arrangement.Top,
+                modifier = listModifier,
             ) {
                 itemsIndexed(
-                    items = conversation.messageNodes,
-                    key = { index, item -> item.id },
-                    contentType = { _, _ -> "message" },
-                ) { index, node ->
-                    Column(
-                        modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ListSelectableItem(
-                            key = node.id,
-                            modifier = if (node.id == scrollAnchor.nodeId) Modifier.chatAnchorMessage(scrollAnchor) else Modifier,
-                            onSelectChange = {
-                                if (!selectedItems.contains(node.id)) {
-                                    selectedItems.add(node.id)
-                                } else {
-                                    selectedItems.remove(node.id)
-                                }
-                            },
-                            selectedKeys = selectedItems,
-                            enabled = selectionState.selecting,
-                        ) {
-                            ChatMessage(
-                                node = node,
-                                model = node.currentMessage.modelId?.let(modelById::get)
-                                    ?: node.currentMessage.snapshotModel(),
-                                assistant = assistant,
-                                loading = loading && !compressing && index == lastMessageIndex,
-                                onRegenerate = {
-                                    onRegenerate(node.currentMessage)
-                                },
-                                onEdit = {
-                                    onEdit(node.currentMessage)
-                                },
-                                onFork = {
-                                    onForkMessage(node.currentMessage)
-                                },
-                                onDelete = {
-                                    onDelete(node.currentMessage)
-                                },
-                                onShare = {
-                                    // 默认选中从第一条到这一条
-                                    selectionState.start(
-                                        conversation.messageNodes.map { it.id }
-                                            .subList(0, conversation.messageNodes.indexOf(node) + 1)
-                                    )
-                                },
-                                onUpdate = {
-                                    onUpdateMessage(it)
-                                },
-                                isFavorite = node.isFavorite,
-                                onToggleFavorite = {
-                                    onToggleFavorite?.invoke(node)
-                                },
-                                onTranslate = onTranslate,
-                                onClearTranslation = onClearTranslation,
-                                onToolApproval = onToolApproval,
-                                onToolAnswer = onToolAnswer,
-                                onOpenAgentInsights = onOpenAgentInsights,
-                                onOpenServerTool = onOpenServerTool,
-                                lastMessage = index == lastMessageIndex,
-                            )
-                        }
-                        // 加载行放在最后一条消息的 item 里，置顶补的空白才会在它下面，而不是把它挤到输入框上面
-                        if (loading && index == lastMessageIndex) {
-                            ChatLoadingIndicator(
-                                processingStatus = { processingStatusState?.value ?: processingStatus },
-                                onClick = onProcessingStatusClick,
-                                modifier = Modifier.align(Alignment.CenterHorizontally),
-                            )
-                        }
+                    items = entries,
+                    key = { _, entry -> entry.key },
+                    contentType = { _, entry -> entry.contentType },
+                ) { index, entry ->
+                    val topPad = when (entry.topSpacing) {
+                        ChatEntrySpacing.NONE -> 0.dp
+                        ChatEntrySpacing.MESSAGE -> 12.dp
+                        ChatEntrySpacing.PART -> 4.dp
+                        ChatEntrySpacing.MARKDOWN_BLOCK -> markdownBlockSpacing
+                        ChatEntrySpacing.BUBBLE_PARAGRAPH -> 4.dp
                     }
+                    val isLastEntry = index == lastEntryIndex
+                    val itemModifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (topPad > 0.dp) Modifier.padding(top = topPad) else Modifier)
+                        .then(if (isLastEntry) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier)
+
+                    ChatListEntryRow(
+                        entry = entry,
+                        modifier = itemModifier,
+                        scrollAnchor = scrollAnchor,
+                        selectionState = selectionState,
+                        selectedItems = selectedItems,
+                        conversation = conversation,
+                        assistant = assistant,
+                        modelById = modelById,
+                        chatTextStyle = chatTextStyle,
+                        renderMarkdown = renderMarkdown,
+                        handleClickCitation = handleClickCitation,
+                        loading = loading,
+                        compressing = compressing,
+                        processingStatus = processingStatus,
+                        processingStatusState = processingStatusState,
+                        bubbleOpacity = displaySetting.bubbleOpacity,
+                        onRegenerate = onRegenerate,
+                        onEdit = onEdit,
+                        onForkMessage = onForkMessage,
+                        onDelete = onDelete,
+                        onUpdateMessage = onUpdateMessage,
+                        onToggleFavorite = onToggleFavorite,
+                        onTranslate = onTranslate,
+                        onClearTranslation = onClearTranslation,
+                        onToolApproval = onToolApproval,
+                        onToolAnswer = onToolAnswer,
+                        onProcessingStatusClick = onProcessingStatusClick,
+                        onOpenAgentInsights = onOpenAgentInsights,
+                        onOpenServerTool = onOpenServerTool,
+                    )
                 }
 
                 if (!loading && assistant?.allowConversationSystemPrompt == true && onConversationSystemPromptChange != null) {
-                    item(key = "ConversationSystemPrompt") {
-                        ConversationSystemPromptButton(
-                            customSystemPrompt = conversation.customSystemPrompt,
-                            onSystemPromptChange = onConversationSystemPromptChange,
-                        )
+                    item(key = "ConversationSystemPrompt", contentType = "system_prompt") {
+                        Box(modifier = Modifier.padding(top = 12.dp)) {
+                            ConversationSystemPromptButton(
+                                customSystemPrompt = conversation.customSystemPrompt,
+                                onSystemPromptChange = onConversationSystemPromptChange,
+                            )
+                        }
                     }
                 }
 
                 // 还没有消息时没有地方放加载行，单独占一项
                 if (loading && conversation.messageNodes.isEmpty()) {
-                    item(LoadingIndicatorKey) {
+                    item(key = LoadingIndicatorKey, contentType = "loading") {
                         ChatLoadingIndicator(
                             processingStatus = { processingStatusState?.value ?: processingStatus },
                             onClick = onProcessingStatusClick,
@@ -502,6 +608,23 @@ private fun ChatListNormal(
                     )
                 }
             }
+        }
+
+        // 纯色背景时用轻量顶部渐变遮罩替代整屏 Offscreen 图层，消除滚动时的全屏离屏 FBO 开销
+        if (!hasCustomBackground) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(topFadeHeight)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to backgroundColor,
+                            0.6f to backgroundColor.copy(alpha = 0.85f),
+                            1f to Color.Transparent,
+                        )
+                    )
+            )
         }
 
         Box(
@@ -548,13 +671,21 @@ private fun ChatListNormal(
 
             val captureProgress = LocalScrollCaptureInProgress.current
 
-            // 消息快速跳转
-            MessageJumper(
-                show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
-                onLeft = settings.displaySetting.messageJumperOnLeft,
-                scope = scope,
-                state = state
-            )
+            // 消息快速跳转（独立观察 isScrollInProgress，避免触发整页和 LazyColumn 重组）
+            if (settings.displaySetting.showMessageJumper && !captureProgress) {
+                MessageJumperOverlay(
+                    state = state,
+                    onLeft = settings.displaySetting.messageJumperOnLeft,
+                    onPreviousMessage = {
+                        val target = currentLayout.previousMessageStartIndex(state.firstVisibleItemIndex)
+                        scope.launch { state.animateScrollToItem(target) }
+                    },
+                    onNextMessage = {
+                        val target = currentLayout.nextMessageStartIndex(state.firstVisibleItemIndex)
+                        scope.launch { state.animateScrollToItem(target) }
+                    },
+                )
+            }
 
             // Suggestion
             if (conversation.chatSuggestions.isNotEmpty() && !captureProgress) {
@@ -566,6 +697,313 @@ private fun ChatListNormal(
             }
         }
     }
+}
+
+@Composable
+private fun ChatListEntryRow(
+    entry: ChatListEntry,
+    modifier: Modifier,
+    scrollAnchor: ChatScrollAnchorState,
+    selectionState: ChatSelectionState,
+    selectedItems: MutableList<Uuid>,
+    conversation: Conversation,
+    assistant: Assistant?,
+    modelById: Map<Uuid, Model>,
+    chatTextStyle: androidx.compose.ui.text.TextStyle,
+    renderMarkdown: RichMarkdownRenderer,
+    handleClickCitation: (String) -> Unit,
+    loading: Boolean,
+    compressing: Boolean,
+    processingStatus: String?,
+    processingStatusState: State<String?>?,
+    bubbleOpacity: Float,
+    onRegenerate: (UIMessage) -> Unit,
+    onEdit: (UIMessage) -> Unit,
+    onForkMessage: (UIMessage) -> Unit,
+    onDelete: (UIMessage) -> Unit,
+    onUpdateMessage: (MessageNode) -> Unit,
+    onToggleFavorite: ((MessageNode) -> Unit)?,
+    onTranslate: ((UIMessage, java.util.Locale) -> Unit)?,
+    onClearTranslation: (UIMessage) -> Unit,
+    onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)?,
+    onToolAnswer: ((toolCallId: String, answer: String) -> Unit)?,
+    onProcessingStatusClick: (() -> Unit)?,
+    onOpenAgentInsights: ((UIMessage) -> Unit)?,
+    onOpenServerTool: ((UIMessage, UIMessagePart.ServerTool) -> Unit)?,
+) {
+    val node = entry.node
+    val anchorModifier = if (entry.isFirstInNode && node.id == scrollAnchor.nodeId) {
+        Modifier.chatAnchorMessage(scrollAnchor)
+    } else {
+        Modifier
+    }
+
+    val entryContent: @Composable () -> Unit = {
+        when (entry) {
+            is ChatListEntry.WholeNode -> {
+                val message = node.currentMessage
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChatMessage(
+                        node = node,
+                        model = message.modelId?.let(modelById::get) ?: message.snapshotModel(),
+                        assistant = assistant,
+                        loading = loading && !compressing && entry.isLastNode,
+                        onRegenerate = { onRegenerate(message) },
+                        onEdit = { onEdit(message) },
+                        onFork = { onForkMessage(message) },
+                        onDelete = { onDelete(message) },
+                        onShare = {
+                            selectionState.start(
+                                conversation.messageNodes.map { it.id }
+                                    .subList(0, entry.nodeIndex + 1)
+                            )
+                        },
+                        onUpdate = onUpdateMessage,
+                        isFavorite = node.isFavorite,
+                        onToggleFavorite = { onToggleFavorite?.invoke(node) },
+                        onTranslate = onTranslate,
+                        onClearTranslation = onClearTranslation,
+                        onToolApproval = onToolApproval,
+                        onToolAnswer = onToolAnswer,
+                        onOpenAgentInsights = onOpenAgentInsights,
+                        onOpenServerTool = onOpenServerTool,
+                        lastMessage = entry.isLastNode,
+                    )
+                    if (loading && entry.isLastNode) {
+                        ChatLoadingIndicator(
+                            processingStatus = { processingStatusState?.value ?: processingStatus },
+                            onClick = onProcessingStatusClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantHeader -> {
+                val message = entry.message
+                val model = message.modelId?.let(modelById::get) ?: message.snapshotModel()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    ChatMessageAssistantAvatar(
+                        message = message,
+                        model = model,
+                        assistant = assistant,
+                        loading = loading && !compressing && entry.isLastNode,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            is ChatListEntry.AssistantThinking -> {
+                val message = entry.message
+                val model = message.modelId?.let(modelById::get) ?: message.snapshotModel()
+                val openServerTool = remember(onOpenServerTool, message) {
+                    onOpenServerTool?.let { open -> { tool: UIMessagePart.ServerTool -> open(message, tool) } }
+                }
+                CompositionLocalProvider(
+                    LocalTextStyle provides chatTextStyle,
+                    LocalWorkspaceId provides assistant?.workspaceId?.toString(),
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                        ChatMessageThinkingBlock(
+                            steps = entry.steps,
+                            model = model,
+                            assistant = assistant,
+                            loading = loading && !compressing && entry.isLastNode,
+                            onToolApproval = onToolApproval,
+                            onToolAnswer = onToolAnswer,
+                            onOpenServerTool = openServerTool,
+                        )
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantChart -> {
+                val spec = remember(entry.tool.input) { ChartSpec.fromJson(entry.tool.inputAsJson()) }
+                spec?.let { ChartCard(spec = it) }
+            }
+
+            is ChatListEntry.AssistantDecision -> {
+                CompositionLocalProvider(
+                    LocalTextStyle provides chatTextStyle,
+                    LocalWorkspaceId provides assistant?.workspaceId?.toString(),
+                ) {
+                    SelectableContent {
+                        DecisionResultCard(parsed = entry.parsed)
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantMarkdownBlock -> {
+                CompositionLocalProvider(
+                    LocalTextStyle provides chatTextStyle,
+                    LocalWorkspaceId provides assistant?.workspaceId?.toString(),
+                ) {
+                    SelectableContent {
+                        renderMarkdown(entry.document, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantBubbleParagraph -> {
+                CompositionLocalProvider(
+                    LocalTextStyle provides chatTextStyle,
+                    LocalWorkspaceId provides assistant?.workspaceId?.toString(),
+                ) {
+                    SelectableContent {
+                        ChatMessageBubble(
+                            role = MessageRole.ASSISTANT,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleOpacity),
+                        ) {
+                            MarkdownBlock(
+                                content = entry.content,
+                                streaming = entry.streaming,
+                                onClickCitation = handleClickCitation,
+                            )
+                        }
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantMedia -> {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    ChatMessageMediaPart(entry.part)
+                }
+            }
+
+            is ChatListEntry.AssistantAnnotations -> {
+                CompositionLocalProvider(LocalTextStyle provides chatTextStyle) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                        ChatMessageCitations(annotations = entry.annotations)
+                    }
+                }
+            }
+
+            is ChatListEntry.AssistantTranslation -> {
+                CompositionLocalProvider(
+                    LocalTextStyle provides chatTextStyle,
+                    LocalWorkspaceId provides assistant?.workspaceId?.toString(),
+                ) {
+                    CollapsibleTranslationText(
+                        content = entry.translation,
+                        onClickCitation = {},
+                    )
+                }
+            }
+
+            is ChatListEntry.AssistantFooter -> {
+                val message = entry.message
+                val model = message.modelId?.let(modelById::get) ?: message.snapshotModel()
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChatMessageFooter(
+                        node = node,
+                        message = message,
+                        model = model,
+                        assistant = assistant,
+                        loading = loading && !compressing && entry.isLastNode,
+                        lastMessage = entry.isLastNode,
+                        textStyle = chatTextStyle,
+                        onRegenerate = { onRegenerate(message) },
+                        onEdit = { onEdit(message) },
+                        onFork = { onForkMessage(message) },
+                        onDelete = { onDelete(message) },
+                        onShare = {
+                            selectionState.start(
+                                conversation.messageNodes.map { it.id }
+                                    .subList(0, entry.nodeIndex + 1)
+                            )
+                        },
+                        onUpdate = onUpdateMessage,
+                        isFavorite = node.isFavorite,
+                        onToggleFavorite = { onToggleFavorite?.invoke(node) },
+                        onTranslate = onTranslate,
+                        onClearTranslation = onClearTranslation,
+                        onOpenAgentInsights = onOpenAgentInsights,
+                    )
+                    // 加载行放在最后一条消息的末尾 item 里，置顶补的空白才会在它下面，而不是把它挤到输入框上面
+                    if (loading && entry.isLastNode) {
+                        ChatLoadingIndicator(
+                            processingStatus = { processingStatusState?.value ?: processingStatus },
+                            onClick = onProcessingStatusClick,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Box(modifier = modifier.then(anchorModifier)) {
+        if (selectionState.selecting) {
+            if (entry.isFirstInNode) {
+                ListSelectableItem(
+                    key = node.id,
+                    onSelectChange = {
+                        if (!selectedItems.contains(node.id)) {
+                            selectedItems.add(node.id)
+                        } else {
+                            selectedItems.remove(node.id)
+                        }
+                    },
+                    selectedKeys = selectedItems,
+                    enabled = true,
+                ) {
+                    entryContent()
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 54.dp)) {
+                    entryContent()
+                }
+            }
+        } else {
+            entryContent()
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.MessageJumperOverlay(
+    state: LazyListState,
+    onLeft: Boolean,
+    onPreviousMessage: () -> Unit,
+    onNextMessage: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var showJumper by remember(state) { mutableStateOf(false) }
+
+    LaunchedEffect(state) {
+        var scrolled = false
+        snapshotFlow { state.isScrollInProgress }
+            .distinctUntilChanged()
+            .collectLatest { scrolling ->
+                if (scrolling) {
+                    scrolled = true
+                    showJumper = false
+                } else if (scrolled) {
+                    showJumper = true
+                    delay(1500)
+                    showJumper = false
+                }
+            }
+    }
+
+    MessageJumper(
+        show = showJumper,
+        onLeft = onLeft,
+        scope = scope,
+        state = state,
+        onPreviousMessage = onPreviousMessage,
+        onNextMessage = onNextMessage,
+    )
 }
 
 // 压缩时也用这一行，processingStatus 显示的是压缩中

@@ -156,11 +156,6 @@ fun ChatMessage(
         lineHeight = LocalTextStyle.current.lineHeight * settings.fontSizeRatio,
         fontFamily = chatFontFamily
     )
-    var showActionsSheet by remember { mutableStateOf(false) }
-    var showSelectCopySheet by remember { mutableStateOf(false) }
-    val navController = LocalNavController.current
-    val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
@@ -213,6 +208,62 @@ fun ChatMessage(
             }
         }
 
+        ChatMessageFooter(
+            node = node,
+            message = message,
+            model = model,
+            assistant = assistant,
+            loading = loading,
+            lastMessage = lastMessage,
+            textStyle = textStyle,
+            onRegenerate = onRegenerate,
+            onEdit = onEdit,
+            onFork = onFork,
+            onShare = onShare,
+            onDelete = onDelete,
+            onUpdate = onUpdate,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
+            onTranslate = onTranslate,
+            onClearTranslation = onClearTranslation,
+            onOpenAgentInsights = onOpenAgentInsights,
+        )
+    }
+}
+
+@Composable
+internal fun ChatMessageFooter(
+    node: MessageNode,
+    message: UIMessage,
+    model: Model?,
+    assistant: Assistant?,
+    loading: Boolean,
+    lastMessage: Boolean,
+    textStyle: androidx.compose.ui.text.TextStyle,
+    onRegenerate: () -> Unit,
+    onEdit: () -> Unit,
+    onFork: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onUpdate: (MessageNode) -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: (() -> Unit)?,
+    onTranslate: ((UIMessage, Locale) -> Unit)?,
+    onClearTranslation: (UIMessage) -> Unit,
+    onOpenAgentInsights: ((UIMessage) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    var showActionsSheet by remember { mutableStateOf(false) }
+    var showSelectCopySheet by remember { mutableStateOf(false) }
+    val navController = LocalNavController.current
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         val showActions = if (lastMessage) {
             !loading
         } else {
@@ -227,9 +278,7 @@ fun ChatMessage(
             exit = slideOutVertically(motionScheme.fastSpatialSpec()) { it / 2 } +
                 fadeOut(motionScheme.fastEffectsSpec())
         ) {
-            Column(
-                modifier = Modifier.animateContentSize()
-            ) {
+            Column {
                 ChatMessageActionButtons(
                     message = message,
                     onRegenerate = onRegenerate,
@@ -271,8 +320,8 @@ fun ChatMessage(
                 ChatMessageNerdLine(message = message)
             }
         }
-
     }
+
     if (showActionsSheet) {
         ChatMessageActionsSheet(
             message = message,
@@ -317,6 +366,184 @@ fun ChatMessage(
     }
 }
 
+internal fun openMessageCitation(
+    context: android.content.Context,
+    parts: List<UIMessagePart>,
+    citationId: String,
+) {
+    parts.forEach { part ->
+        if (part is UIMessagePart.Tool && part.toolName == "search_web" && part.isExecuted) {
+            val outputText = part.output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
+            val items =
+                runCatching { JsonInstant.parseToJsonElement(outputText).jsonObject["items"]?.jsonArray }.getOrNull()
+                    ?: return@forEach
+            items.forEach { item ->
+                val id = item.jsonObject["id"]?.jsonPrimitive?.content ?: return@forEach
+                val url = item.jsonObject["url"]?.jsonPrimitive?.content ?: return@forEach
+                if (citationId == id) {
+                    context.openUrl(url)
+                    return
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatMessageThinkingBlock(
+    steps: List<ThinkingStep>,
+    model: Model?,
+    assistant: Assistant?,
+    loading: Boolean,
+    onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
+    onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
+    onOpenServerTool: ((UIMessagePart.ServerTool) -> Unit)? = null,
+) {
+    if (steps.isEmpty()) return
+    val settings = LocalSettings.current
+    val isReasoningOnlyBlock = steps.fastAll { it is ThinkingStep.ReasoningStep }
+    // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
+    val firstPendingIndex = steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
+    val pendingStepCount = if (firstPendingIndex == -1) 0 else steps.size - firstPendingIndex
+    val chainOfThoughtStyle = settings.displaySetting.chainOfThoughtStyle
+    // 只有一个步骤时摘要和步骤本身说的是同一件事，直接显示步骤，省得点两次
+    val isSingleStep = steps.size == 1
+    // 文本样式默认整组收成一行摘要，只露出等待审批的步骤
+    val collapsedVisibleCount = when (chainOfThoughtStyle) {
+        ChainOfThoughtStyle.CARD -> maxOf(settings.displaySetting.collapsedVisibleSteps.coerceAtLeast(1), pendingStepCount)
+        ChainOfThoughtStyle.TEXT -> if (isSingleStep) 1 else pendingStepCount
+    }
+    ChainOfThought(
+        steps = steps,
+        collapsedVisibleCount = collapsedVisibleCount,
+        collapsedAdaptiveWidth = isReasoningOnlyBlock,
+        style = chainOfThoughtStyle,
+        collapsedSummary = if (isSingleStep) {
+            null
+        } else {
+            { ThinkingStepsSummary(steps = steps, loading = loading) }
+        },
+        cardColors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
+        ),
+    ) { step ->
+        when (step) {
+            is ThinkingStep.ReasoningStep -> {
+                key(step.reasoning.createdAt) {
+                    ChatMessageReasoningStep(
+                        reasoning = step.reasoning,
+                        model = model,
+                        assistant = assistant,
+                        collapsedAdaptiveWidth = isReasoningOnlyBlock,
+                    )
+                }
+            }
+
+            is ThinkingStep.ToolStep -> {
+                key(step.tool.toolCallId.ifBlank { step.hashCode().toString() }) {
+                    ChatMessageToolStep(
+                        tool = step.tool,
+                        loading = loading && !step.tool.isExecuted,
+                        assistant = assistant,
+                        onToolApproval = onToolApproval,
+                        onToolAnswer = onToolAnswer,
+                    )
+                }
+            }
+
+            is ThinkingStep.ServerToolStep -> {
+                key(step.tool.toolCallId.ifBlank { step.hashCode().toString() }) {
+                    ChatMessageServerToolStep(tool = step.tool, onOpen = onOpenServerTool)
+                }
+            }
+
+            is ThinkingStep.NoticeStep -> {
+                key(step.notice.title, step.notice.text) {
+                    ChatMessageNoticeStep(notice = step.notice)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatMessageMediaPart(part: UIMessagePart) {
+    val context = LocalContext.current
+    when (part) {
+        is UIMessagePart.Video -> {
+            ChatMessageMediaTile(
+                icon = HugeIcons.Video01,
+                onClick = { context.openLocalFile(part.url) },
+            )
+        }
+
+        is UIMessagePart.Audio -> {
+            ChatMessageMediaTile(
+                icon = HugeIcons.MusicNote03,
+                onClick = { context.openLocalFile(part.url) },
+            )
+        }
+
+        is UIMessagePart.Image -> {
+            val isImageLoading =
+                part.url.isBlank() || part.url.matches(Regex("^data:image/[^;]*;base64,\\s*$"))
+            if (isImageLoading) {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .shimmer(isLoading = true)
+                )
+            } else {
+                ZoomableAsyncImage(
+                    model = part.url,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.large)
+                        .height(72.dp)
+                )
+            }
+        }
+
+        is UIMessagePart.Document -> {
+            ChatMessageFileChip(
+                text = part.fileName,
+                onClick = { context.openLocalFile(part.url) },
+                icon = {
+                    when (part.mime) {
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> {
+                            Icon(
+                                painter = painterResource(R.drawable.docx),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        "application/pdf" -> {
+                            Icon(
+                                painter = painterResource(R.drawable.pdf),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        else -> {
+                            Icon(
+                                imageVector = HugeIcons.File02,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                },
+            )
+        }
+
+        else -> Unit
+    }
+}
+
 @OptIn(FlowPreview::class)
 @Composable
 private fun MessagePartsBlock(
@@ -338,30 +565,15 @@ private fun MessagePartsBlock(
     val partsState by rememberUpdatedState(parts)
 
     val handleClickCitation: (String) -> Unit = remember {
-        handler@{ citationId ->
-            partsState.forEach { part ->
-                if (part is UIMessagePart.Tool && part.toolName == "search_web" && part.isExecuted) {
-                    val outputText = part.output.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-                    val items =
-                        runCatching { JsonInstant.parseToJsonElement(outputText).jsonObject["items"]?.jsonArray }.getOrNull()
-                            ?: return@forEach
-                    items.forEach { item ->
-                        val id = item.jsonObject["id"]?.jsonPrimitive?.content ?: return@forEach
-                        val url = item.jsonObject["url"]?.jsonPrimitive?.content ?: return@forEach
-                        if (citationId == id) {
-                            context.openUrl(url)
-                            return@handler
-                        }
-                    }
-                }
-            }
-        }
+        { citationId -> openMessageCitation(context, partsState, citationId) }
     }
-    LaunchedEffect(settings.displaySetting) {
+    val hapticEnabled = loading && settings.displaySetting.enableMessageGenerationHapticEffect
+    LaunchedEffect(hapticEnabled) {
+        if (!hapticEnabled) return@LaunchedEffect
         snapshotFlow { partsState }
             .debounce(50.milliseconds)
             .collect { parts ->
-                if (parts.isNotEmpty() && loading && settings.displaySetting.enableMessageGenerationHapticEffect) {
+                if (parts.isNotEmpty()) {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                 }
             }
@@ -372,71 +584,15 @@ private fun MessagePartsBlock(
     groupedParts.fastForEach { block ->
         when (block) {
             is MessagePartBlock.ThinkingBlock -> {
-                if (block.steps.isNotEmpty()) {
-                    val isReasoningOnlyBlock = block.steps.fastAll { it is ThinkingStep.ReasoningStep }
-                    // 等待审批的工具不能折叠起来，否则用户看不到审批按钮，这一轮会一直卡在等待审批
-                    val firstPendingIndex = block.steps.indexOfFirst { it is ThinkingStep.ToolStep && it.tool.isPending }
-                    val pendingStepCount = if (firstPendingIndex == -1) 0 else block.steps.size - firstPendingIndex
-                    val chainOfThoughtStyle = settings.displaySetting.chainOfThoughtStyle
-                    // 只有一个步骤时摘要和步骤本身说的是同一件事，直接显示步骤，省得点两次
-                    val isSingleStep = block.steps.size == 1
-                    // 文本样式默认整组收成一行摘要，只露出等待审批的步骤
-                    val collapsedVisibleCount = when (chainOfThoughtStyle) {
-                        ChainOfThoughtStyle.CARD -> maxOf(settings.displaySetting.collapsedVisibleSteps.coerceAtLeast(1), pendingStepCount)
-                        ChainOfThoughtStyle.TEXT -> if (isSingleStep) 1 else pendingStepCount
-                    }
-                    ChainOfThought(
-                        steps = block.steps,
-                        collapsedVisibleCount = collapsedVisibleCount,
-                        collapsedAdaptiveWidth = isReasoningOnlyBlock,
-                        style = chainOfThoughtStyle,
-                        collapsedSummary = if (isSingleStep) {
-                            null
-                        } else {
-                            { ThinkingStepsSummary(steps = block.steps, loading = loading) }
-                        },
-                        cardColors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                        ),
-                    ) { step ->
-                        when (step) {
-                            is ThinkingStep.ReasoningStep -> {
-                                key(step.reasoning.createdAt) {
-                                    ChatMessageReasoningStep(
-                                        reasoning = step.reasoning,
-                                        model = model,
-                                        assistant = assistant,
-                                        collapsedAdaptiveWidth = isReasoningOnlyBlock,
-                                    )
-                                }
-                            }
-
-                            is ThinkingStep.ToolStep -> {
-                                key(step.tool.toolCallId.ifBlank { step.hashCode().toString() }) {
-                                    ChatMessageToolStep(
-                                        tool = step.tool,
-                                        loading = loading && !step.tool.isExecuted,
-                                        assistant = assistant,
-                                        onToolApproval = onToolApproval,
-                                        onToolAnswer = onToolAnswer,
-                                    )
-                                }
-                            }
-
-                            is ThinkingStep.ServerToolStep -> {
-                                key(step.tool.toolCallId.ifBlank { step.hashCode().toString() }) {
-                                    ChatMessageServerToolStep(tool = step.tool, onOpen = onOpenServerTool)
-                                }
-                            }
-
-                            is ThinkingStep.NoticeStep -> {
-                                key(step.notice.title, step.notice.text) {
-                                    ChatMessageNoticeStep(notice = step.notice)
-                                }
-                            }
-                        }
-                    }
-                }
+                ChatMessageThinkingBlock(
+                    steps = block.steps,
+                    model = model,
+                    assistant = assistant,
+                    loading = loading,
+                    onToolApproval = onToolApproval,
+                    onToolAnswer = onToolAnswer,
+                    onOpenServerTool = onOpenServerTool,
+                )
             }
 
             is MessagePartBlock.ChartBlock -> key(block.index) {
@@ -457,8 +613,7 @@ private fun MessagePartsBlock(
                                     onClick = { onUserMessageClick?.invoke() },
                                     // 用户气泡不占满整行，和助手的回复错开
                                     modifier = Modifier
-                                        .padding(start = 24.dp)
-                                        .animateContentSize(),
+                                        .padding(start = 24.dp),
                                 ) {
                                     MarkdownBlock(
                                         content = part.text.replaceRegexes(
@@ -496,7 +651,6 @@ private fun MessagePartsBlock(
                                                 ChatMessageBubble(
                                                     role = role,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
                                                 ) {
                                                     MarkdownBlock(
                                                         content = paragraph,
@@ -516,7 +670,6 @@ private fun MessagePartsBlock(
                                         ),
                                         streaming = streamingText,
                                         onClickCitation = handleClickCitation,
-                                        modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
                                     )
                                 }
                             }
@@ -528,74 +681,11 @@ private fun MessagePartsBlock(
                         }
                     }
 
-                    is UIMessagePart.Video -> {
-                        ChatMessageMediaTile(
-                            icon = HugeIcons.Video01,
-                            onClick = { context.openLocalFile(part.url) },
-                        )
-                    }
-
-                    is UIMessagePart.Audio -> {
-                        ChatMessageMediaTile(
-                            icon = HugeIcons.MusicNote03,
-                            onClick = { context.openLocalFile(part.url) },
-                        )
-                    }
-
-                    is UIMessagePart.Image -> {
-                        val isImageLoading =
-                            part.url.isBlank() || part.url.matches(Regex("^data:image/[^;]*;base64,\\s*$"))
-                        if (isImageLoading) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(MaterialTheme.shapes.large)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .shimmer(isLoading = true)
-                            )
-                        } else {
-                            ZoomableAsyncImage(
-                                model = part.url,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.large)
-                                    .height(72.dp)
-                            )
-                        }
-                    }
-
+                    is UIMessagePart.Video,
+                    is UIMessagePart.Audio,
+                    is UIMessagePart.Image,
                     is UIMessagePart.Document -> {
-                        ChatMessageFileChip(
-                            text = part.fileName,
-                            onClick = { context.openLocalFile(part.url) },
-                            icon = {
-                                when (part.mime) {
-                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> {
-                                        Icon(
-                                            painter = painterResource(R.drawable.docx),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-
-                                    "application/pdf" -> {
-                                        Icon(
-                                            painter = painterResource(R.drawable.pdf),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-
-                                    else -> {
-                                        Icon(
-                                            imageVector = HugeIcons.File02,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            },
-                        )
+                        ChatMessageMediaPart(part)
                     }
 
                     else -> {
@@ -620,7 +710,7 @@ private val BubblePressedCorner = 12.dp
  * 消息气泡：大圆角，靠头像一侧的顶角收紧；可点击时按下其余圆角也跟着收紧
  */
 @Composable
-private fun ChatMessageBubble(
+internal fun ChatMessageBubble(
     role: MessageRole,
     color: Color,
     modifier: Modifier = Modifier,
@@ -668,7 +758,7 @@ private fun Modifier.clipDrawing(shape: Shape): Modifier = drawWithCache {
 }
 
 @Composable
-private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
+internal fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
     var expand by remember { mutableStateOf(false) }
     val urls = remember(annotations) {
         annotations.map { annotation ->
@@ -678,7 +768,6 @@ private fun ChatMessageCitations(annotations: List<UIMessageAnnotation>) {
         }
     }
     Column(
-        modifier = Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ChatMessageFileChip(

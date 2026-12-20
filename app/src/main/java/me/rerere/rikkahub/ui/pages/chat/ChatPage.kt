@@ -173,19 +173,6 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
     }
 
     val chatListState = rememberLazyListState()
-    LaunchedEffect(nodeId, conversation.messageNodes.size) {
-        if (!vm.chatListInitialized && conversation.messageNodes.isNotEmpty()) {
-            if (nodeId != null) {
-                val index = conversation.messageNodes.indexOfFirst { it.id == nodeId }
-                if (index >= 0) {
-                    chatListState.scrollToItem(index)
-                }
-            } else {
-                chatListState.requestScrollToItem(conversation.currentMessages.size + 5)
-            }
-            vm.chatListInitialized = true
-        }
-    }
 
     when {
         // IM 模式下聊天页是从 Home 推进来的二级页面，不带抽屉；宽屏时它在首页右侧，不需要返回按钮
@@ -205,6 +192,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
                 currentChatModel = currentChatModel,
                 bigScreen = isHomeTwoPane(),
                 imMode = true,
+                initialScrollNodeId = nodeId,
                 errors = errors,
                 onDismissError = { vm.dismissError(it) },
                 onClearAllErrors = { vm.clearAllErrors() },
@@ -236,6 +224,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = true,
+                    initialScrollNodeId = nodeId,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
@@ -269,6 +258,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
                     assistant = assistant,
                     currentChatModel = currentChatModel,
                     bigScreen = false,
+                    initialScrollNodeId = nodeId,
                     errors = errors,
                     onDismissError = { vm.dismissError(it) },
                     onClearAllErrors = { vm.clearAllErrors() },
@@ -297,6 +287,7 @@ private fun ChatPageContent(
     chatListState: LazyListState,
     assistant: Assistant,
     currentChatModel: Model?,
+    initialScrollNodeId: Uuid? = null,
     errors: List<ChatError>,
     onDismissError: (Uuid) -> Unit,
     onClearAllErrors: () -> Unit,
@@ -353,7 +344,10 @@ private fun ChatPageContent(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxSize()
     ) {
-        AssistantBackground(setting = setting, modifier = Modifier.hazeSource(hazeState))
+        AssistantBackground(
+            setting = setting,
+            modifier = if (setting.displaySetting.enableBlurEffect) Modifier.hazeSource(hazeState) else Modifier,
+        )
         Scaffold(
             topBar = {
                 TopBar(
@@ -525,6 +519,9 @@ private fun ChatPageContent(
                 onConversationSystemPromptChange = { newPrompt ->
                     vm.updateConversationSystemPrompt(newPrompt)
                 },
+                initialScrollNodeId = initialScrollNodeId,
+                isInitialScrollDone = { vm.chatListInitialized },
+                onInitialScrollDone = { vm.chatListInitialized = true },
             )
         }
 

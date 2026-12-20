@@ -126,13 +126,16 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
     listState: LazyListState,
     nodes: List<MessageNode>,
     bottomKey: Any,
+    itemIndexForNodeId: (Uuid) -> Int = { id -> nodes.indexOfFirst { it.id == id } },
+    lastContentItemIndex: Int = nodes.lastIndex,
 ): IntState {
     val minHeight = remember(this) { mutableIntStateOf(0) }
-    val currentNodes by rememberUpdatedState(nodes)
+    val currentItemIndexForNodeId by rememberUpdatedState(itemIndexForNodeId)
+    val currentLastContentItemIndex by rememberUpdatedState(lastContentItemIndex)
     val anchorIndex by remember(this) {
-        derivedStateOf { nodeId?.let { id -> currentNodes.indexOfFirst { it.id == id } } ?: -1 }
+        derivedStateOf { nodeId?.let { id -> currentItemIndexForNodeId(id) } ?: -1 }
     }
-    val lastNodeIndex by remember { derivedStateOf { currentNodes.lastIndex } }
+    val lastNodeIndex by remember { derivedStateOf { currentLastContentItemIndex } }
     val peekPx = with(LocalDensity.current) { AnchorPeekHeight.roundToPx() }
     val currentPeekPx by rememberUpdatedState(peekPx)
     // 锚点 item 停在顶部时的滚动偏移：消息超过露出高度的部分滚到上面去
@@ -154,7 +157,10 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
             withFrameNanos {}
             withFrameNanos {}
             if (followReply) {
-                listState.requestScrollToItem(currentNodes.lastIndex + 10)
+                val target = (listState.layoutInfo.totalItemsCount - 1)
+                    .coerceAtLeast(currentLastContentItemIndex + 1)
+                    .coerceAtLeast(0)
+                listState.requestScrollToItem(target)
                 return@LaunchedEffect
             }
             val index = anchorIndex
@@ -179,12 +185,21 @@ internal fun ChatScrollAnchorState.rememberLastNodeMinHeight(
     }
 
     LaunchedEffect(this, listState) {
-        snapshotFlow { AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset()) }.collect { layout ->
-            val (info, index, lastIndex, offset) = layout
+        // 没有置顶锚点时不读取 listState.layoutInfo，避免普通滚动每一帧都唤醒协程
+        snapshotFlow {
+            val index = anchorIndex
+            val lastIndex = lastNodeIndex
             if (index < 0 || lastIndex < index) {
+                null
+            } else {
+                AnchorLayout(listState.layoutInfo, index, lastIndex, anchorOffset())
+            }
+        }.collect { layout ->
+            if (layout == null) {
                 minHeight.intValue = 0
                 return@collect
             }
+            val (info, index, lastIndex, offset) = layout
             val height = info.lastNodeMinHeight(index, lastIndex, bottomKey, offset) ?: return@collect
             minHeight.intValue = height
             // 回复以外的内容变短（生成结束去掉加载行等）时列表会往回滚让末尾贴底，锚点被挤下去，这里按回原位。

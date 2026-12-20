@@ -188,16 +188,23 @@ private enum class AgentInsightTab(
         @Composable get() = title
 }
 
+private val TotalSecondsRegex = Regex(""""totalSeconds"\s*:\s*(-?\d+(?:\.\d+)?)""")
+
+private fun extractAgentTotalSeconds(raw: String?): Double? {
+    if (raw.isNullOrBlank()) return null
+    return TotalSecondsRegex.find(raw)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+}
+
 @Composable
 fun AgentMessageTimingBadge(
     message: UIMessage,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val timings = remember(message.agentTimingsJson) { parseAgentTimings(message.agentTimingsJson) }
-    val label = remember(timings, message.generationTimeMs) {
+    val label = remember(message.agentTimingsJson, message.generationTimeMs) {
+        val totalSeconds = extractAgentTotalSeconds(message.agentTimingsJson)
         when {
-            timings?.totalSeconds != null -> formatSecondsLabel(timings.totalSeconds)
+            totalSeconds != null -> formatSecondsLabel(totalSeconds)
             message.generationTimeMs != null && message.generationTimeMs!! > 0L ->
                 formatSecondsLabel(message.generationTimeMs!! / 1000.0)
             else -> "执行详情"

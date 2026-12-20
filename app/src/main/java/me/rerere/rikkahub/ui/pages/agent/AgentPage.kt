@@ -254,14 +254,6 @@ fun AgentPage(id: Uuid) {
         }
     }
 
-    var listInitialized by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id, conversation.messageNodes.size) {
-        if (!listInitialized && conversation.messageNodes.isNotEmpty()) {
-            listState.requestScrollToItem(conversation.currentMessages.size + 5)
-            listInitialized = true
-        }
-    }
-
     var showAttachSheet by remember { mutableStateOf(false) }
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
         inputState = inputState,
@@ -325,7 +317,11 @@ fun AgentPage(id: Uuid) {
             ) {
                 AssistantBackground(
                     setting = composedSettings,
-                    modifier = Modifier.hazeSource(hazeState),
+                    modifier = if (composedSettings.displaySetting.enableBlurEffect) {
+                        Modifier.hazeSource(hazeState)
+                    } else {
+                        Modifier
+                    },
                 )
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -465,12 +461,8 @@ fun AgentPage(id: Uuid) {
                     val showLoadingPlaceholder =
                         (isInitialLoading || isSyncing) && conversation.messageNodes.isEmpty()
 
-                    AnimatedContent(
-                        targetState = showLoadingPlaceholder,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "agent_conversation_loading",
-                    ) { loadingConversation ->
-                        if (loadingConversation) {
+                    when {
+                        showLoadingPlaceholder -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -479,10 +471,14 @@ fun AgentPage(id: Uuid) {
                             ) {
                                 ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
                             }
-                        } else if (conversation.messageNodes.isEmpty() && !isGenerating) {
+                        }
+
+                        conversation.messageNodes.isEmpty() && !isGenerating -> {
                             val server by vm.server.collectAsStateWithLifecycle()
                             AgentServerPicker(server, vm::selectServer, Modifier.fillMaxSize().padding(innerPadding))
-                        } else {
+                        }
+
+                        else -> {
                             ChatList(
                                 innerPadding = innerPadding,
                                 conversation = conversation,
@@ -516,6 +512,8 @@ fun AgentPage(id: Uuid) {
                                 onProcessingStatusClick = { showLiveInsights = true },
                                 onOpenAgentInsights = { msg -> insightsMessageId = msg.id },
                                 onOpenServerTool = { message, tool -> selectedTool = AgentToolSelection(message, tool) },
+                                isInitialScrollDone = { vm.chatListInitialized },
+                                onInitialScrollDone = { vm.chatListInitialized = true },
                             )
                         }
                     }

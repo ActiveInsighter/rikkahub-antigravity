@@ -59,6 +59,111 @@ data class FormattedServerTool(
     val outputSections: List<ToolDetailSection> = emptyList(),
 )
 
+data class CompactServerToolSummary(
+    val category: ServerToolCategory,
+    val title: String,
+    val stepDurationText: String? = null,
+    val isError: Boolean = false,
+    val hasDetails: Boolean = false,
+)
+
+/**
+ * 紧凑模式（如 Agent 时间线列表项）只展示分类图标、简短标题、状态和耗时，
+ * 无需解包长 JSON、计算 Unified Diff 或构建详情段落，避免滚动时阻塞主线程。
+ */
+fun formatServerToolCompact(tool: UIMessagePart.ServerTool): CompactServerToolSummary {
+    val providerType = tool.metadata?.get("providerType")?.jsonPrimitiveOrNull?.contentOrNull
+    val normalizedKey = normalizeToolKey(providerType?.takeIf { it.isNotBlank() } ?: tool.toolName)
+    val inputObj = tool.input as? JsonObject
+    val outputObj = tool.output as? JsonObject
+    val isFailed = tool.status == ServerToolStatus.FAILED
+    val stepDurationText = formatStepDuration(extractDurationMs(outputObj, inputObj, tool.metadata))
+    val hasDetails = tool.input != null || tool.output != null
+
+    val exitCode = outputObj?.firstString("exitCode", "exit_code", "return_code", "returncode", "status_code")
+    val outcome = outputObj?.firstString("outcome", "status")
+    val errorState = isFailed ||
+        outputObj?.bool("is_error") == true ||
+        outputObj?.bool("isError") == true ||
+        (exitCode != null && exitCode != "0") ||
+        outcome?.contains("FAIL", ignoreCase = true) == true ||
+        outcome?.contains("ERROR", ignoreCase = true) == true
+
+    val category = when {
+        isMcpTool(tool.toolName, normalizedKey, inputObj) -> ServerToolCategory.MCP_CALL
+        normalizedKey in COMMAND_TOOLS ||
+            (inputObj?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine") != null &&
+                inputObj.firstString("code") == null) -> {
+            val command = inputObj?.firstString("command", "cmd", "command_line", "bash_command", "CommandLine", "script", "input")
+            val readTarget = extractReadTargetFromActions(inputObj, outputObj)
+                ?: command?.let(::unwrapShellCommand)?.let(::extractReadPathFromBashCommand)
+            if (!readTarget.isNullOrBlank()) ServerToolCategory.FILE_READ else ServerToolCategory.COMMAND_EXECUTION
+        }
+        normalizedKey in CODE_EXEC_TOOLS || inputObj?.firstString("code", "source") != null ->
+            ServerToolCategory.CODE_EXECUTION
+        normalizedKey in FILE_READ_TOOLS -> ServerToolCategory.FILE_READ
+        normalizedKey in FILE_DELETE_TOOLS -> ServerToolCategory.FILE_DELETE
+        normalizedKey in FILE_WRITE_TOOLS -> ServerToolCategory.FILE_ADD
+        normalizedKey in FILE_EDIT_TOOLS ||
+            outputObj?.get("changes") is JsonArray ||
+            inputObj?.get("changes") is JsonArray ||
+            inputObj?.get("edits") is JsonArray ||
+            inputObj?.get("ReplacementChunks") is JsonArray ||
+            inputObj?.firstString("diff", "patch") != null ||
+            (inputObj?.firstString("old_str", "old_string", "old_text", "TargetContent") != null &&
+                inputObj.firstString("new_str", "new_string", "new_text", "ReplacementContent") != null) ->
+            ServerToolCategory.FILE_EDIT
+        normalizedKey in SEARCH_FILES_TOOLS -> ServerToolCategory.SEARCH_FILES
+        normalizedKey in WEB_SEARCH_TOOLS -> ServerToolCategory.WEB_SEARCH
+        normalizedKey in URL_FETCH_TOOLS -> ServerToolCategory.URL_FETCH
+        normalizedKey in BUILTIN_TOOLS -> ServerToolCategory.BUILTIN_TOOL
+        else -> ServerToolCategory.GENERIC
+    }
+
+    val title = when (category) {
+        ServerToolCategory.COMMAND_EXECUTION -> "执行命令"
+        ServerToolCategory.CODE_EXECUTION -> "执行代码"
+        ServerToolCategory.FILE_READ -> "读取文件"
+        ServerToolCategory.FILE_ADD -> "新建文件"
+        ServerToolCategory.FILE_EDIT -> "编辑文件"
+        ServerToolCategory.FILE_DELETE -> "删除文件"
+        ServerToolCategory.SEARCH_FILES -> "搜索文件"
+        ServerToolCategory.WEB_SEARCH -> "网页搜索"
+        ServerToolCategory.URL_FETCH -> "读取网页"
+        ServerToolCategory.MCP_CALL -> {
+            val serverName = inputObj?.firstString("server", "server_name", "serverName")
+            val mcpToolName = inputObj?.firstString("tool", "tool_name", "toolName", "name")
+                ?: tool.toolName.substringAfter("mcp__", tool.toolName)
+            if (!serverName.isNullOrBlank()) "MCP: $serverName / $mcpToolName" else "MCP: $mcpToolName"
+        }
+        ServerToolCategory.BUILTIN_TOOL -> when (normalizedKey) {
+            "agent", "task" -> "调用子代理"
+            "todowrite", "todo_write", "update_plan" -> "更新任务计划"
+            "todoread", "todo_read" -> "读取任务计划"
+            "enterplanmode", "enter_plan_mode" -> "进入规划模式"
+            "exitplanmode", "exit_plan_mode" -> "提交规划方案"
+            "askuserquestion", "ask_user_question" -> "向用户提问"
+            "skill" -> "加载技能"
+            "slashcommand", "slash_command" -> "执行斜杠命令"
+            "command_status" -> "查看命令状态"
+            "send_command_input" -> "发送命令输入"
+            "bashoutput", "bash_output" -> "读取后台输出"
+            "killshell", "kill_shell" -> "终止后台终端"
+            "view_image", "imageview" -> "查看图片"
+            else -> "内置工具"
+        }
+        ServerToolCategory.GENERIC -> tool.toolName.ifBlank { "工具调用" }
+    }
+
+    return CompactServerToolSummary(
+        category = category,
+        title = title,
+        stepDurationText = stepDurationText,
+        isError = errorState,
+        hasDetails = hasDetails,
+    )
+}
+
 /**
  * 将 Claude Code CLI / Codex CLI (App-Server) / Antigravity CLI / Antigravity API (Interactions)
  * 等服务端工具的原始 JSON 入参与出参转换为结构化展示模型，避免直接向用户展示难以阅读的原始 JSON。

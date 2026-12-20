@@ -351,7 +351,7 @@ private fun CodeBlockWithLineNumbersWrapped(
                         modifier = Modifier.padding(end = 8.dp)
                     )
                     BetterText(
-                        text = rememberHighlightedCode(line, language, colorPalette),
+                        text = rememberAsyncHighlightedCode(line, language, colorPalette),
                         style = codeStyle,
                         modifier = Modifier.weight(1f)
                     )
@@ -405,8 +405,7 @@ private fun CodeBlockDefault(
         // 代码列：在横向滚动里宽度不受限，不会折行；自动换行时按可用宽度折行
         SelectableContent {
             BetterText(
-                text = rememberHighlightedCode(displayCode, language, colorPalette),
-                modifier = Modifier.animateContentSize(),
+                text = rememberAsyncHighlightedCode(displayCode, language, colorPalette),
                 style = codeTextStyle(textStyle),
             )
         }

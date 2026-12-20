@@ -44,6 +44,7 @@ import me.rerere.rikkahub.data.model.latestUserMessageEpochMilli
 import me.rerere.rikkahub.data.workflow.WorkflowRepository
 import me.rerere.rikkahub.data.workflow.WorkflowSession
 import me.rerere.rikkahub.service.ChatGenerationForegroundService
+import me.rerere.rikkahub.ui.components.richtext.MarkdownDocumentCache
 import me.rerere.rikkahub.utils.JsonInstant
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -195,6 +196,21 @@ class AgentRepository(
                 selectIndex = nodeEntity.selectIndex.coerceIn(0, (messages.size - 1).coerceAtLeast(0)),
             )
         }
+        val isActive = entity.remoteStatus?.let { PocketBaseAgentCloudClient.isActiveStatus(it) } == true
+        // 在后台线程预热已完成助手消息的 Markdown AST 缓存，避免进入会话及上滑时阻塞主线程解析
+        for (nodeIdx in nodes.indices) {
+            val msg = nodes[nodeIdx].currentMessage
+            if (msg.role != MessageRole.ASSISTANT) continue
+            val isActiveLast = isActive && nodeIdx == nodes.lastIndex
+            val lastPartIdx = msg.parts.lastIndex
+            for (partIdx in msg.parts.indices) {
+                if (isActiveLast && partIdx == lastPartIdx) continue
+                val textPart = msg.parts[partIdx] as? UIMessagePart.Text ?: continue
+                if (textPart.text.isNotEmpty()) {
+                    MarkdownDocumentCache.getOrParse(textPart.text)
+                }
+            }
+        }
         return AgentConversationSnapshot(
             conversation = Conversation(
                 id = id,
@@ -209,7 +225,7 @@ class AgentRepository(
             ),
             remoteStatus = entity.remoteStatus,
             lastRemoteMessageId = entity.lastRemoteMessageId,
-            isActive = entity.remoteStatus?.let { PocketBaseAgentCloudClient.isActiveStatus(it) } == true,
+            isActive = isActive,
             waitingForMessages = entity.remoteJobId != null && entity.lastRemoteMessageId == null &&
                 (entity.lastSyncedAt == 0L || nodes.isEmpty()),
         )

@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,8 +22,10 @@ fun MathBlock(
     fontSize: TextUnit = TextUnit.Unspecified
 ) {
     val style = LocalTextStyle.current
+    val context = LocalContext.current
+    val layout = remember(latex, context) { DisplayMathLayoutCache.getOrCreate(latex, context) }
     LatexBlock(
-        latex = latex,
+        layout = layout,
         modifier = modifier.padding(8.dp),
         fontSize = fontSize.takeOrElse { style.fontSize.takeOrElse { 16.sp } },
         scale = 1.15f,

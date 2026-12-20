@@ -33,7 +33,7 @@ fun CodeHighlightText(
 ) {
     Text(
         modifier = modifier,
-        text = rememberHighlightedCode(code, language, colors),
+        text = rememberAsyncHighlightedCode(code, language, colors),
         style = LocalTextStyle.current.copy(fontFeatureSettings = CODE_FONT_FEATURES),
         fontSize = fontSize,
         fontFamily = fontFamily,

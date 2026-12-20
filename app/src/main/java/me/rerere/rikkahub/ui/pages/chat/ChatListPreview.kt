@@ -139,7 +139,7 @@ private fun List<MessageNode>.toPreviewRounds(): List<PreviewRound> {
 internal fun ChatListPreview(
     innerPadding: PaddingValues,
     conversation: Conversation,
-    chatListState: LazyListState,
+    currentNodeIndex: Int,
     listState: LazyListState,
     settings: Settings,
     hazeState: HazeState,
@@ -169,7 +169,7 @@ internal fun ChatListPreview(
     }
 
     // 打开时的阅读位置；概览期间聊天列表不动，记一次就够
-    val currentIndex = remember { chatListState.firstVisibleItemIndex }
+    val currentIndex = remember { currentNodeIndex }
     // listState 由外部持有（顶栏胶囊要读它），每次打开都重新定位：停在当前轮的前一轮，让上面露出一点上下文。
     // 要等卡片算出来、列表里有内容之后才能滚
     val loaded = loadedRounds != null

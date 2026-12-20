@@ -106,6 +106,8 @@ class AgentVM(
     private val _isInitialLoading = MutableStateFlow(true)
     val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
 
+    var chatListInitialized: Boolean = false
+
     private val _agentAssistant = MutableStateFlow(
         Assistant(
             id = DEFAULT_ASSISTANT_ID,
