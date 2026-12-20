@@ -54,12 +54,16 @@ internal data class ParsedDecisionResult(
     val rawJson: String,
 )
 
+private val DecisionModelNameRegex = Regex("""`([^`]+)`""")
+private const val DecisionHeaderPrefix = "### 结构化决策结果"
+
 internal fun parseDecisionResultMarkdown(text: String): ParsedDecisionResult? {
+    val start = text.indexOfFirst { !it.isWhitespace() }
+    if (start < 0 || !text.startsWith(DecisionHeaderPrefix, startIndex = start)) return null
     val trimmed = text.trim()
-    if (!trimmed.startsWith("### 结构化决策结果")) return null
     val firstLineEnd = trimmed.indexOf('\n').let { if (it < 0) trimmed.length else it }
     val headerLine = trimmed.substring(0, firstLineEnd)
-    val modelName = Regex("""`([^`]+)`""").find(headerLine)?.groupValues?.getOrNull(1).orEmpty()
+    val modelName = DecisionModelNameRegex.find(headerLine)?.groupValues?.getOrNull(1).orEmpty()
 
     val jsonFenceStart = trimmed.indexOf("```json")
     if (jsonFenceStart < 0) return null

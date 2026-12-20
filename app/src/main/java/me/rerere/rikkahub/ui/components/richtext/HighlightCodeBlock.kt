@@ -406,7 +406,6 @@ private fun CodeBlockDefault(
         SelectableContent {
             BetterText(
                 text = rememberHighlightedCode(displayCode, language, colorPalette),
-                modifier = Modifier.animateContentSize(),
                 style = codeTextStyle(textStyle),
             )
         }

@@ -105,6 +105,8 @@ import me.rerere.ui.webview.WebViewContentCache
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
+private val EmptyBase64ImageRegex = Regex("^data:image/[^;]*;base64,\\s*$")
+
 @Composable
 fun ChatMessage(
     node: MessageNode,
@@ -227,9 +229,7 @@ fun ChatMessage(
             exit = slideOutVertically(motionScheme.fastSpatialSpec()) { it / 2 } +
                 fadeOut(motionScheme.fastEffectsSpec())
         ) {
-            Column(
-                modifier = Modifier.animateContentSize()
-            ) {
+            Column {
                 ChatMessageActionButtons(
                     message = message,
                     onRegenerate = onRegenerate,
@@ -451,21 +451,22 @@ private fun MessagePartsBlock(
                         val streamingText = loading && block.index == parts.lastIndex
                         val textContent = @Composable {
                             if (role == MessageRole.USER) {
+                                val userContent = remember(part.text, assistant?.regexes) {
+                                    part.text.replaceRegexes(
+                                        assistant = assistant,
+                                        scope = AssistantAffectScope.USER,
+                                        visual = true,
+                                    )
+                                }
                                 ChatMessageBubble(
                                     role = role,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = settings.displaySetting.bubbleOpacity),
                                     onClick = { onUserMessageClick?.invoke() },
                                     // 用户气泡不占满整行，和助手的回复错开
-                                    modifier = Modifier
-                                        .padding(start = 24.dp)
-                                        .animateContentSize(),
+                                    modifier = Modifier.padding(start = 24.dp),
                                 ) {
                                     MarkdownBlock(
-                                        content = part.text.replaceRegexes(
-                                            assistant = assistant,
-                                            scope = AssistantAffectScope.USER,
-                                            visual = true,
-                                        ),
+                                        content = userContent,
                                         onClickCitation = handleClickCitation
                                     )
                                 }
@@ -475,49 +476,47 @@ private fun MessagePartsBlock(
                                 }
                                 if (parsedDecision != null) {
                                     DecisionResultCard(parsed = parsedDecision)
-                                } else if (settings.displaySetting.showAssistantBubble) {
-                                    val content = part.text.replaceRegexes(
-                                        assistant = assistant,
-                                        scope = AssistantAffectScope.ASSISTANT,
-                                        visual = true,
-                                    )
-                                    val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
-                                    // 拆成多个气泡只影响显示，消息本身还是一条
-                                    val paragraphs = remember(content, splitByParagraph) {
-                                        if (splitByParagraph) {
-                                            splitMarkdownParagraphs(content).ifEmpty { listOf(content) }
-                                        } else {
-                                            listOf(content)
-                                        }
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        paragraphs.fastForEachIndexed { index, paragraph ->
-                                            key(index) {
-                                                ChatMessageBubble(
-                                                    role = role,
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
-                                                    modifier = if (streamingText && index == paragraphs.lastIndex) Modifier else Modifier.animateContentSize(),
-                                                ) {
-                                                    MarkdownBlock(
-                                                        content = paragraph,
-                                                        streaming = streamingText && index == paragraphs.lastIndex,
-                                                        onClickCitation = handleClickCitation,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
                                 } else {
-                                    MarkdownBlock(
-                                        content = part.text.replaceRegexes(
+                                    val assistantContent = remember(part.text, assistant?.regexes) {
+                                        part.text.replaceRegexes(
                                             assistant = assistant,
                                             scope = AssistantAffectScope.ASSISTANT,
                                             visual = true,
-                                        ),
-                                        streaming = streamingText,
-                                        onClickCitation = handleClickCitation,
-                                        modifier = if (streamingText) Modifier else Modifier.animateContentSize(),
-                                    )
+                                        )
+                                    }
+                                    if (settings.displaySetting.showAssistantBubble) {
+                                        val splitByParagraph = settings.displaySetting.splitAssistantBubbleByParagraph
+                                        // 拆成多个气泡只影响显示，消息本身还是一条
+                                        val paragraphs = remember(assistantContent, splitByParagraph) {
+                                            if (splitByParagraph) {
+                                                splitMarkdownParagraphs(assistantContent).ifEmpty { listOf(assistantContent) }
+                                            } else {
+                                                listOf(assistantContent)
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            paragraphs.fastForEachIndexed { index, paragraph ->
+                                                key(index) {
+                                                    ChatMessageBubble(
+                                                        role = role,
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = settings.displaySetting.bubbleOpacity),
+                                                    ) {
+                                                        MarkdownBlock(
+                                                            content = paragraph,
+                                                            streaming = streamingText && index == paragraphs.lastIndex,
+                                                            onClickCitation = handleClickCitation,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        MarkdownBlock(
+                                            content = assistantContent,
+                                            streaming = streamingText,
+                                            onClickCitation = handleClickCitation,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -543,8 +542,11 @@ private fun MessagePartsBlock(
                     }
 
                     is UIMessagePart.Image -> {
-                        val isImageLoading =
-                            part.url.isBlank() || part.url.matches(Regex("^data:image/[^;]*;base64,\\s*$"))
+                        val isImageLoading = part.url.isBlank() || (
+                            part.url.length < 128 &&
+                                part.url.startsWith("data:image/") &&
+                                EmptyBase64ImageRegex.matches(part.url)
+                            )
                         if (isImageLoading) {
                             Box(
                                 modifier = Modifier

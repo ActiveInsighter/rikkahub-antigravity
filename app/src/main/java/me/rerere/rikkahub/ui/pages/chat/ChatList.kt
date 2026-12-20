@@ -264,12 +264,12 @@ private fun ChatListNormal(
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
-    var isRecentScroll by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val activity = LocalActivity.current as? me.rerere.rikkahub.RouteActivity
     // 监听器只注册一次，设置和内边距要实时读：首次组合时设置可能还是 Settings.dummy()
     val currentDisplaySetting by rememberUpdatedState(settings.displaySetting)
     val currentInnerPadding by rememberUpdatedState(innerPadding)
+    val currentConversation by rememberUpdatedState(conversation)
 
     DisposableEffect(Unit) {
         val listener: (Boolean) -> Boolean = { isVolumeUp ->
@@ -349,12 +349,12 @@ private fun ChatListNormal(
         }
 
         LaunchedEffect(state) {
-            snapshotFlow { state.isScrollInProgress to state.canScrollForward }
+            snapshotFlow { Triple(state.isScrollInProgress, state.canScrollForward, state.lastScrolledBackward) }
                 .distinctUntilChanged()
-                .collect { (scrolling, canScrollForward) ->
+                .collect { (scrolling, canScrollForward, scrolledBackward) ->
                     if (!scrolling && !isUserDragging && !canScrollForward) {
                         followBottom = true
-                    } else if (scrolling && canScrollForward) {
+                    } else if ((scrolling || scrolledBackward) && canScrollForward) {
                         followBottom = false
                     }
                 }
@@ -362,26 +362,19 @@ private fun ChatListNormal(
 
         LaunchedEffect(state, scrollAnchor) {
             // 观察测量后的滚动范围。同行追加文字时无需滚动，换行或 Markdown 展开时再跟随。
+            // 同步检查 lastScrolledBackward，避免 DragInteraction.Start 到达前的首帧把刚往上滑的用户拽回底部。
             snapshotFlow {
                 loadingState && scrollAnchor.nodeId == null && !scrollAnchor.scrollPending &&
-                    followBottom && !isUserDragging && !state.isScrollInProgress && state.canScrollForward
+                    followBottom && !isUserDragging && !state.isScrollInProgress &&
+                    !state.lastScrolledBackward && state.canScrollForward
             }.collect { shouldFollow ->
                 if (shouldFollow) {
-                    // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
-                    state.requestScrollToItem((state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                    val lastItemIndex = state.layoutInfo.totalItemsCount - 1
+                    if (lastItemIndex >= 0) {
+                        // 最后一项是 ScrollBottomKey 占位，滚到底后 canScrollForward 会恢复为 false。
+                        state.requestScrollToItem(lastItemIndex)
+                    }
                 }
-            }
-        }
-
-        // 判断最近是否滚动
-        LaunchedEffect(state.isScrollInProgress) {
-            if (state.isScrollInProgress) {
-                isRecentScroll = true
-                delay(1500)
-                isRecentScroll = false
-            } else {
-                delay(1500)
-                isRecentScroll = false
             }
         }
 
@@ -406,7 +399,11 @@ private fun ChatListNormal(
                     contentType = { _, _ -> "message" },
                 ) { index, node ->
                     Column(
-                        modifier = if (index == lastMessageIndex) Modifier.chatAnchorMinHeight(lastNodeMinHeight) else Modifier,
+                        modifier = if (index == lastMessageIndex && scrollAnchor.nodeId != null) {
+                            Modifier.chatAnchorMinHeight(lastNodeMinHeight)
+                        } else {
+                            Modifier
+                        },
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ListSelectableItem(
@@ -442,10 +439,11 @@ private fun ChatListNormal(
                                 },
                                 onShare = {
                                     // 默认选中从第一条到这一条
-                                    selectionState.start(
-                                        conversation.messageNodes.map { it.id }
-                                            .subList(0, conversation.messageNodes.indexOf(node) + 1)
-                                    )
+                                    val nodes = currentConversation.messageNodes
+                                    val nodeIndex = nodes.indexOfFirst { it.id == node.id }
+                                    if (nodeIndex >= 0) {
+                                        selectionState.start(nodes.subList(0, nodeIndex + 1).map { it.id })
+                                    }
                                 },
                                 onUpdate = {
                                     onUpdateMessage(it)
@@ -548,12 +546,12 @@ private fun ChatListNormal(
 
             val captureProgress = LocalScrollCaptureInProgress.current
 
-            // 消息快速跳转
-            MessageJumper(
-                show = isRecentScroll && !state.isScrollInProgress && settings.displaySetting.showMessageJumper && !captureProgress,
+            // 消息快速跳转（隔离 isRecentScroll，避免滚动开始/停止时重组整个 ChatListNormal）
+            ChatMessageJumperOverlay(
+                enabled = settings.displaySetting.showMessageJumper && !captureProgress,
                 onLeft = settings.displaySetting.messageJumperOnLeft,
                 scope = scope,
-                state = state
+                state = state,
             )
 
             // Suggestion
@@ -601,4 +599,30 @@ private fun ChatLoadingIndicator(
             )
         }
     }
+}
+
+@Composable
+private fun ChatMessageJumperOverlay(
+    enabled: Boolean,
+    onLeft: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    state: LazyListState,
+) {
+    if (!enabled) return
+    var isRecentScroll by remember { mutableStateOf(false) }
+    val isScrolling by remember(state) { derivedStateOf { state.isScrollInProgress } }
+    LaunchedEffect(isScrolling) {
+        if (isScrolling) {
+            isRecentScroll = true
+        } else if (isRecentScroll) {
+            delay(1500)
+            isRecentScroll = false
+        }
+    }
+    MessageJumper(
+        show = isRecentScroll && !isScrolling,
+        onLeft = onLeft,
+        scope = scope,
+        state = state,
+    )
 }
