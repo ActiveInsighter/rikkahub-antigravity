@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -602,7 +603,7 @@ private fun ChatLoadingIndicator(
 }
 
 @Composable
-private fun ChatMessageJumperOverlay(
+private fun BoxScope.ChatMessageJumperOverlay(
     enabled: Boolean,
     onLeft: Boolean,
     scope: kotlinx.coroutines.CoroutineScope,
