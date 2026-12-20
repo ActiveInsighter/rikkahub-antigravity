@@ -64,7 +64,7 @@ data class AgentUiSettings(
     val chatScrollMode: ChatScrollMode? = null,
     val enableVolumeKeyScroll: Boolean = false,
     val volumeKeyScrollRatio: Float = 0.5f,
-    val enableBlurEffect: Boolean = false,
+    val enableBlurEffect: Boolean = true,
     val backgroundEffectType: BackgroundEffectType = BackgroundEffectType.BLUR,
     val enableMessageGenerationHapticEffect: Boolean = false,
     val pasteLongTextAsFile: Boolean = true,
