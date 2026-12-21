@@ -229,11 +229,11 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
                             trailingContent = { CardGroupValue("${displaySetting.pasteLongTextThreshold}") },
                         ) {
                             Slider(
-                                value = displaySetting.pasteLongTextThreshold.toFloat(),
+                                value = displaySetting.pasteLongTextThreshold.toFloat().coerceIn(1000f, 200000f),
                                 onValueChange = {
                                     updateDisplaySetting(displaySetting.copy(pasteLongTextThreshold = it.toInt()))
                                 },
-                                valueRange = 100f..10000f,
+                                valueRange = 1000f..200000f,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }

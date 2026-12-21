@@ -67,8 +67,9 @@ data class AgentUiSettings(
     val enableBlurEffect: Boolean = true,
     val backgroundEffectType: BackgroundEffectType = BackgroundEffectType.BLUR,
     val enableMessageGenerationHapticEffect: Boolean = false,
-    val pasteLongTextAsFile: Boolean = true,
-    val pasteLongTextThreshold: Int = 2000,
+    val pasteLongTextAsFile: Boolean = false,
+    val pasteLongTextThreshold: Int = AgentSettingsStore.DEFAULT_PASTE_LONG_TEXT_THRESHOLD,
+    val pasteSettingsVersion: Int = AgentSettingsStore.CURRENT_PASTE_SETTINGS_VERSION,
     val skipCropImage: Boolean = false,
     val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
     val conversationSortOrder: ConversationSortOrder = ConversationSortOrder.UPDATE_TIME,
@@ -166,9 +167,24 @@ class AgentSettingsStore(context: Context) {
 
     private fun load(): AgentUiSettings {
         val raw = prefs.getString(KEY_UI_SETTINGS, null) ?: return AgentUiSettings()
-        return runCatching {
+        val decoded = runCatching {
             JsonInstant.decodeFromString<AgentUiSettings>(raw)
         }.getOrDefault(AgentUiSettings())
+        // Migrate installs created with the old defaults (pasteLongTextAsFile=true, threshold=2000)
+        // so pasted prompts are not converted into rejected .txt attachments.
+        val needsPasteMigration = !raw.contains("\"pasteSettingsVersion\"") ||
+            decoded.pasteSettingsVersion < CURRENT_PASTE_SETTINGS_VERSION
+        return if (needsPasteMigration) {
+            val migrated = decoded.copy(
+                pasteLongTextAsFile = false,
+                pasteLongTextThreshold = maxOf(decoded.pasteLongTextThreshold, DEFAULT_PASTE_LONG_TEXT_THRESHOLD),
+                pasteSettingsVersion = CURRENT_PASTE_SETTINGS_VERSION,
+            )
+            save(migrated)
+            migrated
+        } else {
+            decoded
+        }
     }
 
     private fun save(settings: AgentUiSettings) {
@@ -179,5 +195,8 @@ class AgentSettingsStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "agent_ui_settings"
         private const val KEY_UI_SETTINGS = "ui_settings_json"
+        const val DEFAULT_PASTE_LONG_TEXT_THRESHOLD = 50_000
+        const val MAX_PASTE_LONG_TEXT_THRESHOLD = 200_000
+        const val CURRENT_PASTE_SETTINGS_VERSION = 1
     }
 }

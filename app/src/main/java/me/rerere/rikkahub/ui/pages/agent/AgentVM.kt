@@ -979,9 +979,15 @@ class AgentVM(
             if (content.isBlank()) {
                 null
             } else {
+                val rawName = doc.fileName.ifBlank { "document.md" }
+                val markdownName = if (rawName.endsWith(".md", ignoreCase = true)) {
+                    rawName
+                } else {
+                    rawName.substringBeforeLast('.').ifBlank { rawName } + ".md"
+                }
                 RemoteAgentSourceInput(
                     id = java.util.UUID.nameUUIDFromBytes(doc.url.toByteArray()).toString() + ".md",
-                    name = doc.fileName.ifBlank { "document.md" },
+                    name = markdownName,
                     content = content,
                 )
             }

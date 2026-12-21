@@ -242,11 +242,14 @@ fun AgentSettingPage() {
                             trailingContent = { CardGroupValue("${uiSettings.pasteLongTextThreshold}") },
                         ) {
                             Slider(
-                                value = uiSettings.pasteLongTextThreshold.toFloat(),
+                                value = uiSettings.pasteLongTextThreshold.toFloat().coerceIn(
+                                    1000f,
+                                    AgentSettingsStore.MAX_PASTE_LONG_TEXT_THRESHOLD.toFloat(),
+                                ),
                                 onValueChange = { value ->
                                     update { it.copy(pasteLongTextThreshold = value.toInt()) }
                                 },
-                                valueRange = 100f..10000f,
+                                valueRange = 1000f..AgentSettingsStore.MAX_PASTE_LONG_TEXT_THRESHOLD.toFloat(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
