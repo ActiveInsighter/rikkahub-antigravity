@@ -3,7 +3,6 @@ package me.rerere.rikkahub.ui.pages.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -48,7 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,7 +85,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.BubbleChat
@@ -98,8 +95,9 @@ import me.rerere.hugeicons.stroke.UserSettings01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
-internal val HomeBottomBarHeight = 58.dp
+internal val HomeBottomBarHeight = 62.dp
 internal val HomeBottomFadeHeight = 14.dp
 
 private data class HeaderTitleState(
@@ -108,16 +106,18 @@ private data class HeaderTitleState(
     val titleRes: Int,
 )
 
-private enum class HeaderActionLayout {
-    SearchAndSettings,
-    SearchAndAssistants,
-    AssistantsExpanded,
-}
+private data class TopBarActionItem(
+    val icon: ImageVector,
+    val contentDescription: String,
+    val highlighted: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /**
- * RikkaHub native Material 3 Expressive single-row top bar:
- * Bold directional animated title on the left, clean native icon actions + user avatar on the right,
- * and a scroll-reactive tonal transition + subtle hairline divider.
+ * Claude-aligned neutral shell top bar:
+ * Sits on [HomePalette.shellBackdrop] above the rounded white content sheet, featuring a crisp
+ * circular profile avatar on the left, directional animated title + optional status chip, and
+ * floating white segmented split-pill action buttons on the right.
  */
 @Composable
 internal fun HomeTopBar(
@@ -140,26 +140,32 @@ internal fun HomeTopBar(
         stringResource(R.string.user_default_name)
     }
 
-    val containerColor by animateColorAsState(
-        targetValue = if (scrolled) palette.topBarScrolled else palette.canvas,
-        animationSpec = tween(180),
-        label = "home_top_bar_bg",
-    )
-    val dividerAlpha by animateFloatAsState(
-        targetValue = if (scrolled) 1f else 0f,
-        animationSpec = tween(180),
-        label = "home_top_bar_divider",
-    )
-
-    val actionLayout = when {
-        tab == HomeTab.Conversations && assistants -> HeaderActionLayout.AssistantsExpanded
-        tab == HomeTab.Conversations -> HeaderActionLayout.SearchAndAssistants
-        else -> HeaderActionLayout.SearchAndSettings
-    }
     val onContextSettings = when (tab) {
         HomeTab.Documents -> onDocsSettings
         HomeTab.Agent -> onAgentSettings
         else -> onSettings
+    }
+
+    val searchDesc = stringResource(R.string.chat_page_search_chats)
+    val settingsDesc = stringResource(R.string.settings)
+    val assistantsDesc = stringResource(R.string.home_page_tab_assistants)
+    val manageAssistantsDesc = stringResource(R.string.assistant_page_title)
+    val conversationsDesc = stringResource(R.string.home_page_tab_conversations)
+
+    val actions = when {
+        tab == HomeTab.Conversations && assistants -> listOf(
+            TopBarActionItem(HugeIcons.Search01, searchDesc, onClick = onSearch),
+            TopBarActionItem(HugeIcons.UserSettings01, manageAssistantsDesc, onClick = onManageAssistants),
+            TopBarActionItem(HugeIcons.BubbleChat, conversationsDesc, highlighted = true, onClick = onToggleAssistants),
+        )
+        tab == HomeTab.Conversations -> listOf(
+            TopBarActionItem(HugeIcons.Search01, searchDesc, onClick = onSearch),
+            TopBarActionItem(HugeIcons.LookTop, assistantsDesc, onClick = onToggleAssistants),
+        )
+        else -> listOf(
+            TopBarActionItem(HugeIcons.Search01, searchDesc, onClick = onSearch),
+            TopBarActionItem(HugeIcons.Settings03, settingsDesc, onClick = onContextSettings),
+        )
     }
 
     val titleState = HeaderTitleState(
@@ -175,21 +181,30 @@ internal fun HomeTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(containerColor)
+            .background(palette.shellBackdrop)
             .statusBarsPadding(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .padding(start = 20.dp, end = 12.dp),
+                .height(62.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left: Bold expressive title + optional live status pill
+            ProfileAvatarButton(
+                nickname = nickname,
+                settings = settings,
+                palette = palette,
+                onClick = onProfile,
+            )
+
+            Spacer(Modifier.width(12.dp))
+
+            // Directional animated title + optional live status pill
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AnimatedContent(
                     targetState = titleState,
@@ -199,15 +214,15 @@ internal fun HomeTopBar(
                             val direction = if (targetState.assistants) 1 else -1
                             (fadeIn(tween(180)) + slideInVertically(tween(200)) { direction * it / 4 })
                                 .togetherWith(
-                                    fadeOut(tween(120)) + slideOutVertically(tween(150)) { -direction * it / 4 }
+                                    fadeOut(tween(120)) + slideOutVertically(tween(150)) { -direction * it / 4 },
                                 )
                         } else {
                             val direction = if (targetState.tabIndex > initialState.tabIndex) 1 else -1
                             (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * 28 })
+                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * 26 })
                                 .togetherWith(
                                     fadeOut(tween(120)) +
-                                        slideOutHorizontally(tween(160)) { -direction * 22 }
+                                        slideOutHorizontally(tween(160)) { -direction * 20 },
                                 )
                         }.using(SizeTransform(clip = false))
                     },
@@ -216,11 +231,11 @@ internal fun HomeTopBar(
                     Text(
                         text = stringResource(state.titleRes),
                         style = MaterialTheme.typography.headlineSmallEmphasized.copy(
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.25).sp,
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = palette.inkPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
@@ -238,89 +253,70 @@ internal fun HomeTopBar(
                 }
             }
 
-            // Right: Native RikkaHub icon actions + Profile avatar
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                IconButton(onClick = onSearch) {
-                    Icon(
-                        imageVector = HugeIcons.Search01,
-                        contentDescription = stringResource(R.string.chat_page_search_chats),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+            Spacer(Modifier.width(8.dp))
 
-                AnimatedContent(
-                    targetState = actionLayout,
-                    transitionSpec = {
-                        (fadeIn(tween(160)) + scaleIn(initialScale = 0.9f, animationSpec = tween(160)))
-                            .togetherWith(fadeOut(tween(110)))
-                            .using(SizeTransform(clip = false))
-                    },
-                    label = "home_context_actions",
-                ) { layout ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        when (layout) {
-                            HeaderActionLayout.SearchAndSettings -> {
-                                IconButton(onClick = onContextSettings) {
-                                    Icon(
-                                        imageVector = HugeIcons.Settings03,
-                                        contentDescription = stringResource(R.string.settings),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-
-                            HeaderActionLayout.SearchAndAssistants -> {
-                                IconButton(onClick = onToggleAssistants) {
-                                    Icon(
-                                        imageVector = HugeIcons.LookTop,
-                                        contentDescription = stringResource(R.string.home_page_tab_assistants),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-
-                            HeaderActionLayout.AssistantsExpanded -> {
-                                IconButton(onClick = onManageAssistants) {
-                                    Icon(
-                                        imageVector = HugeIcons.UserSettings01,
-                                        contentDescription = stringResource(R.string.assistant_page_title),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                                IconButton(onClick = onToggleAssistants) {
-                                    Icon(
-                                        imageVector = HugeIcons.BubbleChat,
-                                        contentDescription = stringResource(R.string.home_page_tab_conversations),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        }
+            // Right: Floating white segmented split-pill action buttons
+            AnimatedContent(
+                targetState = actions,
+                transitionSpec = {
+                    (fadeIn(tween(160)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)))
+                        .togetherWith(fadeOut(tween(110)))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "home_top_bar_actions",
+            ) { items ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items.forEachIndexed { index, item ->
+                        TopBarPillButton(
+                            item = item,
+                            shape = segmentedPillShape(index, items.size),
+                            palette = palette,
+                            elevated = scrolled,
+                        )
                     }
                 }
-
-                Spacer(Modifier.width(4.dp))
-
-                ProfileAvatarButton(
-                    nickname = nickname,
-                    settings = settings,
-                    onClick = onProfile,
-                )
             }
         }
+    }
+}
 
-        if (dividerAlpha > 0.01f) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = palette.divider.copy(alpha = palette.divider.alpha * dividerAlpha),
+@Composable
+private fun TopBarPillButton(
+    item: TopBarActionItem,
+    shape: Shape,
+    palette: HomePalette,
+    elevated: Boolean,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = HomeMotion.pressSpring,
+        label = "topbar_btn_scale",
+    )
+
+    Surface(
+        onClick = item.onClick,
+        interactionSource = interactionSource,
+        shape = shape,
+        color = palette.topBarControl,
+        contentColor = if (item.highlighted) palette.statusDot else palette.inkPrimary,
+        shadowElevation = if (elevated) 1.dp else 0.dp,
+        modifier = Modifier
+            .size(width = 44.dp, height = 40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = item.contentDescription,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -330,6 +326,7 @@ internal fun HomeTopBar(
 private fun ProfileAvatarButton(
     nickname: String,
     settings: Settings,
+    palette: HomePalette,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -340,39 +337,33 @@ private fun ProfileAvatarButton(
         label = "profile_avatar_scale",
     )
 
-    Box(
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = CircleShape,
+        color = palette.topBarControl,
         modifier = Modifier
-            .padding(end = 4.dp)
-            .size(36.dp)
+            .size(40.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             },
-        contentAlignment = Alignment.Center,
     ) {
-        UIAvatar(
-            name = nickname,
-            value = settings.displaySetting.userAvatar,
-            shape = CircleShape,
-            modifier = Modifier.size(34.dp),
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick,
-                ),
-        )
+        Box(contentAlignment = Alignment.Center) {
+            UIAvatar(
+                name = nickname,
+                value = settings.displaySetting.userAvatar,
+                shape = CircleShape,
+                modifier = Modifier.size(34.dp),
+            )
+        }
     }
 }
 
 internal fun segmentedPillShape(index: Int, count: Int): Shape {
     if (count <= 1) return CircleShape
-    val outer = 22.dp
-    val inner = 7.dp
+    val outer = 20.dp
+    val inner = 6.dp
     return when (index) {
         0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
         count - 1 -> RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer)
@@ -398,7 +389,7 @@ private fun LiveStatusChip(
 
     Surface(
         shape = CircleShape,
-        color = palette.statusPillBg,
+        color = palette.topBarControl,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -414,7 +405,7 @@ private fun LiveStatusChip(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                color = palette.statusPillContent,
+                color = palette.inkPrimary,
                 maxLines = 1,
             )
         }
@@ -424,7 +415,7 @@ private fun LiveStatusChip(
 internal val HomeFabShadowPadding = 18.dp
 
 /**
- * Expressive pill extended FAB harmonized with the active Material 3 theme (`+ 新对话` / `+ 新建任务`).
+ * Claude-aligned charcoal ink extended pill FAB (`+ 新对话` / `+ 新建任务`).
  * Uses a two-layer diffused Gaussian dropShadow inside generous unclipped padding so the glow
  * never gets cut off by AnimatedVisibility or size animations.
  */
@@ -477,7 +468,7 @@ internal fun HomeActionPillFab(
                             spread = 0.dp,
                             color = Color.Black,
                             offset = DpOffset(0.dp, 6.dp),
-                            alpha = if (dark) 0.36f else 0.16f,
+                            alpha = if (dark) 0.42f else 0.22f,
                         ),
                     )
                     .dropShadow(
@@ -487,7 +478,7 @@ internal fun HomeActionPillFab(
                             spread = 0.dp,
                             color = Color.Black,
                             offset = DpOffset(0.dp, 2.dp),
-                            alpha = if (dark) 0.22f else 0.08f,
+                            alpha = if (dark) 0.24f else 0.12f,
                         ),
                     ),
             ) {
@@ -499,7 +490,7 @@ internal fun HomeActionPillFab(
                     contentColor = palette.fabContent,
                     shadowElevation = 0.dp,
                     tonalElevation = 0.dp,
-                    modifier = Modifier.height(48.dp),
+                    modifier = Modifier.height(50.dp),
                 ) {
                     Row(
                         modifier = Modifier
@@ -526,7 +517,7 @@ internal fun HomeActionPillFab(
                             Text(
                                 text = stringResource(labelRes),
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 14.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.sp,
                                 ),
@@ -542,9 +533,9 @@ internal fun HomeActionPillFab(
 
 /**
  * Refined docked icon tab bar:
- * - Compact 58dp bar height with scroll-aware hairline divider & soft top gradient fade
- * - Continuous draw-phase sliding & velocity-stretching theme-harmonized pill indicator
- * - Bespoke outline-to-solid animated Canvas icons with tactile spring bounce & haptics
+ * - Spacious 62dp bar height on pure sheet surface with scroll-aware hairline divider & soft top fade
+ * - Continuous draw-phase sliding & velocity-stretching neutral pill indicator
+ * - Larger 28dp outline-to-solid animated Canvas icons with tactile spring bounce & haptics
  */
 @Composable
 internal fun HomeBottomBar(
@@ -574,7 +565,7 @@ internal fun HomeBottomBar(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(Color.Transparent, palette.bottomBar),
-                    )
+                    ),
                 ),
         )
 
@@ -602,10 +593,10 @@ internal fun HomeBottomBar(
                             rowWidthPx = size.width,
                             tabCount = tabs.size,
                             position = indicatorPositionProvider(),
-                            maxPillWidthPx = 68.dp.toPx(),
+                            maxPillWidthPx = 76.dp.toPx(),
                             minInsetPx = 6.dp.toPx(),
                         )
-                        val pillHeight = 40.dp.toPx().coerceAtMost(size.height - 8.dp.toPx())
+                        val pillHeight = 44.dp.toPx().coerceAtMost(size.height - 8.dp.toPx())
                         val pillTop = (size.height - pillHeight) / 2f
                         val radius = pillHeight / 2f
                         drawRoundRect(
@@ -705,6 +696,7 @@ private fun HomeBottomTabItem(
             modifier = Modifier.graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
+                translationY = -1.5.dp.toPx() * bounce.value
             },
             contentAlignment = Alignment.Center,
         ) {
@@ -724,11 +716,11 @@ private fun HomeBottomTabItem(
                 exit = scaleOut(tween(120)) + fadeOut(tween(120)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 7.dp, y = (-5).dp),
+                    .offset(x = 8.dp, y = (-5).dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
                         .background(palette.statusDot, CircleShape)
                         .border(1.5.dp, if (selected) palette.activeTabPill else palette.bottomBar, CircleShape)
                         .padding(horizontal = 4.dp),

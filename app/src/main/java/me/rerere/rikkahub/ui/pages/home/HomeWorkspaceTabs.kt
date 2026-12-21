@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -120,8 +119,7 @@ internal fun HomeEmptyPlaceholder(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = palette.cardSurface,
-        border = BorderStroke(0.6.dp, palette.divider),
+        color = palette.cardMuted,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -170,8 +168,7 @@ private fun HomeGroupedCard(
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = palette.cardSurface,
-        border = BorderStroke(0.6.dp, palette.divider),
+        color = palette.cardMuted,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
@@ -188,13 +185,13 @@ private fun HomeGroupedCard(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                            .background(palette.contentSheet, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = entry.icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            tint = palette.inkPrimary,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -275,8 +272,8 @@ private fun HomeFlatListRow(
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
     tagLabel: String? = null,
-    iconBg: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    iconBg: Color = palette.cardMuted,
+    iconTint: Color = palette.inkPrimary,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -475,9 +472,8 @@ internal fun AgentTab(
             }
             item(key = "agent_demo_notice") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = palette.cardSurface,
-                    border = BorderStroke(0.6.dp, palette.divider),
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.cardMuted,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -537,8 +533,8 @@ internal fun AgentTab(
                     subtitle = if (active) "$running · $dateLabel" else task.preview.ifBlank { dateLabel },
                     palette = palette,
                     emphasized = active,
-                    iconBg = if (active) palette.statusPillBg else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    iconTint = if (active) palette.statusPillContent else MaterialTheme.colorScheme.onSurface,
+                    iconBg = if (active) palette.cardHighlight else palette.cardMuted,
+                    iconTint = if (active) palette.statusDot else palette.inkPrimary,
                     trailing = {
                         if (!active && status?.hasUnread == true) {
                             ConversationResultBadge(failed = status.remoteStatus == "failed")

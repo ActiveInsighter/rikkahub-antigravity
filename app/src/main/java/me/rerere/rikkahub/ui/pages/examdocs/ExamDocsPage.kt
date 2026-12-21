@@ -34,7 +34,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import me.rerere.rikkahub.ui.components.nav.RecessedModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -282,6 +282,7 @@ fun ExamDocsPage(
                 navController.navigate(Screen.ExamDocsAccount)
             },
             isDrawerOpen = isBigScreen || drawerState.isOpen,
+            drawerState = if (isBigScreen) null else drawerState,
         )
     }
 
@@ -523,7 +524,7 @@ fun ExamDocsPage(
             content = pageContent,
         )
     } else {
-        ModalNavigationDrawer(
+        RecessedModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = drawerContent,
             content = pageContent,

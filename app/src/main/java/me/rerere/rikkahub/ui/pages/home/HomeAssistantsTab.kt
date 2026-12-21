@@ -178,7 +178,7 @@ private fun AssistantCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(corner),
-        color = palette.cardSurface,
+        color = palette.cardMuted,
         interactionSource = interactionSource,
     ) {
         Box {
@@ -218,8 +218,8 @@ private fun AssistantCard(
                 onClick = onEdit,
                 shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = palette.canvas,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = palette.contentSheet,
+                    contentColor = palette.inkSecondary,
                 ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)

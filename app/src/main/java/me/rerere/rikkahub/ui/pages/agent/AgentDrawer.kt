@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import me.rerere.rikkahub.ui.pages.chat.ConversationSortButton
 import me.rerere.rikkahub.ui.pages.chat.DrawerAction
 import me.rerere.rikkahub.ui.pages.chat.DrawerEntry
 import me.rerere.rikkahub.ui.pages.chat.FolderBar
+import me.rerere.rikkahub.ui.theme.surfaceTokens
 import me.rerere.rikkahub.utils.toLocalDateTime
 import org.koin.androidx.compose.koinViewModel
 import kotlin.uuid.Uuid
@@ -75,6 +77,7 @@ fun AgentDrawerContent(
     onNewConversation: () -> Unit,
     onCloseDrawer: () -> Unit,
     onOpenImageLibrary: () -> Unit = {},
+    drawerState: DrawerState? = null,
 ) {
     val navController = LocalNavController.current
     val settings = LocalSettings.current
@@ -205,11 +208,12 @@ fun AgentDrawerContent(
         }
     }
 
-    ModalDrawerSheet(
-        modifier = Modifier.width(300.dp)
-    ) {
+    val tokens = MaterialTheme.surfaceTokens
+    val drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+    val drawerModifier = Modifier.width(316.dp)
+    val sheetContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!scrollableHeader) {
@@ -258,7 +262,7 @@ fun AgentDrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 DrawerAction(
                     icon = {
@@ -295,6 +299,25 @@ fun AgentDrawerContent(
                 )
             }
         }
+    }
+
+    if (drawerState != null) {
+        ModalDrawerSheet(
+            drawerState = drawerState,
+            modifier = drawerModifier,
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            content = sheetContent,
+        )
+    } else {
+        ModalDrawerSheet(
+            modifier = drawerModifier,
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            content = sheetContent,
+        )
     }
 
     // 移动到文件夹 Bottom Sheet（官方样式）

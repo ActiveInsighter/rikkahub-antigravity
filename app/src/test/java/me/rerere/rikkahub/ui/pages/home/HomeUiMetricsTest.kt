@@ -85,10 +85,13 @@ class HomeUiMetricsTest {
         val offRight = pageTransitionValues(1f)
         val offLeft = pageTransitionValues(-1f)
         assertTrue(offRight.scale in 0.94f..0.99f)
-        assertTrue(offRight.alpha in 0.4f..0.6f)
+        assertTrue(offRight.alpha in 0.50f..0.65f)
         assertEquals(offRight.scale, offLeft.scale, 0.0001f)
         assertEquals(-1f, offRight.parallaxFraction, 0.0001f)
         assertEquals(1f, offLeft.parallaxFraction, 0.0001f)
+
+        val attenuated = pageTransitionValues(0f, attenuateAsIntermediate = true)
+        assertTrue(attenuated.alpha < 0.25f)
     }
 
     @Test

@@ -63,6 +63,11 @@ import me.rerere.rikkahub.data.workflow.RunEditorTarget
 import me.rerere.rikkahub.data.workflow.WorkflowRun
 import me.rerere.rikkahub.data.workflow.WorkflowRuntimeConfig
 import me.rerere.rikkahub.ui.components.nav.BackButton
+import me.rerere.rikkahub.ui.components.nav.appPopTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appPredictivePopTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appPushTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.rememberNavTransitionDirectionState
+import me.rerere.rikkahub.ui.components.nav.rememberPredictiveBackSceneDecoratorStrategy
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
@@ -169,22 +174,23 @@ fun WorkflowPage(
         WorkflowNavTab.CONVERTER -> converterState.isRefreshingJobs
     }
 
+    val workflowNavDirection = rememberNavTransitionDirectionState()
+    val workflowPredictiveDecorator = rememberPredictiveBackSceneDecoratorStrategy<WorkflowRoute>(workflowNavDirection)
+
     NavDisplay(
         backStack = subBackStack,
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+        sceneDecoratorStrategies = listOf(workflowPredictiveDecorator),
         modifier = Modifier.fillMaxSize(),
         onBack = ::popSubRoute,
         transitionSpec = {
-            slideInHorizontally { it } togetherWith
-                slideOutHorizontally { -it / 2 } + scaleOut(targetScale = 0.7f) + fadeOut()
+            appPushTransitionSpec(workflowNavDirection)
         },
         popTransitionSpec = {
-            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                slideOutHorizontally { it }
+            appPopTransitionSpec(workflowNavDirection)
         },
-        predictivePopTransitionSpec = {
-            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                slideOutHorizontally { it }
+        predictivePopTransitionSpec = { swipeEdge ->
+            appPredictivePopTransitionSpec(workflowNavDirection, swipeEdge)
         },
         entryProvider = entryProvider {
             entry<WorkflowRoute.Home> {

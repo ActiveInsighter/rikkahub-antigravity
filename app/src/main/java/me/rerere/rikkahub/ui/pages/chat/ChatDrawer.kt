@@ -1,8 +1,10 @@
 package me.rerere.rikkahub.ui.pages.chat
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -97,6 +100,7 @@ import me.rerere.rikkahub.ui.hooks.EditStateContent
 import me.rerere.rikkahub.ui.hooks.readBooleanPreference
 import me.rerere.rikkahub.ui.hooks.useEditState
 import me.rerere.rikkahub.ui.modifier.onClick
+import me.rerere.rikkahub.ui.theme.surfaceTokens
 import me.rerere.rikkahub.utils.navigateToChatPage
 import me.rerere.rikkahub.utils.toDp
 import me.rerere.ui.components.Tooltip
@@ -110,6 +114,7 @@ fun ChatDrawerContent(
     vm: ChatVM,
     settings: Settings,
     current: Conversation,
+    drawerState: DrawerState? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -300,11 +305,12 @@ fun ChatDrawerContent(
         }
     }
 
-    ModalDrawerSheet(
-        modifier = Modifier.width(300.dp)
-    ) {
+    val tokens = MaterialTheme.surfaceTokens
+    val drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+    val drawerModifier = Modifier.width(316.dp)
+    val sheetContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!scrollableHeader) {
@@ -384,7 +390,7 @@ fun ChatDrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 DrawerAction(
                     icon = {
@@ -465,6 +471,25 @@ fun ChatDrawerContent(
                 )
             }
         }
+    }
+
+    if (drawerState != null) {
+        ModalDrawerSheet(
+            drawerState = drawerState,
+            modifier = drawerModifier,
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            content = sheetContent,
+        )
+    } else {
+        ModalDrawerSheet(
+            modifier = drawerModifier,
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            content = sheetContent,
+        )
     }
 
     // 昵称编辑对话框
@@ -776,13 +801,14 @@ internal fun DrawerEntry(
     trailingDescription: String? = null,
     onTrailingClick: () -> Unit = {},
 ) {
+    val tokens = MaterialTheme.surfaceTokens
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = tokens.drawerContainer,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -829,13 +855,14 @@ internal fun DrawerEntry(
 // 后台正在整理当前助手的记忆，点开是记忆页
 @Composable
 private fun MemoryDreamingEntry(onClick: () -> Unit) {
+    val tokens = MaterialTheme.surfaceTokens
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = tokens.drawerContainer,
     ) {
         Row(
             modifier = Modifier
@@ -861,12 +888,14 @@ internal fun DrawerAction(
     label: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    val tokens = MaterialTheme.surfaceTokens
     Surface(
         onClick = onClick,
         modifier = modifier,
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = tokens.drawerControlSurface,
         shape = CircleShape,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = tokens.inkPrimary,
+        border = BorderStroke(0.6.dp, tokens.hairline),
     ) {
         Tooltip(
             tooltip = {
@@ -875,7 +904,7 @@ internal fun DrawerAction(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(10.dp)
+                    .padding(11.dp)
                     .size(20.dp),
             ) {
                 icon()
@@ -958,11 +987,14 @@ internal fun ConversationSortButton(
     onSortOrderChange: (ConversationSortOrder) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val tokens = MaterialTheme.surfaceTokens
     Box {
         Surface(
             onClick = { menuExpanded = true },
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = tokens.drawerControlSurface,
+            contentColor = tokens.inkPrimary,
+            border = BorderStroke(0.6.dp, tokens.hairline),
         ) {
             Tooltip(
                 tooltip = { Text(stringResource(R.string.chat_page_sort_conversations)) }
@@ -1015,13 +1047,20 @@ private fun FolderChip(
     onLongClick: () -> Unit,
     icon: ImageVector? = null,
 ) {
+    val tokens = MaterialTheme.surfaceTokens
     Surface(
         shape = CircleShape,
         color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            tokens.primaryActionContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            tokens.drawerControlSurface
         },
+        contentColor = if (selected) {
+            tokens.primaryActionContent
+        } else {
+            tokens.inkPrimary
+        },
+        border = if (selected) null else BorderStroke(0.6.dp, tokens.hairline),
         modifier = Modifier
             .clip(CircleShape)
             .combinedClickable(

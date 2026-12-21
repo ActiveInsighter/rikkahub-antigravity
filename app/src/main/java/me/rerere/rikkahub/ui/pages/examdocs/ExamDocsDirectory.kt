@@ -29,6 +29,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,6 +79,7 @@ import me.rerere.rikkahub.data.examdocs.DocsAccountRepository
 import me.rerere.rikkahub.data.examdocs.DocsProgressRepository
 import me.rerere.rikkahub.data.examdocs.ExamDocNode
 import me.rerere.rikkahub.data.examdocs.ExamDocsSite
+import me.rerere.rikkahub.ui.theme.surfaceTokens
 import org.koin.compose.koinInject
 
 @Composable
@@ -90,10 +92,12 @@ internal fun ExamDocsDirectoryDrawer(
     onSelectPage: (ExamDocNode.Page) -> Unit,
     onOpenAccount: () -> Unit,
     isDrawerOpen: Boolean = true,
+    drawerState: DrawerState? = null,
 ) {
     val currentUrl = state.currentPage?.url
     val error = state.treeError
     val colors = MaterialTheme.colorScheme
+    val tokens = MaterialTheme.surfaceTokens
     val focusManager = LocalFocusManager.current
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
 
@@ -104,13 +108,11 @@ internal fun ExamDocsDirectoryDrawer(
         }
     }
 
-    ModalDrawerSheet(
-        drawerContainerColor = colors.surfaceContainerLow,
-        drawerContentColor = colors.onSurface,
-        modifier = Modifier
-            .fillMaxWidth(0.86f)
-            .widthIn(min = 310.dp, max = 368.dp),
-    ) {
+    val drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+    val drawerModifier = Modifier
+        .fillMaxWidth(0.86f)
+        .widthIn(min = 310.dp, max = 368.dp)
+    val sheetContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Column(
             Modifier
                 .fillMaxSize()
@@ -239,6 +241,25 @@ internal fun ExamDocsDirectoryDrawer(
             }
         }
     }
+
+    if (drawerState != null) {
+        ModalDrawerSheet(
+            drawerState = drawerState,
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            modifier = drawerModifier,
+            content = sheetContent,
+        )
+    } else {
+        ModalDrawerSheet(
+            drawerShape = drawerShape,
+            drawerContainerColor = tokens.drawerContainer,
+            drawerContentColor = tokens.inkPrimary,
+            modifier = drawerModifier,
+            content = sheetContent,
+        )
+    }
 }
 
 @Composable
@@ -249,6 +270,7 @@ private fun DirectorySearchBar(
     onClearAndClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val tokens = MaterialTheme.surfaceTokens
     val focusManager = LocalFocusManager.current
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -272,7 +294,7 @@ private fun DirectorySearchBar(
     }
 
     val containerColor by animateColorAsState(
-        targetValue = if (focused) colors.surfaceContainerHighest else colors.surfaceContainer,
+        targetValue = if (focused) tokens.contentSheet else tokens.drawerControlSurface,
         label = "searchContainer",
     )
 

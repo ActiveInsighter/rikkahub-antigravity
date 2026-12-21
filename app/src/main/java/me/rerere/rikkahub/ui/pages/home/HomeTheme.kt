@@ -8,29 +8,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import me.rerere.rikkahub.ui.theme.LocalDarkMode
+import me.rerere.rikkahub.ui.theme.surfaceTokens
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * RikkaHub Material 3 Expressive home palette.
- * Adapts naturally to every preset theme and dynamic color in Light, Dark, and AMOLED modes.
+ * Semantic color projection for the Home shell, derived strictly from [MaterialTheme.surfaceTokens]
+ * and [MaterialTheme.colorScheme] so every surface stays consistent across Light, Dark, and AMOLED.
  */
 @Immutable
 data class HomePalette(
-    val canvas: Color,
-    val topBarScrolled: Color,
+    val shellBackdrop: Color,
+    val contentSheet: Color,
+    val topBarControl: Color,
     val bottomBar: Color,
     val activeTabPill: Color,
-    val cardSurface: Color,
+    val cardMuted: Color,
     val cardHighlight: Color,
     val divider: Color,
     val fabContainer: Color,
     val fabContent: Color,
     val iconSelected: Color,
     val iconUnselected: Color,
+    val inkPrimary: Color,
+    val inkSecondary: Color,
     val statusDot: Color,
     val statusPillBg: Color,
     val statusPillContent: Color,
@@ -40,75 +44,57 @@ data class HomePalette(
 
 @Composable
 fun rememberHomePalette(): HomePalette {
+    val tokens = MaterialTheme.surfaceTokens
     val colors = MaterialTheme.colorScheme
-    val dark = LocalDarkMode.current
-    return remember(colors, dark) {
-        if (!dark) {
-            HomePalette(
-                canvas = colors.surface,
-                topBarScrolled = colors.surfaceContainerLow,
-                bottomBar = colors.surface,
-                activeTabPill = colors.secondaryContainer.copy(alpha = 0.88f),
-                cardSurface = colors.surfaceBright,
-                cardHighlight = colors.secondaryContainer.copy(alpha = 0.55f),
-                divider = colors.outlineVariant.copy(alpha = 0.45f),
-                fabContainer = colors.primaryContainer,
-                fabContent = colors.onPrimaryContainer,
-                iconSelected = colors.onSecondaryContainer,
-                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.78f),
-                statusDot = colors.primary,
-                statusPillBg = colors.primaryContainer.copy(alpha = 0.75f),
-                statusPillContent = colors.onPrimaryContainer,
-                demoBadgeBg = colors.tertiaryContainer.copy(alpha = 0.72f),
-                demoBadgeContent = colors.onTertiaryContainer,
-            )
-        } else {
-            HomePalette(
-                canvas = colors.surface,
-                topBarScrolled = colors.surfaceContainerLow,
-                bottomBar = colors.surface,
-                activeTabPill = colors.secondaryContainer.copy(alpha = 0.82f),
-                cardSurface = colors.surfaceContainerLow,
-                cardHighlight = colors.secondaryContainer.copy(alpha = 0.45f),
-                divider = colors.outlineVariant.copy(alpha = 0.36f),
-                fabContainer = colors.primaryContainer,
-                fabContent = colors.onPrimaryContainer,
-                iconSelected = colors.onSecondaryContainer,
-                iconUnselected = colors.onSurfaceVariant.copy(alpha = 0.72f),
-                statusDot = colors.primary,
-                statusPillBg = colors.primaryContainer.copy(alpha = 0.65f),
-                statusPillContent = colors.onPrimaryContainer,
-                demoBadgeBg = colors.tertiaryContainer.copy(alpha = 0.62f),
-                demoBadgeContent = colors.onTertiaryContainer,
-            )
-        }
+    return remember(tokens, colors) {
+        HomePalette(
+            shellBackdrop = tokens.shellBackdrop,
+            contentSheet = tokens.contentSheet,
+            topBarControl = tokens.topBarControlSurface,
+            bottomBar = tokens.contentSheet,
+            activeTabPill = tokens.activeTabPill,
+            cardMuted = tokens.cardMuted,
+            cardHighlight = tokens.cardSelected,
+            divider = tokens.hairline,
+            fabContainer = tokens.primaryActionContainer,
+            fabContent = tokens.primaryActionContent,
+            iconSelected = tokens.inkPrimary,
+            iconUnselected = tokens.inkSecondary,
+            inkPrimary = tokens.inkPrimary,
+            inkSecondary = tokens.inkSecondary,
+            statusDot = colors.primary,
+            statusPillBg = tokens.cardMuted,
+            statusPillContent = tokens.inkPrimary,
+            demoBadgeBg = tokens.secondaryActionContainer,
+            demoBadgeContent = tokens.inkSecondary,
+        )
     }
 }
 
 internal object HomeMotion {
     fun pagerSpring(distance: Int): SpringSpec<Float> = spring(
-        dampingRatio = if (distance > 1) 0.88f else 0.84f,
-        stiffness = if (distance > 1) 500f else 430f,
+        dampingRatio = if (distance > 1) 0.90f else 0.86f,
+        stiffness = if (distance > 1) 460f else 420f,
     )
 
     val pillGlideSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 460f,
+        dampingRatio = 0.80f,
+        stiffness = 480f,
     )
 
     val pressSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.66f,
-        stiffness = 720f,
+        dampingRatio = 0.68f,
+        stiffness = 740f,
     )
 
     val iconBounceUp: SpringSpec<Float> = spring(
-        dampingRatio = 0.56f,
-        stiffness = 640f,
+        dampingRatio = 0.58f,
+        stiffness = 620f,
     )
 
     val iconBounceSettle: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = 420f,
+        stiffness = 440f,
     )
 }
 
@@ -125,7 +111,7 @@ internal data class PageTransformValues(
 
 /**
  * Computes the continuous horizontal bounds of the active tab indicator pill.
- * The pill glides smoothly across slots and subtly elongates mid-transition for a fluid feel.
+ * The pill glides smoothly across slots and subtly elongates mid-transition for a liquid feel.
  */
 internal fun calculateSlidingPillMetrics(
     rowWidthPx: Float,
@@ -137,10 +123,10 @@ internal fun calculateSlidingPillMetrics(
     if (tabCount <= 0 || rowWidthPx <= 0f) return TabPillMetrics(0f, 0f)
     val clampedPos = position.coerceIn(0f, (tabCount - 1).toFloat())
     val slotWidth = rowWidthPx / tabCount
-    val baseWidth = minOf(maxPillWidthPx, (slotWidth - minInsetPx * 2f).coerceAtLeast(slotWidth * 0.55f))
+    val baseWidth = minOf(maxPillWidthPx, (slotWidth - minInsetPx * 2f).coerceAtLeast(slotWidth * 0.58f))
     val fraction = clampedPos - floor(clampedPos)
-    val stretchFactor = 1f + 0.14f * sin(PI * fraction).toFloat()
-    val width = (baseWidth * stretchFactor).coerceAtMost(slotWidth * 1.12f).coerceAtMost(rowWidthPx)
+    val stretchFactor = 1f + 0.16f * sin(PI * fraction).toFloat()
+    val width = (baseWidth * stretchFactor).coerceAtMost(slotWidth * 1.14f).coerceAtMost(rowWidthPx)
     val centerX = (clampedPos + 0.5f) * slotWidth
     val left = (centerX - width / 2f).coerceIn(0f, (rowWidthPx - width).coerceAtLeast(0f))
     return TabPillMetrics(leftPx = left, widthPx = width)
@@ -154,11 +140,18 @@ internal fun tabSelectionProgress(tabIndex: Int, pagerPosition: Float): Float =
 
 /**
  * Depth, scale, and alpha curves for each page inside the home HorizontalPager.
+ * Uses a gentle nonlinear damping curve so pages feel solid during swipes and whisper cleanly
+ * past intermediate slots during multi-tab jumps.
  */
-internal fun pageTransitionValues(pageOffset: Float): PageTransformValues {
+internal fun pageTransitionValues(
+    pageOffset: Float,
+    attenuateAsIntermediate: Boolean = false,
+): PageTransformValues {
     val absOffset = abs(pageOffset).coerceIn(0f, 1f)
-    val scale = 1f - 0.032f * absOffset
-    val alpha = 1f - 0.48f * absOffset
+    val eased = absOffset.pow(1.15f)
+    val scale = 1f - 0.030f * eased
+    val baseAlpha = 1f - 0.44f * eased
+    val alpha = if (attenuateAsIntermediate) (baseAlpha * 0.18f).coerceIn(0f, 1f) else baseAlpha
     return PageTransformValues(
         scale = scale,
         alpha = alpha,

@@ -36,7 +36,7 @@ internal fun HomeTabIcon(
     pillColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.size(24.dp)) {
+    Canvas(modifier = modifier.size(28.dp)) {
         val selection = selectionProvider().coerceIn(0f, 1f)
         val bounce = bounceProvider()
         val cutoutColor = lerp(barColor, pillColor, selection)

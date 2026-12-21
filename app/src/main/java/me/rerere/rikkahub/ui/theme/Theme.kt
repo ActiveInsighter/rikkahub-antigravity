@@ -33,17 +33,6 @@ val LocalDarkMode = compositionLocalOf { false }
 
 private val AMOLED_DARK_BACKGROUND = Color(0xFF000000)
 
-// 浅色模式基础表面与背景 Token
-private val LIGHT_TEXT_DENSE_BACKGROUND = Color(0xFFF9FAF7)      // AI 聊天、文档等文字密集页面
-private val LIGHT_SYSTEM_PAGE_BACKGROUND = Color(0xFFF0EFEB)     // 设置等系统页面、代码块顶部栏
-private val LIGHT_SIDEBAR_CODE_BACKGROUND = Color(0xFFF3F4EF)    // 侧边栏、代码块正文、展开弹窗
-private val LIGHT_SETTING_ITEM_BACKGROUND = Color(0xFFFFFFFF)    // 设置列表按钮纯白
-private val LIGHT_SURFACE_CONTAINER_HIGH = Color(0xFFEAE9E4)
-private val LIGHT_SURFACE_CONTAINER_HIGHEST = Color(0xFFE3E2DD)
-private val LIGHT_SURFACE_VARIANT = Color(0xFFEAE9E4)
-private val LIGHT_SURFACE_DIM = Color(0xFFE4E3DE)
-private val LIGHT_OUTLINE_VARIANT = Color(0xFFDFDED9)
-
 @Serializable
 enum class ColorMode {
     SYSTEM,
@@ -85,21 +74,29 @@ fun RikkahubTheme(
                 )
             }
             !darkTheme -> {
+                val neutral = LightNeutralSurfaceTokens
                 colorScheme.copy(
-                    background = LIGHT_TEXT_DENSE_BACKGROUND,
-                    surface = LIGHT_TEXT_DENSE_BACKGROUND,
-                    surfaceBright = LIGHT_SETTING_ITEM_BACKGROUND,
-                    surfaceDim = LIGHT_SURFACE_DIM,
-                    surfaceVariant = LIGHT_SURFACE_VARIANT,
-                    outlineVariant = LIGHT_OUTLINE_VARIANT,
-                    surfaceContainerLowest = LIGHT_SETTING_ITEM_BACKGROUND,
-                    surfaceContainerLow = LIGHT_SIDEBAR_CODE_BACKGROUND,
-                    surfaceContainer = LIGHT_SYSTEM_PAGE_BACKGROUND,
-                    surfaceContainerHigh = LIGHT_SURFACE_CONTAINER_HIGH,
-                    surfaceContainerHighest = LIGHT_SURFACE_CONTAINER_HIGHEST,
+                    background = neutral.pageBackground,
+                    surface = neutral.pageBackground,
+                    surfaceBright = neutral.contentSheet,
+                    surfaceDim = neutral.secondaryActionContainer,
+                    surfaceVariant = neutral.secondaryActionContainer,
+                    outlineVariant = neutral.hairline,
+                    surfaceContainerLowest = neutral.contentSheet,
+                    surfaceContainerLow = neutral.drawerContainer,
+                    surfaceContainer = neutral.shellBackdrop,
+                    surfaceContainerHigh = neutral.secondaryActionContainer,
+                    surfaceContainerHighest = neutral.containerHighest,
                 )
             }
             else -> colorScheme
+        }
+    }
+    val surfaceTokens = remember(darkTheme, amoledDarkMode) {
+        when {
+            darkTheme && amoledDarkMode -> AmoledNeutralSurfaceTokens
+            darkTheme -> DarkNeutralSurfaceTokens
+            else -> LightNeutralSurfaceTokens
         }
     }
     val extendColors = if (darkTheme) ExtendDarkColors else ExtendLightColors
@@ -129,6 +126,7 @@ fun RikkahubTheme(
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalExtendColors provides extendColors,
+        LocalSurfaceTokens provides surfaceTokens,
         LocalOverscrollFactory provides null,
     ) {
         MaterialExpressiveTheme(

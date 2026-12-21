@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.pages.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -168,9 +167,8 @@ private fun DemoConversationsPlaceholder(
                 palette = palette,
             )
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.cardSurface,
-                border = BorderStroke(0.6.dp, palette.divider),
+                shape = RoundedCornerShape(18.dp),
+                color = palette.cardMuted,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),

@@ -78,6 +78,11 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationForegroundService
 import me.rerere.rikkahub.ui.activity.SafeModeActivity
+import me.rerere.rikkahub.ui.components.nav.appPopTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appPredictivePopTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appPushTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.rememberNavTransitionDirectionState
+import me.rerere.rikkahub.ui.components.nav.rememberPredictiveBackSceneDecoratorStrategy
 import me.rerere.rikkahub.ui.components.ui.TTSController
 import me.rerere.rikkahub.ui.context.LocalASRState
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -160,6 +165,7 @@ import me.rerere.rikkahub.ui.pages.update.ApkDownloadsPage
 import me.rerere.rikkahub.data.update.usesAntigravityUpdates
 import me.rerere.rikkahub.ui.pages.workflow.WorkflowPage
 import me.rerere.rikkahub.ui.theme.RikkahubTheme
+import me.rerere.rikkahub.ui.theme.surfaceTokens
 import me.rerere.rikkahub.utils.CrashHandler
 import me.rerere.rikkahub.utils.openUsageAccessSettings
 import okhttp3.OkHttpClient
@@ -381,6 +387,8 @@ class RouteActivity : ComponentActivity() {
             backNavigationBehavior = BackNavigationBehavior.PopLatest,
             directive = homePaneDirective(),
         )
+        val navDirectionState = rememberNavTransitionDirectionState()
+        val predictiveBackDecorator = rememberPredictiveBackSceneDecoratorStrategy<NavKey>(navDirectionState)
         SideEffect {
             navStack = backStack
             while (pendingIntents.isNotEmpty()) {
@@ -415,7 +423,7 @@ class RouteActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .semantics { testTagsAsResourceId = true }
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(MaterialTheme.surfaceTokens.shellBackdrop)
                 ) {
                     NavDisplay(
                         backStack = backStack,
@@ -425,22 +433,22 @@ class RouteActivity : ComponentActivity() {
                         ),
                         modifier = Modifier.fillMaxSize(),
                         sceneStrategies = listOf(listDetailStrategy),
+                        sceneDecoratorStrategies = listOf(predictiveBackDecorator),
                         // 同一帧内连续两次返回时 NavDisplay 的返回状态还没更新，会多回调一次，不加判断会把栈弹空
                         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
                         transitionSpec = {
-                            if (backStack.size == 1) fadeIn() togetherWith fadeOut()
-                            else {
-                                slideInHorizontally { it } togetherWith
-                                    slideOutHorizontally { -it / 2 } + scaleOut(targetScale = 0.7f) + fadeOut()
+                            if (backStack.size == 1) {
+                                navDirectionState.isPopping = false
+                                fadeIn() togetherWith fadeOut()
+                            } else {
+                                appPushTransitionSpec(navDirectionState)
                             }
                         },
                         popTransitionSpec = {
-                            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                                slideOutHorizontally { it }
+                            appPopTransitionSpec(navDirectionState)
                         },
-                        predictivePopTransitionSpec = {
-                            slideInHorizontally { -it / 2 } + scaleIn(initialScale = 0.7f) + fadeIn() togetherWith
-                                slideOutHorizontally { it }
+                        predictivePopTransitionSpec = { swipeEdge ->
+                            appPredictivePopTransitionSpec(navDirectionState, swipeEdge)
                         },
                         entryProvider = entryProvider {
                             entry<Screen.Chat>(
@@ -721,10 +729,7 @@ class RouteActivity : ComponentActivity() {
                                 if (usesAntigravityUpdates) ApkDownloadsPage()
                             }
 
-                            entry<Screen.Agent>(
-                                metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
-                                    + NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
-                            ) { key ->
+                            entry<Screen.Agent> { key ->
                                 AgentPage(id = Uuid.parse(key.id))
                             }
 

@@ -20,7 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import me.rerere.rikkahub.ui.components.nav.RecessedModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -233,14 +233,15 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null, as
         }
 
         else -> {
-            ModalNavigationDrawer(
+            RecessedModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
                     ChatDrawerContent(
                         navController = navController,
                         current = conversation,
                         vm = vm,
-                        settings = setting
+                        settings = setting,
+                        drawerState = drawerState,
                     )
                 }
             ) {
