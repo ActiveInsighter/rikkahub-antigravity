@@ -281,17 +281,6 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                 }
             }
 
-            HomeActionPillFab(
-                tab = currentTab,
-                palette = palette,
-                onNewChat = newChat,
-                onNewAgent = newAgent,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 18.dp, bottom = HomeBottomBarHeight + 14.dp),
-            )
-
             HomeBottomBar(
                 selectedTab = currentTab,
                 indicatorPositionProvider = {
@@ -372,6 +361,19 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                     }
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+
+            // Draw FAB above HomeBottomBar so its diffused downward shadow never gets masked by
+            // the bottom bar's top fade gradient.
+            HomeActionPillFab(
+                tab = currentTab,
+                palette = palette,
+                onNewChat = newChat,
+                onNewAgent = newAgent,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(bottom = (HomeBottomBarHeight + 14.dp - HomeFabShadowPadding).coerceAtLeast(0.dp)),
             )
         }
     }

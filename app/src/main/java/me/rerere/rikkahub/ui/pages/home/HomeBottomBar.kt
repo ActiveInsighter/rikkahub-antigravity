@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -82,8 +84,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.BubbleChat
@@ -417,8 +421,12 @@ private fun LiveStatusChip(
     }
 }
 
+internal val HomeFabShadowPadding = 18.dp
+
 /**
  * Expressive pill extended FAB harmonized with the active Material 3 theme (`+ 新对话` / `+ 新建任务`).
+ * Uses a two-layer diffused Gaussian dropShadow inside generous unclipped padding so the glow
+ * never gets cut off by AnimatedVisibility or size animations.
  */
 @Composable
 internal fun HomeActionPillFab(
@@ -429,10 +437,11 @@ internal fun HomeActionPillFab(
     modifier: Modifier = Modifier,
 ) {
     val visible = tab == HomeTab.Conversations || tab == HomeTab.Agent
+    val dark = LocalDarkMode.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
+        targetValue = if (pressed) 0.95f else 1f,
         animationSpec = HomeMotion.pressSpring,
         label = "home_fab_press",
     )
@@ -440,59 +449,91 @@ internal fun HomeActionPillFab(
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)) +
-            scaleIn(initialScale = 0.88f, animationSpec = HomeMotion.pressSpring) +
-            slideInVertically(tween(220)) { it / 3 },
+            scaleIn(initialScale = 0.90f, animationSpec = HomeMotion.pressSpring) +
+            slideInVertically(tween(220)) { it / 4 },
         exit = fadeOut(tween(130)) +
-            scaleOut(targetScale = 0.90f, animationSpec = tween(130)) +
-            slideOutVertically(tween(160)) { it / 3 },
+            scaleOut(targetScale = 0.92f, animationSpec = tween(130)) +
+            slideOutVertically(tween(160)) { it / 4 },
         modifier = modifier,
     ) {
         val isChat = tab == HomeTab.Conversations
-        Surface(
-            onClick = { if (isChat) onNewChat() else onNewAgent() },
-            interactionSource = interactionSource,
-            shape = CircleShape,
-            color = palette.fabContainer,
-            contentColor = palette.fabContent,
-            shadowElevation = 4.dp,
-            tonalElevation = 2.dp,
+        // Keep generous unclipped breathing room inside AnimatedVisibility so the 16dp Gaussian blur
+        // + 6dp downward offset is never clipped at the layer boundary.
+        Box(
             modifier = Modifier
-                .height(48.dp)
+                .padding(HomeFabShadowPadding)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
-                }
-                .animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
-                ),
+                    clip = false
+                },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = HugeIcons.Add01,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                AnimatedContent(
-                    targetState = if (isChat) R.string.home_new_chat else R.string.home_new_task,
-                    transitionSpec = {
-                        (fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 3 })
-                            .togetherWith(fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 3 })
-                    },
-                    label = "home_fab_label",
-                ) { labelRes ->
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp,
+            Box(
+                modifier = Modifier
+                    .dropShadow(
+                        shape = CircleShape,
+                        shadow = Shadow(
+                            radius = 16.dp,
+                            spread = 0.dp,
+                            color = Color.Black,
+                            offset = DpOffset(0.dp, 6.dp),
+                            alpha = if (dark) 0.36f else 0.16f,
                         ),
-                        maxLines = 1,
                     )
+                    .dropShadow(
+                        shape = CircleShape,
+                        shadow = Shadow(
+                            radius = 4.dp,
+                            spread = 0.dp,
+                            color = Color.Black,
+                            offset = DpOffset(0.dp, 2.dp),
+                            alpha = if (dark) 0.22f else 0.08f,
+                        ),
+                    ),
+            ) {
+                Surface(
+                    onClick = { if (isChat) onNewChat() else onNewAgent() },
+                    interactionSource = interactionSource,
+                    shape = CircleShape,
+                    color = palette.fabContainer,
+                    contentColor = palette.fabContent,
+                    shadowElevation = 0.dp,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp)
+                            .animateContentSize(
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.Add01,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        AnimatedContent(
+                            targetState = if (isChat) R.string.home_new_chat else R.string.home_new_task,
+                            transitionSpec = {
+                                (fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 3 })
+                                    .togetherWith(fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 3 })
+                            },
+                            label = "home_fab_label",
+                        ) { labelRes ->
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.sp,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
