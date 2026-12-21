@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import me.rerere.rikkahub.ui.components.nav.SmoothLargeTopAppBar
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -66,7 +66,7 @@ fun ExamDocsSettingsPage() {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SmoothLargeTopAppBar(
                 title = { Text("设置") },
                 navigationIcon = { BackButton() },
                 scrollBehavior = scrollBehavior,
@@ -134,7 +134,7 @@ fun ExamDocsSiteSettingsPage(repository: ExamDocsRepository = koinInject()) {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SmoothLargeTopAppBar(
                 title = { Text("站点设置") },
                 navigationIcon = { BackButton() },
                 scrollBehavior = scrollBehavior,
@@ -214,7 +214,7 @@ fun ExamDocsUISettingsPage(repository: ExamDocsRepository = koinInject()) {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SmoothLargeTopAppBar(
                 title = { Text("UI 设置") },
                 navigationIcon = { BackButton() },
                 scrollBehavior = scrollBehavior,

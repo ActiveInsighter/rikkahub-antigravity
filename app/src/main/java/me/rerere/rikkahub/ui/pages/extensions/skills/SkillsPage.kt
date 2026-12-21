@@ -21,7 +21,7 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import me.rerere.rikkahub.ui.components.nav.SmoothLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import me.rerere.rikkahub.ui.components.ui.RikkaBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -126,7 +126,7 @@ fun SkillsPage() {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SmoothLargeTopAppBar(
                 title = { Text(stringResource(R.string.skills_page_title)) },
                 navigationIcon = { BackButton() },
                 scrollBehavior = scrollBehavior,

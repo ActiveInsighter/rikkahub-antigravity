@@ -17,9 +17,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -94,6 +92,7 @@ import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.UserSettings01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.ui.components.nav.ClaudeEmphasizedEasing
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
@@ -212,17 +211,17 @@ internal fun HomeTopBar(
                         val sameTab = initialState.tabIndex == targetState.tabIndex
                         if (sameTab) {
                             val direction = if (targetState.assistants) 1 else -1
-                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { direction * it / 4 })
+                            (fadeIn(tween(190, easing = ClaudeEmphasizedEasing)) +
+                                slideInVertically(tween(200, easing = ClaudeEmphasizedEasing)) { direction * it / 5 })
                                 .togetherWith(
-                                    fadeOut(tween(120)) + slideOutVertically(tween(150)) { -direction * it / 4 },
+                                    fadeOut(tween(110, easing = ClaudeEmphasizedEasing)) +
+                                        slideOutVertically(tween(140, easing = ClaudeEmphasizedEasing)) { -direction * it / 5 },
                                 )
                         } else {
-                            val direction = if (targetState.tabIndex > initialState.tabIndex) 1 else -1
-                            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * 26 })
+                            (fadeIn(tween(200, easing = ClaudeEmphasizedEasing)) +
+                                slideInVertically(tween(210, easing = ClaudeEmphasizedEasing)) { it / 6 })
                                 .togetherWith(
-                                    fadeOut(tween(120)) +
-                                        slideOutHorizontally(tween(160)) { -direction * 20 },
+                                    fadeOut(tween(110, easing = ClaudeEmphasizedEasing)),
                                 )
                         }.using(SizeTransform(clip = false))
                     },

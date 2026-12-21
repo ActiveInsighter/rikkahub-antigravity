@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import me.rerere.rikkahub.ui.components.nav.SmoothLargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,7 +73,7 @@ fun AgentSettingPage() {
 
     Scaffold(
         topBar = {
-            LargeFlexibleTopAppBar(
+            SmoothLargeTopAppBar(
                 title = { Text("Agent 界面设置") },
                 subtitle = { Text("仅影响 Agent 页面，与 Chat 设置完全隔离") },
                 navigationIcon = { BackButton() },

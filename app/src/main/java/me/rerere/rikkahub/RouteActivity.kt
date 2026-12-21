@@ -13,11 +13,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +73,7 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationForegroundService
 import me.rerere.rikkahub.ui.activity.SafeModeActivity
+import me.rerere.rikkahub.ui.components.nav.appFadeTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPopTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPredictivePopTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPushTransitionSpec
@@ -435,11 +431,15 @@ class RouteActivity : ComponentActivity() {
                         sceneStrategies = listOf(listDetailStrategy),
                         sceneDecoratorStrategies = listOf(predictiveBackDecorator),
                         // 同一帧内连续两次返回时 NavDisplay 的返回状态还没更新，会多回调一次，不加判断会把栈弹空
-                        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                        onBack = {
+                            if (backStack.size > 1) {
+                                navDirectionState.onBackInvoked()
+                                backStack.removeLastOrNull()
+                            }
+                        },
                         transitionSpec = {
                             if (backStack.size == 1) {
-                                navDirectionState.isPopping = false
-                                fadeIn() togetherWith fadeOut()
+                                appFadeTransitionSpec(navDirectionState)
                             } else {
                                 appPushTransitionSpec(navDirectionState)
                             }
@@ -457,8 +457,8 @@ class RouteActivity : ComponentActivity() {
                                 metadata = if (imMode) {
                                     ListDetailSceneStrategy.detailPane()
                                 } else {
-                                    NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() } +
-                                        NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
+                                    NavDisplay.transitionSpec { appFadeTransitionSpec(navDirectionState) } +
+                                        NavDisplay.popTransitionSpec { appFadeTransitionSpec(navDirectionState) }
                                 }
                             ) { key ->
                                 ChatPage(
@@ -559,9 +559,9 @@ class RouteActivity : ComponentActivity() {
 
                             // 从会话列表展开（容器变换），页面本身只做淡入淡出，避免和平移打架
                             entry<Screen.MediaCreation>(
-                                metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() }
-                                    + NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() }
-                                    + NavDisplay.predictivePopTransitionSpec { fadeIn() togetherWith fadeOut() }
+                                metadata = NavDisplay.transitionSpec { appFadeTransitionSpec(navDirectionState) }
+                                    + NavDisplay.popTransitionSpec { appFadeTransitionSpec(navDirectionState) }
+                                    + NavDisplay.predictivePopTransitionSpec { _ -> appFadeTransitionSpec(navDirectionState) }
                             ) { key ->
                                 MediaCreationPage(key.id)
                             }

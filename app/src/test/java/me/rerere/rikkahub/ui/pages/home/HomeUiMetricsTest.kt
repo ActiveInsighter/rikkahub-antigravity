@@ -2,7 +2,9 @@ package me.rerere.rikkahub.ui.pages.home
 
 import androidx.compose.foundation.shape.CircleShape
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,5 +114,81 @@ class HomeUiMetricsTest {
             listOf(HomeTab.Documents, HomeTab.Agent, HomeTab.Conversations, HomeTab.Workflow),
             HomeTab.entries,
         )
+    }
+
+    @Test
+    fun tabHistoryWalksBackThroughVisitedTabsUntilHomeRoot() {
+        val state = HomeTabHistoryState()
+        assertEquals(HomeTab.Conversations, state.currentTab)
+        assertFalse(state.canGoBack)
+        assertNull(state.peekBackTarget())
+
+        assertTrue(state.selectTab(HomeTab.Documents))
+        assertTrue(state.selectTab(HomeTab.Agent))
+        assertTrue(state.selectTab(HomeTab.Workflow))
+        assertEquals(
+            listOf(HomeTab.Conversations, HomeTab.Documents, HomeTab.Agent),
+            state.history,
+        )
+        assertEquals(HomeTabViewState(HomeTab.Agent), state.peekBackTarget())
+
+        assertTrue(state.popBack())
+        assertEquals(HomeTab.Agent, state.currentTab)
+        assertTrue(state.popBack())
+        assertEquals(HomeTab.Documents, state.currentTab)
+        assertTrue(state.popBack())
+        assertEquals(HomeTab.Conversations, state.currentTab)
+        assertFalse(state.canGoBack)
+        assertFalse(state.popBack())
+    }
+
+    @Test
+    fun tabHistoryDeduplicatesMruRevisitsAndResetsOnExplicitHomeTap() {
+        val state = HomeTabHistoryState()
+        state.selectTab(HomeTab.Documents)
+        state.selectTab(HomeTab.Agent)
+        state.selectTab(HomeTab.Workflow)
+        // Re-visiting Documents promotes it and deduplicates history.
+        state.selectTab(HomeTab.Documents)
+        assertEquals(HomeTab.Documents, state.currentTab)
+        assertEquals(
+            listOf(HomeTab.Conversations, HomeTab.Agent, HomeTab.Workflow),
+            state.history,
+        )
+        assertFalse("Selecting current tab should report unchanged", state.selectTab(HomeTab.Documents))
+
+        // Explicitly tapping Home tab clears history so Back exits cleanly.
+        assertTrue(state.selectTab(HomeTab.Conversations))
+        assertTrue(state.history.isEmpty())
+        assertFalse(state.canGoBack)
+    }
+
+    @Test
+    fun tabHistoryPrioritizesAssistantsSubviewBeforeExitingHome() {
+        val state = HomeTabHistoryState()
+        state.toggleAssistants()
+        assertTrue(state.assistants)
+        assertTrue(state.canGoBack)
+        assertEquals(HomeTabViewState(HomeTab.Conversations, assistants = false), state.peekBackTarget())
+
+        assertTrue(state.popBack())
+        assertFalse(state.assistants)
+        assertEquals(HomeTab.Conversations, state.currentTab)
+        assertFalse(state.canGoBack)
+    }
+
+    @Test
+    fun tabHistoryPersistsThroughSaverRoundTrip() {
+        val state = HomeTabHistoryState()
+        state.selectTab(HomeTab.Documents)
+        state.selectTab(HomeTab.Workflow)
+
+        val saved = with(HomeTabHistoryState.Saver) {
+            androidx.compose.runtime.saveable.SaverScope { true }.save(state)
+        }!!
+        val restored = HomeTabHistoryState.Saver.restore(saved)!!
+        assertEquals(HomeTab.Workflow, restored.currentTab)
+        assertEquals(listOf(HomeTab.Conversations, HomeTab.Documents), restored.history)
+        assertFalse(restored.assistants)
     }
 }
