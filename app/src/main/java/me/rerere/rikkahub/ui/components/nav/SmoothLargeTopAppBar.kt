@@ -84,7 +84,9 @@ internal fun calculateLargeTitleMorphMetrics(
     density: Float,
 ): LargeTitleMorphMetrics {
     val f = collapsedFraction.coerceIn(0f, 1f)
-    val xProgress = 1f - (1f - f).pow(2.35f)
+    // Gentle accelerating horizontal arc clears the circular navigation button without lurching
+    // sideways at the very beginning of a scroll gesture.
+    val xProgress = 1f - (1f - f).pow(1.55f)
     val scale = lerp(1f, LARGE_TITLE_COLLAPSED_SCALE, f)
     val startX = lerp(expandedStartXPx, collapsedStartXPx, xProgress)
     val centerY = lerp(expandedCenterYPx, collapsedCenterYPx, f)
@@ -143,11 +145,13 @@ fun SmoothLargeTopAppBar(
     val defaultExtraHeightPx = with(density) {
         (if (hasSubtitle) LARGE_TOP_BAR_SUBTITLE_EXTRA_HEIGHT_DP else LARGE_TOP_BAR_EXTRA_HEIGHT_DP).dp.toPx()
     }
+    val heightLimitRef = androidx.compose.runtime.remember { floatArrayOf(-defaultExtraHeightPx) }
 
     SideEffect {
         val state = scrollBehavior?.state ?: return@SideEffect
-        if (state.heightOffsetLimit == -Float.MAX_VALUE || state.heightOffsetLimit == 0f) {
-            state.heightOffsetLimit = -defaultExtraHeightPx
+        val desiredLimit = heightLimitRef[0].takeIf { it < 0f } ?: -defaultExtraHeightPx
+        if (abs(state.heightOffsetLimit - desiredLimit) > 0.5f) {
+            state.heightOffsetLimit = desiredLimit
         }
     }
 
@@ -321,13 +325,7 @@ fun SmoothLargeTopAppBar(
                 (if (subtitlePlaceable != null) subtitleGapPx + subtitlePlaceable.height else 0f) +
                 expandedBottomPaddingPx
             val effectiveExtraPx = maxOf(defaultExtraHeightPx, minRequiredExtraPx)
-
-            scrollBehavior?.state?.let { state ->
-                val targetLimit = -effectiveExtraPx
-                if (abs(state.heightOffsetLimit - targetLimit) > 0.5f) {
-                    state.heightOffsetLimit = targetLimit
-                }
-            }
+            heightLimitRef[0] = -effectiveExtraPx
 
             val heightOffset = scrollBehavior?.state?.heightOffset ?: 0f
             val currentHeightPx = (pinnedHeightPx + effectiveExtraPx + heightOffset)

@@ -1,7 +1,5 @@
 package me.rerere.rikkahub.ui.pages.home
 
-import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -18,11 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -32,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -45,7 +43,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,13 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.agent.AgentRepository
@@ -89,6 +90,8 @@ internal enum class HomeTab(@StringRes val labelRes: Int) {
 
 private val HomeSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
+private fun HomeTab.hasPrimaryFab(): Boolean = this == HomeTab.Conversations || this == HomeTab.Agent
+
 @Stable
 private class HomeTabPredictiveBackSession(
     val exitingView: HomeTabViewState,
@@ -101,12 +104,7 @@ private class HomeTabPredictiveBackSession(
     var swipeEdge by mutableIntStateOf(initialEdge)
     var startTouchY by mutableFloatStateOf(initialTouchY)
     var currentTouchY by mutableFloatStateOf(initialTouchY)
-}
-
-private fun mapBackEdge(edge: Int): Int = when (edge) {
-    BackEventCompat.EDGE_LEFT -> NavigationEvent.EDGE_LEFT
-    BackEventCompat.EDGE_RIGHT -> NavigationEvent.EDGE_RIGHT
-    else -> NavigationEvent.EDGE_NONE
+    var isSettling by mutableStateOf(false)
 }
 
 @Composable
@@ -118,7 +116,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
     val cornerRadiusMaxPx = rememberDeviceCornerRadiusPx()
-    val maxBackScrimAlpha = if (darkMode) 0.42f else 0.25f
+    val maxBackScrimAlpha = if (darkMode) 0.40f else 0.22f
     val scope = rememberCoroutineScope()
     val saveableStateHolder = rememberSaveableStateHolder()
 
@@ -129,7 +127,13 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
 
     // Live predictive-back session for walking back through tab MRU history (and Assistants -> Chats).
     var predictiveSession by remember { mutableStateOf<HomeTabPredictiveBackSession?>(null) }
-    var suppressNextTabFade by remember { mutableStateOf(false) }
+    var suppressNextTabTransition by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentView, suppressNextTabTransition) {
+        if (suppressNextTabTransition) {
+            suppressNextTabTransition = false
+        }
+    }
 
     val agents = koinInject<AgentRepository>()
     val activeIds by remember(agents) {
@@ -190,53 +194,41 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
         !showAssistantPicker &&
         navController.currentChat == null
 
-    PredictiveBackHandler(enabled = predictiveBackEnabled) { backEvents ->
-        var session: HomeTabPredictiveBackSession? = null
-        try {
-            backEvents.collect { event ->
-                val edge = mapBackEdge(event.swipeEdge)
-                val target = tabState.peekBackTarget() ?: return@collect
-                val active = session ?: HomeTabPredictiveBackSession(
+    val backEventState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    val backTransitionState = backEventState.transitionState
+
+    LaunchedEffect(backTransitionState, predictiveBackEnabled) {
+        if (!predictiveBackEnabled) return@LaunchedEffect
+        if (backTransitionState is NavigationEventTransitionState.InProgress &&
+            backTransitionState.direction == NavigationEventTransitionState.TRANSITIONING_BACK
+        ) {
+            val event = backTransitionState.latestEvent
+            val target = tabState.peekBackTarget() ?: return@LaunchedEffect
+            val existing = predictiveSession
+            val active = if (existing != null && !existing.isSettling) {
+                existing
+            } else {
+                HomeTabPredictiveBackSession(
                     exitingView = tabState.currentView,
                     enteringView = target,
-                    initialEdge = edge,
+                    initialEdge = event.swipeEdge,
                     initialTouchY = event.touchY,
-                ).also {
-                    session = it
-                    predictiveSession = it
-                }
-                active.swipeEdge = edge
-                active.currentTouchY = event.touchY
-                active.dragProgress.snapTo(ClaudePredictiveBackEasing.transform(event.progress))
+                ).also { predictiveSession = it }
             }
+            active.swipeEdge = event.swipeEdge
+            active.currentTouchY = event.touchY
+            active.dragProgress.snapTo(ClaudePredictiveBackEasing.transform(event.progress.coerceIn(0f, 1f)))
+        }
+    }
 
-            val finishedSession = session
-            if (finishedSession != null) {
-                coroutineScope {
-                    launch {
-                        finishedSession.dragProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(230, easing = ClaudeEmphasizedEasing),
-                        )
-                    }
-                    launch {
-                        finishedSession.commitProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(230, easing = ClaudeEmphasizedEasing),
-                        )
-                    }
-                }
-                suppressNextTabFade = true
-                tabState.popBack()
-                predictiveSession = null
-            } else {
-                // Non-gesture back press (e.g., 3-button nav): crisp Claude fade back to previous tab.
-                tabState.popBack()
-            }
-        } catch (cancel: CancellationException) {
-            val active = session
-            if (active != null) {
-                withContext(NonCancellable) {
+    NavigationBackHandler(
+        state = backEventState,
+        isBackEnabled = predictiveBackEnabled,
+        onBackCancelled = {
+            val active = predictiveSession
+            if (active != null && !active.isSettling) {
+                active.isSettling = true
+                scope.launch {
                     active.dragProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = spring(dampingRatio = 0.86f, stiffness = 480f),
@@ -246,9 +238,40 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                     }
                 }
             }
-            throw cancel
-        }
-    }
+        },
+        onBackCompleted = {
+            val active = predictiveSession
+            if (active != null && !active.isSettling) {
+                active.isSettling = true
+                scope.launch {
+                    coroutineScope {
+                        launch {
+                            active.dragProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(220, easing = ClaudeEmphasizedEasing),
+                            )
+                        }
+                        launch {
+                            active.commitProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(220, easing = ClaudeEmphasizedEasing),
+                            )
+                        }
+                    }
+                    if (predictiveSession === active) {
+                        suppressNextTabTransition = true
+                        tabState.popBack()
+                        predictiveSession = null
+                    }
+                }
+            } else {
+                // Non-gesture back press (e.g. 3-button nav): clean cross-dissolve back.
+                predictiveSession = null
+                suppressNextTabTransition = false
+                tabState.popBack()
+            }
+        },
+    )
 
     val animatedTabPosition by animateFloatAsState(
         targetValue = currentTab.ordinal.toFloat(),
@@ -256,9 +279,8 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
         label = "home_bottom_bar_pill_position",
     )
 
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val baseBottomPadding = navBarBottom + HomeBottomBarHeight + HomeBottomFadeHeight + 14.dp
-    val fabClearance = 68.dp
+    val baseBottomPadding = HomeBottomFadeHeight + 14.dp
+    val fabClearance = 70.dp
 
     @Composable
     fun renderLiveStatus(view: HomeTabViewState): String? = when {
@@ -273,7 +295,7 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
     fun renderTabBody(view: HomeTabViewState) {
         val tabPadding = PaddingValues(
             top = 14.dp,
-            bottom = if (view.tab == HomeTab.Conversations || view.tab == HomeTab.Agent) {
+            bottom = if (view.tab.hasPrimaryFab()) {
                 baseBottomPadding + fabClearance
             } else {
                 baseBottomPadding
@@ -311,78 +333,148 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
         }
     }
 
+    val activeSession = predictiveSession
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.shellBackdrop),
     ) {
-        // 1) Background layer: mounted only during active tab predictive-back to reveal the
-        // previous visited tab dimmed on the left underneath the shrinking foreground card.
-        val activeSession = predictiveSession
-        if (activeSession != null) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Upper viewport sits cleanly ABOVE the docked HomeBottomBar so shrinking predictive
+            // back cards round all four corners cleanly without ever slicing behind the tab bar.
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val frame = calculateClaudePredictiveBackFrame(
-                            dragProgress = activeSession.dragProgress.value,
-                            commitProgress = activeSession.commitProgress.value,
-                            swipeEdge = activeSession.swipeEdge,
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            density = density,
-                            deltaTouchYPx = activeSession.currentTouchY - activeSession.startTouchY,
-                            cornerRadiusMaxPx = cornerRadiusMaxPx,
-                            maxScrimAlpha = maxBackScrimAlpha,
-                            isRtl = isRtl,
-                        )
-                        val bg = frame.background
-                        alpha = bg.alpha
-                        scaleX = bg.scale
-                        scaleY = bg.scale
-                        translationX = bg.translationX
-                        translationY = bg.translationY
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        val frame = calculateClaudePredictiveBackFrame(
-                            dragProgress = activeSession.dragProgress.value,
-                            commitProgress = activeSession.commitProgress.value,
-                            swipeEdge = activeSession.swipeEdge,
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            density = density,
-                            deltaTouchYPx = activeSession.currentTouchY - activeSession.startTouchY,
-                            cornerRadiusMaxPx = cornerRadiusMaxPx,
-                            maxScrimAlpha = maxBackScrimAlpha,
-                            isRtl = isRtl,
-                        )
-                        if (frame.background.scrimAlpha > 0.001f) {
-                            drawRect(Color.Black.copy(alpha = frame.background.scrimAlpha))
-                        }
-                    },
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds(),
             ) {
-                val bgView = activeSession.enteringView
+                // 1) Background layer: mounted only during active tab predictive back, rendered
+                // full-bleed behind a smoothly clearing depth scrim (no duplicate FAB).
+                if (activeSession != null) {
+                    val bgView = activeSession.enteringView
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                drawContent()
+                                val frame = calculateClaudePredictiveBackFrame(
+                                    dragProgress = activeSession.dragProgress.value,
+                                    commitProgress = activeSession.commitProgress.value,
+                                    swipeEdge = activeSession.swipeEdge,
+                                    widthPx = size.width,
+                                    heightPx = size.height,
+                                    density = density,
+                                    deltaTouchYPx = 0f,
+                                    cornerRadiusMaxPx = cornerRadiusMaxPx,
+                                    maxScrimAlpha = maxBackScrimAlpha,
+                                    isRtl = isRtl,
+                                )
+                                if (frame.background.scrimAlpha > 0.001f) {
+                                    drawRect(Color.Black.copy(alpha = frame.background.scrimAlpha))
+                                }
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(palette.shellBackdrop),
+                        ) {
+                            HomeTopBar(
+                                tab = bgView.tab,
+                                assistants = bgView.assistants,
+                                scrolled = isViewScrolled(bgView),
+                                settings = settings,
+                                palette = palette,
+                                liveStatusText = renderLiveStatus(bgView),
+                                animateTransitions = false,
+                                onProfile = {},
+                                onSearch = {},
+                                onToggleAssistants = {},
+                                onManageAssistants = {},
+                                onDocsSettings = {},
+                                onAgentSettings = {},
+                                onSettings = {},
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                shape = HomeSheetShape,
+                                color = palette.contentSheet,
+                                contentColor = palette.inkPrimary,
+                            ) {
+                                renderTabBody(bgView)
+                            }
+                        }
+                    }
+                }
+
+                // 2) Foreground layer: stays permanently in the same composition slot so starting a
+                // predictive-back swipe never remounts or resets the active tab's list.
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val session = predictiveSession
+                            if (session != null) {
+                                val frame = calculateClaudePredictiveBackFrame(
+                                    dragProgress = session.dragProgress.value,
+                                    commitProgress = session.commitProgress.value,
+                                    swipeEdge = session.swipeEdge,
+                                    widthPx = size.width,
+                                    heightPx = size.height,
+                                    density = density,
+                                    deltaTouchYPx = session.currentTouchY - session.startTouchY,
+                                    cornerRadiusMaxPx = cornerRadiusMaxPx,
+                                    maxScrimAlpha = maxBackScrimAlpha,
+                                    isRtl = isRtl,
+                                )
+                                val fg = frame.foreground
+                                alpha = fg.alpha
+                                scaleX = fg.scale
+                                scaleY = fg.scale
+                                translationX = fg.translationX
+                                translationY = fg.translationY
+                                if (fg.cornerRadiusPx > 0.5f) {
+                                    shape = RoundedCornerShape(fg.cornerRadiusPx)
+                                    clip = true
+                                    shadowElevation = fg.shadowElevationPx
+                                } else {
+                                    shape = RectangleShape
+                                    clip = false
+                                    shadowElevation = 0f
+                                }
+                            } else {
+                                alpha = 1f
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationX = 0f
+                                translationY = 0f
+                                shape = RectangleShape
+                                clip = false
+                                shadowElevation = 0f
+                            }
+                        }
                         .background(palette.shellBackdrop),
                 ) {
                     HomeTopBar(
-                        tab = bgView.tab,
-                        assistants = bgView.assistants,
-                        scrolled = isViewScrolled(bgView),
+                        tab = currentTab,
+                        assistants = currentView.assistants,
+                        scrolled = isViewScrolled(currentView),
                         settings = settings,
                         palette = palette,
-                        liveStatusText = renderLiveStatus(bgView),
-                        onProfile = {},
-                        onSearch = {},
-                        onToggleAssistants = {},
-                        onManageAssistants = {},
-                        onDocsSettings = {},
-                        onAgentSettings = {},
-                        onSettings = {},
+                        liveStatusText = renderLiveStatus(currentView),
+                        animateTransitions = !suppressNextTabTransition,
+                        onProfile = { navController.navigate(Screen.Profile) },
+                        onSearch = { navController.navigate(Screen.MessageSearch) },
+                        onToggleAssistants = { tabState.toggleAssistants() },
+                        onManageAssistants = { navController.navigate(Screen.Assistant) },
+                        onDocsSettings = { navController.navigate(Screen.ExamDocsSettings) },
+                        onAgentSettings = { navController.navigate(Screen.AgentSetting) },
+                        onSettings = { navController.navigate(Screen.Setting) },
                     )
+
                     Surface(
                         modifier = Modifier
                             .weight(1f)
@@ -391,220 +483,163 @@ fun HomePage(vm: HomeVM = koinViewModel()) {
                         color = palette.contentSheet,
                         contentColor = palette.inkPrimary,
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            renderTabBody(bgView)
-                            HomeActionPillFab(
-                                tab = bgView.tab,
-                                palette = palette,
-                                onNewChat = newChat,
-                                onNewAgent = newAgent,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .navigationBarsPadding()
-                                    .padding(bottom = (HomeBottomBarHeight + 14.dp - HomeFabShadowPadding).coerceAtLeast(0.dp)),
-                            )
+                        AnimatedContent(
+                            targetState = currentView,
+                            transitionSpec = {
+                                if (suppressNextTabTransition) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    // Overlapping cross-dissolve prevents any blank-white flash
+                                    // while the incoming tab enters smoothly.
+                                    (fadeIn(tween(180, easing = ClaudeEmphasizedEasing)) +
+                                        scaleIn(
+                                            initialScale = 0.99f,
+                                            animationSpec = tween(200, easing = ClaudeEmphasizedEasing),
+                                        )) togetherWith
+                                        fadeOut(tween(170, delayMillis = 30, easing = ClaudeEmphasizedEasing))
+                                }
+                            },
+                            label = "home_tab_claude_fade",
+                            modifier = Modifier.fillMaxSize(),
+                        ) { view ->
+                            renderTabBody(view)
                         }
                     }
                 }
-            }
-        }
 
-        // 2) Foreground layer: stays permanently in the same composition slot so starting a
-        // predictive-back swipe never remounts or recomposes the active tab's list.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
+                // Soft bottom scroll fade at rest so scrolling lists dissolve smoothly above HomeBottomBar.
+                if (activeSession == null) {
+                    Spacer(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(HomeBottomFadeHeight)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, palette.bottomBar),
+                                ),
+                            ),
+                    )
+                }
+            }
+
+            // 3) Single docked bottom bar with pill indicator gliding in lockstep with taps and
+            // predictive-back progress.
+            val displayedTab = if (activeSession != null && activeSession.commitProgress.value > 0.5f) {
+                activeSession.enteringView.tab
+            } else {
+                currentTab
+            }
+
+            HomeBottomBar(
+                selectedTab = displayedTab,
+                indicatorPositionProvider = {
                     val session = predictiveSession
                     if (session != null) {
-                        val frame = calculateClaudePredictiveBackFrame(
-                            dragProgress = session.dragProgress.value,
-                            commitProgress = session.commitProgress.value,
-                            swipeEdge = session.swipeEdge,
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            density = density,
-                            deltaTouchYPx = session.currentTouchY - session.startTouchY,
-                            cornerRadiusMaxPx = cornerRadiusMaxPx,
-                            maxScrimAlpha = maxBackScrimAlpha,
-                            isRtl = isRtl,
+                        val p = session.dragProgress.value
+                        val t = session.commitProgress.value
+                        val blend = lerp(p * 0.45f, 1f, t)
+                        lerp(
+                            session.exitingView.tab.ordinal.toFloat(),
+                            session.enteringView.tab.ordinal.toFloat(),
+                            blend,
                         )
-                        val fg = frame.foreground
-                        alpha = fg.alpha
-                        scaleX = fg.scale
-                        scaleY = fg.scale
-                        translationX = fg.translationX
-                        translationY = fg.translationY
-                        if (fg.cornerRadiusPx > 0.5f) {
-                            shape = RoundedCornerShape(fg.cornerRadiusPx)
-                            clip = true
-                            shadowElevation = fg.shadowElevationPx
-                        } else {
-                            shape = RectangleShape
-                            clip = false
-                            shadowElevation = 0f
-                        }
                     } else {
-                        alpha = 1f
-                        scaleX = 1f
-                        scaleY = 1f
-                        translationX = 0f
-                        translationY = 0f
-                        shape = RectangleShape
-                        clip = false
-                        shadowElevation = 0f
+                        animatedTabPosition
                     }
-                }
-                .background(palette.shellBackdrop),
-        ) {
-            HomeTopBar(
-                tab = currentTab,
-                assistants = currentView.assistants,
-                scrolled = isViewScrolled(currentView),
-                settings = settings,
+                },
+                showTopDivider = activeCanScrollForward || activeSession != null,
+                generatingCount = generatingIds.size,
+                activeCount = activeIds.size,
                 palette = palette,
-                liveStatusText = renderLiveStatus(currentView),
-                onProfile = { navController.navigate(Screen.Profile) },
-                onSearch = { navController.navigate(Screen.MessageSearch) },
-                onToggleAssistants = { tabState.toggleAssistants() },
-                onManageAssistants = { navController.navigate(Screen.Assistant) },
-                onDocsSettings = { navController.navigate(Screen.ExamDocsSettings) },
-                onAgentSettings = { navController.navigate(Screen.AgentSetting) },
-                onSettings = { navController.navigate(Screen.Setting) },
-            )
-
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                shape = HomeSheetShape,
-                color = palette.contentSheet,
-                contentColor = palette.inkPrimary,
-            ) {
-                AnimatedContent(
-                    targetState = currentView,
-                    transitionSpec = {
-                        if (suppressNextTabFade) {
-                            suppressNextTabFade = false
-                            EnterTransition.None togetherWith ExitTransition.None
+                onSelect = { target ->
+                    predictiveSession = null
+                    suppressNextTabTransition = false
+                    val changed = tabState.selectTab(target)
+                    if (!changed) {
+                        if (target == HomeTab.Conversations && tabState.assistants) {
+                            tabState.setAssistantsVisible(false)
                         } else {
-                            (fadeIn(tween(210, easing = ClaudeEmphasizedEasing)) +
-                                scaleIn(
-                                    initialScale = 0.985f,
-                                    animationSpec = tween(220, easing = ClaudeEmphasizedEasing),
-                                )) togetherWith
-                                fadeOut(tween(130, easing = ClaudeEmphasizedEasing))
-                        }
-                    },
-                    label = "home_tab_claude_fade",
-                    modifier = Modifier.fillMaxSize(),
-                ) { view ->
-                    renderTabBody(view)
-                }
-            }
-        }
-
-        // 3) Single anchored bottom bar (never duplicated during tab predictive back), with its
-        // pill indicator gliding live in lockstep with both taps and predictive-back progress.
-        val displayedTab = if (activeSession != null && activeSession.commitProgress.value > 0.5f) {
-            activeSession.enteringView.tab
-        } else {
-            currentTab
-        }
-
-        HomeBottomBar(
-            selectedTab = displayedTab,
-            indicatorPositionProvider = {
-                val session = predictiveSession
-                if (session != null) {
-                    val p = session.dragProgress.value
-                    val t = session.commitProgress.value
-                    val blend = lerp(p * 0.45f, 1f, t)
-                    lerp(
-                        session.exitingView.tab.ordinal.toFloat(),
-                        session.enteringView.tab.ordinal.toFloat(),
-                        blend,
-                    )
-                } else {
-                    animatedTabPosition
-                }
-            },
-            showTopDivider = activeCanScrollForward && activeSession == null,
-            generatingCount = generatingIds.size,
-            activeCount = activeIds.size,
-            palette = palette,
-            onSelect = { target ->
-                predictiveSession = null
-                suppressNextTabFade = false
-                val changed = tabState.selectTab(target)
-                if (!changed) {
-                    if (target == HomeTab.Conversations && tabState.assistants) {
-                        tabState.setAssistantsVisible(false)
-                    } else {
-                        scope.launch {
-                            when (target) {
-                                HomeTab.Documents -> docsListState.animateScrollToItem(0)
-                                HomeTab.Agent -> agentListState.animateScrollToItem(0)
-                                HomeTab.Conversations -> if (tabState.assistants) {
-                                    assistantGridState.animateScrollToItem(0)
-                                } else {
-                                    conversationListState.animateScrollToItem(0)
+                            scope.launch {
+                                when (target) {
+                                    HomeTab.Documents -> docsListState.animateScrollToItem(0)
+                                    HomeTab.Agent -> agentListState.animateScrollToItem(0)
+                                    HomeTab.Conversations -> if (tabState.assistants) {
+                                        assistantGridState.animateScrollToItem(0)
+                                    } else {
+                                        conversationListState.animateScrollToItem(0)
+                                    }
+                                    HomeTab.Workflow -> workflowListState.animateScrollToItem(0)
                                 }
-                                HomeTab.Workflow -> workflowListState.animateScrollToItem(0)
                             }
                         }
                     }
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+                },
+            )
+        }
 
-        // 4) FAB overlay drawn above HomeBottomBar so its diffused downward dropShadow is never
-        // masked at rest, while mirroring the full-screen foreground card transform during drag.
+        // 4) Single unclipped FAB overlay floating above the bottom bar seam so its diffused
+        // downward dropShadow is never clipped, synchronized cleanly with predictive back.
+        val fabTargetTab = when {
+            activeSession == null -> currentTab
+            activeSession.exitingView.tab.hasPrimaryFab() && activeSession.enteringView.tab.hasPrimaryFab() ->
+                if (activeSession.commitProgress.value > 0.5f) {
+                    activeSession.enteringView.tab
+                } else {
+                    activeSession.exitingView.tab
+                }
+            activeSession.exitingView.tab.hasPrimaryFab() -> activeSession.exitingView.tab
+            activeSession.enteringView.tab.hasPrimaryFab() -> activeSession.enteringView.tab
+            else -> currentTab
+        }
+
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(bottom = (HomeBottomBarHeight + 14.dp - HomeFabShadowPadding).coerceAtLeast(0.dp))
                 .graphicsLayer {
                     val session = predictiveSession
                     if (session != null) {
-                        val frame = calculateClaudePredictiveBackFrame(
-                            dragProgress = session.dragProgress.value,
-                            commitProgress = session.commitProgress.value,
-                            swipeEdge = session.swipeEdge,
-                            widthPx = size.width,
-                            heightPx = size.height,
-                            density = density,
-                            deltaTouchYPx = session.currentTouchY - session.startTouchY,
-                            cornerRadiusMaxPx = cornerRadiusMaxPx,
-                            maxScrimAlpha = maxBackScrimAlpha,
-                            isRtl = isRtl,
-                        )
-                        val fg = frame.foreground
-                        alpha = fg.alpha
-                        scaleX = fg.scale
-                        scaleY = fg.scale
-                        translationX = fg.translationX
-                        translationY = fg.translationY
-                        clip = false
+                        val p = session.dragProgress.value
+                        val t = session.commitProgress.value
+                        val exitHasFab = session.exitingView.tab.hasPrimaryFab()
+                        val enterHasFab = session.enteringView.tab.hasPrimaryFab()
+                        when {
+                            exitHasFab && enterHasFab -> {
+                                alpha = 1f
+                                scaleX = lerp(1f, 0.96f, p * (1f - t))
+                                scaleY = scaleX
+                            }
+                            exitHasFab -> {
+                                alpha = (1f - p * 0.35f) * (1f - t)
+                                scaleX = lerp(1f, 0.90f, p.coerceAtLeast(t))
+                                scaleY = scaleX
+                            }
+                            enterHasFab -> {
+                                alpha = lerp(p * 0.45f, 1f, t)
+                                scaleX = lerp(0.92f, 1f, lerp(p * 0.45f, 1f, t))
+                                scaleY = scaleX
+                            }
+                            else -> {
+                                alpha = 1f
+                                scaleX = 1f
+                                scaleY = 1f
+                            }
+                        }
                     } else {
                         alpha = 1f
                         scaleX = 1f
                         scaleY = 1f
-                        translationX = 0f
-                        translationY = 0f
-                        clip = false
                     }
+                    clip = false
                 },
         ) {
             HomeActionPillFab(
-                tab = currentTab,
+                tab = fabTargetTab,
                 palette = palette,
                 onNewChat = newChat,
                 onNewAgent = newAgent,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(bottom = (HomeBottomBarHeight + 14.dp - HomeFabShadowPadding).coerceAtLeast(0.dp)),
             )
         }
     }

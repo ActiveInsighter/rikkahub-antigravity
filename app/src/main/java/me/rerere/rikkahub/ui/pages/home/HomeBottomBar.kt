@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.pages.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -63,7 +65,6 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -134,6 +135,7 @@ internal fun HomeTopBar(
     onAgentSettings: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    animateTransitions: Boolean = true,
 ) {
     val nickname = settings.displaySetting.userNickname.ifBlank {
         stringResource(R.string.user_default_name)
@@ -208,22 +210,26 @@ internal fun HomeTopBar(
                 AnimatedContent(
                     targetState = titleState,
                     transitionSpec = {
-                        val sameTab = initialState.tabIndex == targetState.tabIndex
-                        if (sameTab) {
-                            val direction = if (targetState.assistants) 1 else -1
-                            (fadeIn(tween(190, easing = ClaudeEmphasizedEasing)) +
-                                slideInVertically(tween(200, easing = ClaudeEmphasizedEasing)) { direction * it / 5 })
-                                .togetherWith(
-                                    fadeOut(tween(110, easing = ClaudeEmphasizedEasing)) +
-                                        slideOutVertically(tween(140, easing = ClaudeEmphasizedEasing)) { -direction * it / 5 },
-                                )
+                        if (!animateTransitions) {
+                            EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            (fadeIn(tween(200, easing = ClaudeEmphasizedEasing)) +
-                                slideInVertically(tween(210, easing = ClaudeEmphasizedEasing)) { it / 6 })
-                                .togetherWith(
-                                    fadeOut(tween(110, easing = ClaudeEmphasizedEasing)),
-                                )
-                        }.using(SizeTransform(clip = false))
+                            val sameTab = initialState.tabIndex == targetState.tabIndex
+                            if (sameTab) {
+                                val direction = if (targetState.assistants) 1 else -1
+                                (fadeIn(tween(180, easing = ClaudeEmphasizedEasing)) +
+                                    slideInVertically(tween(200, easing = ClaudeEmphasizedEasing)) { direction * it / 5 })
+                                    .togetherWith(
+                                        fadeOut(tween(140, delayMillis = 20, easing = ClaudeEmphasizedEasing)) +
+                                            slideOutVertically(tween(160, easing = ClaudeEmphasizedEasing)) { -direction * it / 5 },
+                                    )
+                            } else {
+                                (fadeIn(tween(180, easing = ClaudeEmphasizedEasing)) +
+                                    slideInVertically(tween(190, easing = ClaudeEmphasizedEasing)) { it / 7 })
+                                    .togetherWith(
+                                        fadeOut(tween(140, delayMillis = 20, easing = ClaudeEmphasizedEasing)),
+                                    )
+                            }.using(SizeTransform(clip = false))
+                        }
                     },
                     label = "home_title",
                 ) { state ->
@@ -258,9 +264,14 @@ internal fun HomeTopBar(
             AnimatedContent(
                 targetState = actions,
                 transitionSpec = {
-                    (fadeIn(tween(160)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)))
-                        .togetherWith(fadeOut(tween(110)))
-                        .using(SizeTransform(clip = false))
+                    if (!animateTransitions) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(160, easing = ClaudeEmphasizedEasing)) +
+                            scaleIn(initialScale = 0.96f, animationSpec = tween(160, easing = ClaudeEmphasizedEasing)))
+                            .togetherWith(fadeOut(tween(130, delayMillis = 20, easing = ClaudeEmphasizedEasing)))
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 label = "home_top_bar_actions",
             ) { items ->
@@ -556,18 +567,6 @@ internal fun HomeBottomBar(
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Subtle vertical fade dissolves scrolled content smoothly above the bar
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(HomeBottomFadeHeight)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, palette.bottomBar),
-                    ),
-                ),
-        )
-
         if (dividerAlpha > 0.01f) {
             HorizontalDivider(
                 thickness = 0.5.dp,

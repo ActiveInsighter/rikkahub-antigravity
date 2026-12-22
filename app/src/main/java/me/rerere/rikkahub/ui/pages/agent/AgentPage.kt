@@ -182,10 +182,6 @@ fun AgentPage(id: Uuid) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
-    }
-
     LaunchedEffect(id) {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()

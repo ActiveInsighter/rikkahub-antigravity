@@ -11,8 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -25,7 +23,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -44,6 +47,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlinx.coroutines.flow.filter
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 import me.rerere.rikkahub.ui.theme.surfaceTokens
 import kotlin.math.PI
@@ -51,39 +55,37 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal const val PREDICTIVE_BACK_CORNER_RADIUS_DP = 28f
-internal const val PREDICTIVE_BACK_SHADOW_DP = 16f
+internal const val PREDICTIVE_BACK_SHADOW_DP = 18f
 internal const val PREDICTIVE_BACK_EDGE_INSET_DP = 8f
 
-internal const val PUSH_TRANSITION_DURATION_MS = 340
-internal const val POP_TRANSITION_DURATION_MS = 300
-internal const val PREDICTIVE_POP_DURATION_MS = 360
-internal const val FADE_IN_TRANSITION_DURATION_MS = 210
+internal const val PUSH_TRANSITION_DURATION_MS = 310
+internal const val POP_TRANSITION_DURATION_MS = 280
+internal const val PREDICTIVE_POP_DURATION_MS = 340
+internal const val FADE_IN_TRANSITION_DURATION_MS = 190
 internal const val FADE_OUT_TRANSITION_DURATION_MS = 140
 
 /**
- * Claude Android's signature emphasized deceleration curve (`cubic-bezier(0.2, 0, 0, 1)`),
- * used for forward push, pop settle, and clean cross-fade transitions.
+ * Emphasized deceleration curve (`cubic-bezier(0.2, 0, 0, 1)`) matching Material 3 & Claude Android
+ * for crisp push, pop, and predictive-back commit settle motion.
  */
 internal val ClaudeEmphasizedEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
 
 /**
- * Claude Android's predictive-back drag progress remapping curve (`cubic-bezier(0.1, 0.1, 0, 1)`):
- * gives immediate tactile detachment right as the finger leaves the screen edge, then gently
- * cushions toward full drag depth.
+ * Tactile predictive-back drag progress curve (`cubic-bezier(0.1, 0.1, 0, 1)`):
+ * immediate detachment right as the finger leaves the edge, cushioning smoothly at full depth.
  */
 internal val ClaudePredictiveBackEasing = CubicBezierEasing(0.1f, 0.1f, 0.0f, 1.0f)
 
 /**
- * Keeps a shrinking card opaque throughout the interactive drag (`0..0.72`), dissolving cleanly
- * during completion (`0.72..1.0`). Retained for fallback & compatibility metrics.
+ * Keeps a shrinking card opaque throughout interactive drag (`0..0.72`) and dissolves cleanly
+ * during completion (`0.72..1.0`).
  */
 internal val PredictiveBackLateFadeEasing = Easing { fraction ->
     ((fraction - 0.72f) / 0.28f).coerceIn(0f, 1f)
 }
 
 /**
- * Ramps card corner rounding up early during non-gesture pops so corners appear naturally as
- * soon as the page lifts.
+ * Ramps card corner rounding up early when a page lifts.
  */
 internal val PredictiveBackEarlyCornerEasing = Easing { fraction ->
     (fraction / 0.35f).coerceIn(0f, 1f)
@@ -104,27 +106,27 @@ internal data class PredictiveEdgeTransform(
 )
 
 /**
- * Asymmetric edge parameters inspired by Claude Android's predictive back:
- * - [NavigationEvent.EDGE_LEFT]: foreground shifts right toward an 8dp edge inset (effectively
- *   pivoting right) to open a generous preview of the previous screen on the left.
- * - [NavigationEvent.EDGE_RIGHT]: foreground stays balanced/centered while STILL revealing the
- *   previous screen on the left and pulling cleanly away from the right-edge thumb.
+ * Edge-aware predictive back geometry descriptor:
+ * - [NavigationEvent.EDGE_LEFT]: foreground shifts right toward an 8dp far-edge inset, revealing
+ *   the previous screen on the left.
+ * - [NavigationEvent.EDGE_RIGHT]: foreground shifts left toward an 8dp far-edge inset, pulling
+ *   cleanly away from the right-edge thumb and revealing the previous screen on the right.
  */
 internal fun predictiveEdgeTransform(swipeEdge: Int): PredictiveEdgeTransform = when (swipeEdge) {
     NavigationEvent.EDGE_LEFT -> PredictiveEdgeTransform(
         targetScale = 0.90f,
         pivotX = 0.78f,
-        incomingSlideFraction = -0.18f,
+        incomingSlideFraction = 0f,
     )
     NavigationEvent.EDGE_RIGHT -> PredictiveEdgeTransform(
         targetScale = 0.90f,
-        pivotX = 0.42f,
-        incomingSlideFraction = -0.18f,
+        pivotX = 0.22f,
+        incomingSlideFraction = 0f,
     )
     else -> PredictiveEdgeTransform(
         targetScale = 0.90f,
         pivotX = 0.50f,
-        incomingSlideFraction = -0.18f,
+        incomingSlideFraction = 0f,
     )
 }
 
@@ -146,17 +148,20 @@ internal data class ClaudePredictiveBackFrame(
 )
 
 /**
- * Computes Claude Android's exact asymmetric predictive-back frame for both the exiting foreground
- * screen and the entering background screen.
+ * Computes the predictive-back frame for both the exiting foreground page and the full-bleed
+ * entering background page:
  *
  * - [dragProgress]: eased drag progress `p` in `[0, 1]` (via [ClaudePredictiveBackEasing]).
- * - [commitProgress]: eased commit/release progress `t` in `[0, 1]`: stays `0` throughout the
- *   entire drag and cancel unwind, then animates `0 -> 1` upon release commit.
- * - Foreground stays 100% opaque while dragging, shrinks to `0.90`, rounds to the display corner
- *   radius, follows finger vertical drift with bounded parallax, and shifts asymmetrically by
- *   [swipeEdge] (`EDGE_LEFT` hugs the far edge at 8dp inset; `EDGE_RIGHT` stays balanced/centered).
- * - Background peeks out on the start side (`-18% -> -10%` while dragging, settling to `0%` on
- *   commit), subtly recessed (`0.94`) behind a smooth depth scrim that clears on commit.
+ * - [commitProgress]: eased commit/release progress `t` in `[0, 1]`: stays `0` throughout drag
+ *   and cancel unwind, then animates `0 -> 1` upon commit release with exact C0 continuity.
+ * - **Foreground**: remains 100% opaque while dragging, scales smoothly `1.0 -> 0.90`, rounds to
+ *   the physical display corner radius, tracks finger vertical drift with bounded parallax, and
+ *   shifts cleanly away from the active swipe edge (LEFT -> shifts right to 8dp inset; RIGHT ->
+ *   shifts left to 8dp inset). On commit it glides further in the swipe direction while gently
+ *   continuing to shrink (`-> 0.85`) and dissolving cleanly (never popping back larger).
+ * - **Background**: stays 100% full-bleed (`scale = 1.0`, `tx = 0`, `ty = 0`) so no empty backdrop
+ *   gaps ever appear around edges, while its depth scrim smoothly **clears** from dimmed to bright
+ *   as the user pulls back and reaches `0` on commit.
  */
 internal fun calculateClaudePredictiveBackFrame(
     dragProgress: Float,
@@ -167,32 +172,41 @@ internal fun calculateClaudePredictiveBackFrame(
     density: Float,
     deltaTouchYPx: Float = 0f,
     cornerRadiusMaxPx: Float = PREDICTIVE_BACK_CORNER_RADIUS_DP * density,
-    maxScrimAlpha: Float = 0.25f,
+    maxScrimAlpha: Float = 0.24f,
     isRtl: Boolean = false,
 ): ClaudePredictiveBackFrame {
     val p = dragProgress.coerceIn(0f, 1f)
     val t = commitProgress.coerceIn(0f, 1f)
-    val dirSign = if (isRtl) -1f else 1f
-    val isStartEdge = if (!isRtl) {
-        swipeEdge == NavigationEvent.EDGE_LEFT
-    } else {
-        swipeEdge == NavigationEvent.EDGE_RIGHT
+
+    // Direction the foreground card moves away from the edge being swiped:
+    // - EDGE_LEFT  -> moves right (+1f)
+    // - EDGE_RIGHT -> moves left  (-1f)
+    // - EDGE_NONE  -> follows reading direction (+1f in LTR, -1f in RTL)
+    val swipeDirSign = when (swipeEdge) {
+        NavigationEvent.EDGE_LEFT -> 1f
+        NavigationEvent.EDGE_RIGHT -> -1f
+        else -> if (isRtl) -1f else 1f
     }
 
     val fgDragScale = lerp(1.0f, 0.90f, p)
-    val fgScale = lerp(fgDragScale, 0.94f, t)
+    val fgScale = lerp(fgDragScale, 0.85f, t)
 
     val edgeInsetPx = PREDICTIVE_BACK_EDGE_INSET_DP * density
-    val fgDragTx = if (widthPx > 0f && isStartEdge) {
-        val rightShift = ((widthPx - fgDragScale * widthPx) * 0.5f) - (p * edgeInsetPx)
-        dirSign * rightShift.coerceAtLeast(0f)
+    val maxHorizontalShift = if (widthPx > 0f) {
+        ((widthPx - fgDragScale * widthPx) * 0.5f - (p * edgeInsetPx)).coerceAtLeast(0f)
     } else {
         0f
     }
-    val fgTx = lerp(fgDragTx, dirSign * widthPx * 0.22f, t)
+    val fgDragTx = if (swipeEdge == NavigationEvent.EDGE_NONE) {
+        0f
+    } else {
+        swipeDirSign * maxHorizontalShift
+    }
+    val fgCommitTargetTx = swipeDirSign * widthPx * 0.28f
+    val fgTx = lerp(fgDragTx, fgCommitTargetTx, t)
 
     val maxVerticalShift = if (heightPx > 0f) {
-        ((heightPx / 20f) - (8f * density)).coerceAtLeast(0f)
+        ((heightPx / 22f) - (8f * density)).coerceAtLeast(0f)
     } else {
         0f
     }
@@ -205,16 +219,18 @@ internal fun calculateClaudePredictiveBackFrame(
     val fgDragTy = normalizedDeltaY * verticalRamp * maxVerticalShift
     val fgTy = lerp(fgDragTy, 0f, t)
 
-    val fgAlpha = (1f - t).coerceIn(0f, 1f)
+    // Stay 100% opaque throughout drag; dissolve cleanly over the first 82% of commit release.
+    val fgAlpha = (1f - (t / 0.82f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
     val fgCornerPx = cornerRadiusMaxPx * p
     val fgShadowPx = (PREDICTIVE_BACK_SHADOW_DP * density) * p * (1f - t)
 
-    val bgDragScale = lerp(1.0f, 0.94f, p)
-    val bgScale = lerp(bgDragScale, 1.0f, t)
-    val bgDragTx = -dirSign * widthPx * lerp(0.18f, 0.10f, p)
-    val bgTx = lerp(bgDragTx, 0f, t)
-    val bgTy = lerp(fgDragTy * 0.35f, 0f, t)
-    val bgScrim = (maxScrimAlpha * (p * 2.5f).coerceAtMost(1f) * (1f - t)).coerceIn(0f, 1f)
+    // Background stays full-bleed with zero exposed voids; scrim brightens smoothly as user pulls.
+    val bgDragScrim = lerp(maxScrimAlpha, maxScrimAlpha * 0.22f, p)
+    val bgScrim = if (p <= 0.001f && t <= 0.001f) {
+        0f
+    } else {
+        (bgDragScrim * (1f - t)).coerceIn(0f, 1f)
+    }
 
     return ClaudePredictiveBackFrame(
         foreground = ClaudePredictiveBackLayerTransform(
@@ -227,10 +243,10 @@ internal fun calculateClaudePredictiveBackFrame(
             scrimAlpha = 0f,
         ),
         background = ClaudePredictiveBackLayerTransform(
-            scale = bgScale,
+            scale = 1f,
             alpha = 1f,
-            translationX = bgTx,
-            translationY = bgTy,
+            translationX = 0f,
+            translationY = 0f,
             cornerRadiusPx = 0f,
             shadowElevationPx = 0f,
             scrimAlpha = bgScrim,
@@ -260,25 +276,37 @@ internal fun resolveNavPredictivePhases(
 }
 
 /**
- * Non-recomposition transition & gesture tracker shared between [NavDisplay] transition specs,
+ * Snapshot-backed transition & gesture tracker shared between [NavDisplay] transition specs,
  * `onBack`, and [PredictiveBackSceneDecoratorStrategy].
+ *
+ * Gesture coordinates and commit flags are backed by Compose snapshot state and read **only**
+ * inside draw / `graphicsLayer` phases so drag gestures produce zero recompositions while still
+ * updating at display refresh rate when vertical finger position changes.
  */
 @Stable
 class NavTransitionDirectionState {
-    var mode: NavTransitionMode = NavTransitionMode.Push
+    var mode: NavTransitionMode by mutableStateOf(NavTransitionMode.Push)
+        private set
+
     var isPopping: Boolean
         get() = mode == NavTransitionMode.Pop || mode == NavTransitionMode.PredictivePop
         set(value) {
             mode = if (value) NavTransitionMode.Pop else NavTransitionMode.Push
         }
 
-    internal var isGestureDragging: Boolean = false
-    internal var isGestureCommitted: Boolean = false
-    internal var gestureSwipeEdge: Int = NavigationEvent.EDGE_NONE
-    internal var gestureStartTouchY: Float = 0f
-    internal var gestureCurrentTouchY: Float = 0f
+    internal var isGestureDragging: Boolean by mutableStateOf(false)
+    internal var isGestureCommitted: Boolean by mutableStateOf(false)
+    internal var isPredictiveCommitInFlight: Boolean = false
+    internal var gestureSwipeEdge: Int by mutableIntStateOf(NavigationEvent.EDGE_NONE)
+    internal var gestureStartTouchY: Float by mutableFloatStateOf(0f)
+    internal var gestureCurrentTouchY: Float by mutableFloatStateOf(0f)
     internal var lastObservedRawProgress: Float = 0f
-    internal var commitStartRawProgress: Float = 0f
+    internal var commitStartRawProgress: Float by mutableFloatStateOf(0f)
+
+    // Latest raw touch coordinates observed from the activity's NavigationEventDispatcher.
+    private var dispatcherDragging: Boolean = false
+    private var dispatcherStartTouchY: Float = 0f
+    private var dispatcherCurrentTouchY: Float = 0f
 
     fun beginPush() {
         mode = NavTransitionMode.Push
@@ -286,6 +314,9 @@ class NavTransitionDirectionState {
     }
 
     fun beginPop() {
+        // Guard against NavDisplay re-evaluating popTransitionSpec on the exact frame a predictive
+        // back gesture commits (inPredictiveBack flips false while isPop flips true).
+        if (isPredictiveCommitInFlight) return
         mode = NavTransitionMode.Pop
         clearGestureState()
     }
@@ -296,11 +327,16 @@ class NavTransitionDirectionState {
     }
 
     fun beginPredictivePop(swipeEdge: Int) {
+        if (isPredictiveCommitInFlight) return
         mode = NavTransitionMode.PredictivePop
         gestureSwipeEdge = swipeEdge
         isGestureCommitted = false
         commitStartRawProgress = 0f
-        if (!isGestureDragging) {
+        if (dispatcherDragging) {
+            isGestureDragging = true
+            gestureStartTouchY = dispatcherStartTouchY
+            gestureCurrentTouchY = dispatcherCurrentTouchY
+        } else if (!isGestureDragging) {
             lastObservedRawProgress = 0f
             gestureStartTouchY = 0f
             gestureCurrentTouchY = 0f
@@ -309,14 +345,25 @@ class NavTransitionDirectionState {
 
     /**
      * Must be invoked synchronously inside `NavDisplay`'s `onBack` callback before popping the
-     * back stack so predictive-back commits transition smoothly into the glide-and-dissolve phase,
-     * while cancelled gestures unwind cleanly back to 0 without fading.
+     * back stack so predictive-back commits transition seamlessly into the glide-and-dissolve
+     * phase, while cancelled gestures unwind cleanly back to 0 without fading.
      */
     fun onBackInvoked() {
-        if (mode == NavTransitionMode.PredictivePop || isGestureDragging) {
+        if (mode == NavTransitionMode.PredictivePop && (isGestureDragging || lastObservedRawProgress > 0.001f)) {
             isGestureCommitted = true
+            isPredictiveCommitInFlight = true
             commitStartRawProgress = lastObservedRawProgress.coerceIn(0f, 0.95f)
             isGestureDragging = false
+        }
+    }
+
+    /**
+     * Called when `NavDisplay`'s `AnimatedContent` transition finishes running so cancelled or
+     * completed predictive gestures never leak stale state into subsequent button pops.
+     */
+    internal fun onTransitionSettled() {
+        if (mode == NavTransitionMode.PredictivePop) {
+            clearGestureState()
         }
     }
 
@@ -325,18 +372,25 @@ class NavTransitionDirectionState {
             is NavigationEventTransitionState.InProgress -> {
                 if (state.direction == NavigationEventTransitionState.TRANSITIONING_BACK) {
                     val event = state.latestEvent
-                    if (!isGestureDragging) {
-                        isGestureDragging = true
-                        isGestureCommitted = false
-                        gestureStartTouchY = event.touchY
-                        commitStartRawProgress = 0f
+                    if (!dispatcherDragging) {
+                        dispatcherDragging = true
+                        dispatcherStartTouchY = event.touchY
                     }
-                    gestureCurrentTouchY = event.touchY
-                    gestureSwipeEdge = event.swipeEdge
-                    lastObservedRawProgress = event.progress.coerceIn(0f, 1f)
+                    dispatcherCurrentTouchY = event.touchY
+                    // Only mirror live touch coordinates when NavDisplay itself owns this gesture.
+                    if (mode == NavTransitionMode.PredictivePop && !isGestureCommitted) {
+                        if (!isGestureDragging) {
+                            isGestureDragging = true
+                            gestureStartTouchY = dispatcherStartTouchY
+                        }
+                        gestureCurrentTouchY = event.touchY
+                        gestureSwipeEdge = event.swipeEdge
+                        lastObservedRawProgress = event.progress.coerceIn(0f, 1f)
+                    }
                 }
             }
             NavigationEventTransitionState.Idle -> {
+                dispatcherDragging = false
                 isGestureDragging = false
             }
         }
@@ -351,6 +405,7 @@ class NavTransitionDirectionState {
     internal fun clearGestureState() {
         isGestureDragging = false
         isGestureCommitted = false
+        isPredictiveCommitInFlight = false
         gestureStartTouchY = 0f
         gestureCurrentTouchY = 0f
         lastObservedRawProgress = 0f
@@ -372,7 +427,7 @@ fun rememberNavTransitionDirectionState(): NavTransitionDirectionState {
 
 /**
  * Resolves the device display's top rounded corner radius on Android 12+ (clamped to a refined
- * card range) so predictive-back corners match the physical screen curvature like Claude Android.
+ * card range) so predictive-back corners match the physical screen curvature.
  */
 @Composable
 internal fun rememberDeviceCornerRadiusPx(maxWidthDp: Float = 0f): Float {
@@ -399,7 +454,7 @@ internal fun rememberDeviceCornerRadiusPx(maxWidthDp: Float = 0f): Float {
 }
 
 /**
- * Clean fade transition for root swaps, classic-mode chat switches, and container-transform entries.
+ * Clean cross-fade transition for root swaps, classic-mode chat switches, and container-transform entries.
  */
 fun appFadeTransitionSpec(
     directionState: NavTransitionDirectionState,
@@ -413,82 +468,68 @@ fun appFadeTransitionSpec(
 }
 
 /**
- * Forward push transition inspired by Claude Android:
- * Decisive horizontal slide with fast early fade-in (`cubic-bezier(0.2, 0, 0, 1)`) while the
- * underlying page recedes gracefully with parallax and subtle scale depth.
+ * Forward push transition: crisp full-width horizontal slide-in (`cubic-bezier(0.2, 0, 0, 1)`)
+ * while the underlying page glides smoothly left with parallax and depth scrim (staying full
+ * scale so no backdrop gaps ever show around screen edges).
  */
 fun appPushTransitionSpec(
     directionState: NavTransitionDirectionState,
 ): ContentTransform {
     directionState.beginPush()
-    return (
-        slideInHorizontally(
-            tween(PUSH_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-        ) { it } + fadeIn(
-            tween(150, easing = ClaudeEmphasizedEasing),
-        )
-        ) togetherWith (
-        slideOutHorizontally(
-            tween(PUSH_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-        ) { -(it * 0.22f).roundToInt() } + scaleOut(
-            tween(PUSH_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-            targetScale = 0.94f,
-        )
-        )
+    return slideInHorizontally(
+        tween(PUSH_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
+    ) { it } togetherWith slideOutHorizontally(
+        tween(PUSH_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
+    ) { -(it * 0.18f).roundToInt() }
 }
 
 /**
- * Standard (button / non-gesture) back pop transition harmonized with predictive back's gentle
- * scale-and-glide exit.
+ * Standard (button / non-gesture) back pop transition symmetrical with [appPushTransitionSpec]:
+ * exiting page glides cleanly off the trailing edge while the previous page returns from parallax
+ * as its depth scrim clears.
  */
 fun appPopTransitionSpec(
     directionState: NavTransitionDirectionState,
 ): ContentTransform {
+    if (directionState.isPredictiveCommitInFlight) {
+        return predictiveNeutralTransform()
+    }
     directionState.beginPop()
-    return (
-        slideInHorizontally(
-            tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-        ) { -(it * 0.20f).roundToInt() } + scaleIn(
-            tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-            initialScale = 0.94f,
-        )
-        ) togetherWith (
-        slideOutHorizontally(
-            tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-        ) { (it * 0.28f).roundToInt() } + scaleOut(
-            tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
-            targetScale = 0.91f,
-        ) + fadeOut(
-            tween(210, easing = ClaudeEmphasizedEasing),
-        )
-        )
+    return slideInHorizontally(
+        tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
+    ) { -(it * 0.18f).roundToInt() } togetherWith slideOutHorizontally(
+        tween(POP_TRANSITION_DURATION_MS, easing = ClaudeEmphasizedEasing),
+    ) { it }
 }
 
 /**
  * Navigation 3 predictive-back transition spec paired with [PredictiveBackSceneDecoratorStrategy].
- * Keeps the `SeekableTransitionState` timeline strictly linear over [PREDICTIVE_POP_DURATION_MS]
- * while the scene decorator applies the live finger-tracked asymmetric Claude geometry, vertical
- * parallax, rounded corners, elevation, and commit dissolve with zero double-transforms.
+ * Keeps `SeekableTransitionState` strictly linear over [PREDICTIVE_POP_DURATION_MS] while the
+ * scene decorator owns all finger-tracked geometry, rounded corners, shadow, scrim, and commit
+ * dissolve with zero double-transforms.
  */
 fun appPredictivePopTransitionSpec(
     directionState: NavTransitionDirectionState,
     swipeEdge: Int,
 ): ContentTransform {
     directionState.beginPredictivePop(swipeEdge)
-    return fadeIn(
-        animationSpec = tween(PREDICTIVE_POP_DURATION_MS, easing = LinearEasing),
-        initialAlpha = 0.999f,
-    ) togetherWith fadeOut(
-        animationSpec = tween(PREDICTIVE_POP_DURATION_MS, easing = LinearEasing),
-        targetAlpha = 0.999f,
-    )
+    return predictiveNeutralTransform()
 }
 
+private fun predictiveNeutralTransform(): ContentTransform = fadeIn(
+    animationSpec = tween(PREDICTIVE_POP_DURATION_MS, easing = LinearEasing),
+    initialAlpha = 0.999f,
+) togetherWith fadeOut(
+    animationSpec = tween(PREDICTIVE_POP_DURATION_MS, easing = LinearEasing),
+    targetAlpha = 0.999f,
+)
+
 /**
- * Navigation 3 [SceneDecoratorStrategy] that renders Claude-calibrated asymmetric predictive back
- * (live edge-aware translation, vertical finger parallax, display-matched rounded corners, shadow,
- * opaque drag -> glide-and-dissolve commit, and receding depth scrim) plus push/pop polish.
- * At rest (`Visible -> Visible`), zero clipping, shadow, or scrim overhead is applied.
+ * Navigation 3 [SceneDecoratorStrategy] that renders edge-aware predictive back (live symmetric
+ * left/right edge translation, vertical finger parallax, display-matched rounded corners, shadow,
+ * opaque drag -> glide-and-dissolve commit, and full-bleed background with clearing scrim) plus
+ * push/pop depth polish. At rest (`Visible -> Visible`), zero clipping, shadow, or scrim overhead
+ * is applied.
  */
 class PredictiveBackSceneDecoratorStrategy<T : Any>(
     private val directionState: NavTransitionDirectionState,
@@ -515,7 +556,19 @@ private class PredictiveBackDecoratedScene<T : Any>(
         val layoutDirection = LocalLayoutDirection.current
         val isRtl = layoutDirection == LayoutDirection.Rtl
         val cornerRadiusMaxPx = rememberDeviceCornerRadiusPx()
-        val maxBackScrimAlpha = if (darkMode) 0.42f else 0.25f
+        val maxBackScrimAlpha = if (darkMode) 0.42f else 0.24f
+
+        LaunchedEffect(transition, directionState) {
+            var sawRunning = false
+            snapshotFlow { transition.isRunning }.collect { running ->
+                if (running) {
+                    sawRunning = true
+                } else if (sawRunning) {
+                    sawRunning = false
+                    directionState.onTransitionSettled()
+                }
+            }
+        }
 
         val durationMs = when (directionState.mode) {
             NavTransitionMode.PredictivePop -> PREDICTIVE_POP_DURATION_MS
@@ -595,52 +648,28 @@ private class PredictiveBackDecoratedScene<T : Any>(
                         }
 
                         mode == NavTransitionMode.PredictivePop && isEntering -> {
-                            val raw = (1f - enterProgress).coerceIn(0f, 1f)
-                            val (dragP, commitT) = resolveNavPredictivePhases(
-                                rawFraction = raw,
-                                isCommitted = directionState.isGestureCommitted,
-                                commitStartRawFraction = directionState.commitStartRawProgress,
-                            )
-                            val frame = calculateClaudePredictiveBackFrame(
-                                dragProgress = dragP,
-                                commitProgress = commitT,
-                                swipeEdge = directionState.gestureSwipeEdge,
-                                widthPx = size.width,
-                                heightPx = size.height,
-                                density = density,
-                                deltaTouchYPx = directionState.gestureCurrentTouchY - directionState.gestureStartTouchY,
-                                cornerRadiusMaxPx = cornerRadiusMaxPx,
-                                maxScrimAlpha = maxBackScrimAlpha,
-                                isRtl = isRtl,
-                            )
-                            val bg = frame.background
-                            alpha = bg.alpha
-                            scaleX = bg.scale
-                            scaleY = bg.scale
-                            translationX = bg.translationX
-                            translationY = bg.translationY
+                            // Full-bleed background stays crisp at identity transform; depth scrim
+                            // is drawn in drawWithContent.
+                            alpha = 1f
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationX = 0f
+                            translationY = 0f
                             shape = RectangleShape
                             clip = false
                             shadowElevation = 0f
                         }
 
                         mode == NavTransitionMode.Pop && isExiting -> {
-                            val cornerFraction = PredictiveBackEarlyCornerEasing.transform(exitProgress)
-                            val radiusPx = (24f * cornerFraction).dp.toPx()
+                            val arc = sin(PI * exitProgress.coerceIn(0f, 1f)).toFloat()
                             alpha = 1f
                             scaleX = 1f
                             scaleY = 1f
                             translationX = 0f
                             translationY = 0f
-                            if (radiusPx > 0.5f) {
-                                shape = RoundedCornerShape(radiusPx)
-                                clip = true
-                                shadowElevation = (12f * (1f - exitProgress)).dp.toPx()
-                            } else {
-                                shape = RectangleShape
-                                clip = false
-                                shadowElevation = 0f
-                            }
+                            shape = RectangleShape
+                            clip = false
+                            shadowElevation = (12f * arc).dp.toPx()
                         }
 
                         mode == NavTransitionMode.Push && isEntering -> {
@@ -678,15 +707,28 @@ private class PredictiveBackDecoratedScene<T : Any>(
                                 isCommitted = directionState.isGestureCommitted,
                                 commitStartRawFraction = directionState.commitStartRawProgress,
                             )
-                            (maxBackScrimAlpha * (dragP * 2.5f).coerceAtMost(1f) * (1f - commitT)).coerceIn(0f, 1f)
+                            val frame = calculateClaudePredictiveBackFrame(
+                                dragProgress = dragP,
+                                commitProgress = commitT,
+                                swipeEdge = directionState.gestureSwipeEdge,
+                                widthPx = size.width,
+                                heightPx = size.height,
+                                density = density,
+                                deltaTouchYPx = 0f,
+                                cornerRadiusMaxPx = cornerRadiusMaxPx,
+                                maxScrimAlpha = maxBackScrimAlpha,
+                                isRtl = isRtl,
+                            )
+                            frame.background.scrimAlpha
                         }
 
                         mode == NavTransitionMode.Pop && enterProgress > 0.001f -> {
-                            tokens.transitionBackdropScrim.alpha * 0.85f * enterProgress
+                            tokens.transitionBackdropScrim.alpha * 0.85f *
+                                ClaudeEmphasizedEasing.transform(enterProgress)
                         }
 
                         mode == NavTransitionMode.Push && exitProgress > 0.001f -> {
-                            tokens.transitionBackdropScrim.alpha * 0.72f *
+                            tokens.transitionBackdropScrim.alpha * 0.75f *
                                 ClaudeEmphasizedEasing.transform(exitProgress)
                         }
 

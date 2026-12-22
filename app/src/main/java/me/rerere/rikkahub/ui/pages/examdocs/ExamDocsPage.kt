@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.pages.examdocs
 
 import android.content.ClipData
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -150,10 +149,6 @@ fun ExamDocsPage(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val softwareKeyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
-    }
 
     LaunchedEffect(drawerState.currentValue, drawerState.targetValue) {
         if (drawerState.targetValue == DrawerValue.Open || !drawerState.isOpen) {

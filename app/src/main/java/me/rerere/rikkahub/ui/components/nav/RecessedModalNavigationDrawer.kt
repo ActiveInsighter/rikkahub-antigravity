@@ -83,6 +83,7 @@ fun RecessedModalNavigationDrawer(
 ) {
     val tokens = MaterialTheme.surfaceTokens
     val fallbackWidthPx = with(LocalDensity.current) { 316.dp.toPx() }
+    val deviceCornerRadiusPx = rememberDeviceCornerRadiusPx()
     var measuredDrawerWidthPx by remember { mutableFloatStateOf(fallbackWidthPx) }
 
     fun currentProgress(): Float = calculateDrawerRecessProgress(
@@ -128,9 +129,9 @@ fun RecessedModalNavigationDrawer(
                         scaleX = metrics.scale
                         scaleY = metrics.scale
                         translationX = metrics.translationXFraction * size.width
-                        val radiusDp = metrics.cornerRadiusDp
-                        if (radiusDp > 0.5f) {
-                            shape = RoundedCornerShape(radiusDp.dp)
+                        val radiusPx = deviceCornerRadiusPx * (metrics.cornerRadiusDp / 28f).coerceIn(0f, 1f)
+                        if (radiusPx > 0.5f) {
+                            shape = RoundedCornerShape(radiusPx)
                             clip = true
                             shadowElevation = metrics.shadowElevationDp.dp.toPx()
                         } else {

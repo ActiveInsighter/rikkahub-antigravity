@@ -72,18 +72,26 @@ class NavMotionAndTokensTest {
         val none = predictiveEdgeTransform(NavigationEvent.EDGE_NONE)
 
         assertTrue("Left-edge swipe should pivot toward right", left.pivotX > 0.65f)
-        assertTrue("Right-edge swipe should pivot toward left", right.pivotX < 0.45f)
+        assertTrue("Right-edge swipe should pivot toward left", right.pivotX < 0.35f)
         assertEquals(0.5f, none.pivotX, 0.001f)
         assertTrue(left.targetScale in 0.85f..0.92f)
         assertTrue(right.targetScale in 0.85f..0.92f)
     }
 
     @Test
-    fun claudePredictiveBackFrameIsAsymmetricByEdgeAndOpaqueDuringDrag() {
+    fun claudePredictiveBackFrameIsEdgeSymmetricFullBleedAndClearsScrim() {
         val width = 1200f
         val height = 2600f
         val density = 3f
 
+        val startDrag = calculateClaudePredictiveBackFrame(
+            dragProgress = 0.05f,
+            commitProgress = 0f,
+            swipeEdge = NavigationEvent.EDGE_LEFT,
+            widthPx = width,
+            heightPx = height,
+            density = density,
+        )
         val leftDrag = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
             commitProgress = 0f,
@@ -103,24 +111,30 @@ class NavMotionAndTokensTest {
             deltaTouchYPx = 180f,
         )
 
-        // Foreground stays 100% opaque during drag and scales to 0.90.
+        // Foreground stays 100% opaque during drag and scales cleanly to 0.90.
         assertEquals(1f, leftDrag.foreground.alpha, 0.0001f)
         assertEquals(1f, rightDrag.foreground.alpha, 0.0001f)
         assertEquals(0.90f, leftDrag.foreground.scale, 0.0001f)
         assertEquals(0.90f, rightDrag.foreground.scale, 0.0001f)
 
-        // Asymmetric Claude geometry: LEFT swipe hugs the right edge (positive shift),
-        // RIGHT swipe stays horizontally centered (0 shift), while BOTH reveal background on left.
-        assertEquals((width * 0.05f) - (8f * density), leftDrag.foreground.translationX, 0.01f)
-        assertEquals(0f, rightDrag.foreground.translationX, 0.0001f)
-        assertTrue(leftDrag.background.translationX < 0f)
-        assertTrue(rightDrag.background.translationX < 0f)
+        // Edge-aware horizontal shift pulls cleanly away from whichever edge the user drags from.
+        val expectedShift = (width * 0.05f) - (8f * density)
+        assertEquals(expectedShift, leftDrag.foreground.translationX, 0.01f)
+        assertEquals(-expectedShift, rightDrag.foreground.translationX, 0.01f)
         assertTrue(leftDrag.foreground.translationY > 0f)
-        assertTrue(leftDrag.background.scrimAlpha > 0.20f)
         assertEquals(PREDICTIVE_BACK_CORNER_RADIUS_DP * density, leftDrag.foreground.cornerRadiusPx, 0.01f)
 
-        // Commit phase glides foreground right + dissolves to 0, settles background cleanly to identity.
-        val committed = calculateClaudePredictiveBackFrame(
+        // Background stays 100% full-bleed (no exposed gaps) and its scrim clears as user drags.
+        assertEquals(1f, leftDrag.background.scale, 0.0001f)
+        assertEquals(0f, leftDrag.background.translationX, 0.0001f)
+        assertEquals(0f, leftDrag.background.translationY, 0.0001f)
+        assertTrue(
+            "Background scrim should lighten as drag progresses toward previous screen",
+            leftDrag.background.scrimAlpha < startDrag.background.scrimAlpha,
+        )
+
+        // Commit phase continues shrinking (never pops larger), glides in swipe direction, dissolves.
+        val committedLeft = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
             commitProgress = 1f,
             swipeEdge = NavigationEvent.EDGE_LEFT,
@@ -129,32 +143,27 @@ class NavMotionAndTokensTest {
             density = density,
             deltaTouchYPx = 180f,
         )
-        assertEquals(0f, committed.foreground.alpha, 0.0001f)
-        assertEquals(width * 0.22f, committed.foreground.translationX, 0.01f)
-        assertEquals(0f, committed.foreground.translationY, 0.0001f)
-        assertEquals(1f, committed.background.scale, 0.0001f)
-        assertEquals(0f, committed.background.translationX, 0.0001f)
-        assertEquals(0f, committed.background.translationY, 0.0001f)
-        assertEquals(0f, committed.background.scrimAlpha, 0.0001f)
-    }
-
-    @Test
-    fun claudePredictiveBackFrameMirrorsInRtl() {
-        val rtlRight = calculateClaudePredictiveBackFrame(
+        val committedRight = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
-            commitProgress = 0f,
+            commitProgress = 1f,
             swipeEdge = NavigationEvent.EDGE_RIGHT,
-            widthPx = 1000f,
-            heightPx = 2000f,
-            density = 2f,
-            isRtl = true,
+            widthPx = width,
+            heightPx = height,
+            density = density,
+            deltaTouchYPx = 180f,
         )
-        assertTrue("RTL start edge (RIGHT) should shift left", rtlRight.foreground.translationX < 0f)
-        assertTrue("RTL background should peek from the right", rtlRight.background.translationX > 0f)
+        assertEquals(0f, committedLeft.foreground.alpha, 0.0001f)
+        assertTrue("Foreground must not grow back larger on commit", committedLeft.foreground.scale < leftDrag.foreground.scale)
+        assertEquals(width * 0.28f, committedLeft.foreground.translationX, 0.01f)
+        assertEquals(-width * 0.28f, committedRight.foreground.translationX, 0.01f)
+        assertEquals(0f, committedLeft.foreground.translationY, 0.0001f)
+        assertEquals(1f, committedLeft.background.scale, 0.0001f)
+        assertEquals(0f, committedLeft.background.translationX, 0.0001f)
+        assertEquals(0f, committedLeft.background.scrimAlpha, 0.0001f)
     }
 
     @Test
-    fun navPredictivePhaseResolutionIsContinuousAtReleaseAndResetsOnNewGesture() {
+    fun navPredictivePhaseResolutionIsContinuousAtReleaseAndProtectedFromPopClobber() {
         val releaseRaw = 0.45f
         val (dragAtRelease, commitBeforeRelease) = resolveNavPredictivePhases(
             rawFraction = releaseRaw,
@@ -183,9 +192,23 @@ class NavMotionAndTokensTest {
         state.recordLivePredictiveRaw(0.4f)
         state.onBackInvoked()
         assertTrue(state.isGestureCommitted)
+        assertTrue(state.isPredictiveCommitInFlight)
         assertEquals(0.4f, state.commitStartRawProgress, 0.0001f)
 
-        // Starting a fresh predictive gesture must clear prior committed flag.
+        // Calling beginPop while predictive commit is in-flight must NOT overwrite mode or clear state.
+        state.beginPop()
+        assertEquals(NavTransitionMode.PredictivePop, state.mode)
+        assertTrue(state.isGestureCommitted)
+
+        // Settling the transition clears predictive commit state so subsequent button pops work normally.
+        state.onTransitionSettled()
+        assertFalse(state.isGestureCommitted)
+        assertFalse(state.isPredictiveCommitInFlight)
+
+        state.beginPop()
+        assertEquals(NavTransitionMode.Pop, state.mode)
+
+        // Starting a fresh predictive gesture resets state cleanly.
         state.beginPredictivePop(NavigationEvent.EDGE_RIGHT)
         assertFalse(state.isGestureCommitted)
         assertEquals(NavigationEvent.EDGE_RIGHT, state.gestureSwipeEdge)
@@ -193,7 +216,7 @@ class NavMotionAndTokensTest {
     }
 
     @Test
-    fun smoothLargeTopAppBarMorphClearsBackButtonMidArcAndReachesExactTargets() {
+    fun smoothLargeTopAppBarMorphClearsBackButtonWithoutEarlyLurch() {
         val density = 3f
         val expandedX = 20f * density
         val collapsedX = 68f * density
@@ -208,7 +231,8 @@ class NavMotionAndTokensTest {
 
         val mid = calculateLargeTitleMorphMetrics(0.5f, expandedX, collapsedX, expandedY, collapsedY, density)
         val linearMidX = (expandedX + collapsedX) / 2f
-        assertTrue("Horizontal glide should arc ahead of linear midpoint to clear back button", mid.startXPx > linearMidX + 10f * density)
+        assertTrue("Horizontal glide should arc gently ahead of linear midpoint", mid.startXPx > linearMidX + 5f * density)
+        assertTrue("Horizontal glide should not lurch excessively early", mid.startXPx < linearMidX + 12f * density)
         assertEquals((expandedY + collapsedY) / 2f, mid.centerYPx, 0.01f)
         assertEquals(0f, mid.subtitleAlpha, 0.0001f)
 
