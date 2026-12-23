@@ -19,50 +19,77 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
+
+internal val HomeTabIconSize = 25.dp
 
 /**
- * Bespoke animated bottom-tab icons inspired by Claude Android's crisp outline-to-solid craft.
- * Continuous selection progress and bounce impulse are read inside the draw phase to avoid
- * recompositions during swipes and spring transitions.
+ * Smooth flourish accent impulse over Claude's 460ms linear flourish ramp (`d48.n2`, REPORT-v2 §2.6):
+ * rises crisply over the first 35% of the ramp and settles cleanly back to `0` at `t = 1`.
+ */
+internal fun claudeFlourishImpulse(progress: Float): Float {
+    val t = progress.coerceIn(0f, 1f)
+    if (t <= 0f || t >= 1f) return 0f
+    return if (t < 0.35f) {
+        sin((t / 0.35f) * (PI / 2.0)).toFloat()
+    } else {
+        val decay = (t - 0.35f) / 0.65f
+        val smooth = (1f - decay) * (1f - decay)
+        smooth
+    }
+}
+
+/**
+ * Bespoke 24dp animated bottom-tab icons aligned with Claude Android's `d48.j0.J` + `d48.n2`
+ * multi-layer flourish system (`tab ink` Spring(1.0, 800) + `tab flourish` 460ms Linear / Snap).
+ * Both progress values are read strictly inside the Canvas draw phase for zero recompositions.
  */
 @Composable
 internal fun HomeTabIcon(
     tab: HomeTab,
-    selectionProvider: () -> Float,
-    bounceProvider: () -> Float,
+    inkProvider: () -> Float,
+    flourishProvider: () -> Float,
     selectedColor: Color,
     unselectedColor: Color,
     barColor: Color,
     pillColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier.size(28.dp)) {
-        val selection = selectionProvider().coerceIn(0f, 1f)
-        val bounce = bounceProvider()
-        val cutoutColor = lerp(barColor, pillColor, selection)
+    Canvas(modifier = modifier.size(HomeTabIconSize)) {
+        val ink = inkProvider().coerceIn(0f, 1f)
+        val flourish = flourishProvider().coerceIn(0f, 1f)
+        val cutoutColor = lerp(barColor, pillColor, ink)
         when (tab) {
-            HomeTab.Documents -> drawDocumentsIcon(selection, bounce, selectedColor, unselectedColor)
-            HomeTab.Agent -> drawAgentCodeIcon(selection, bounce, selectedColor, unselectedColor, cutoutColor)
-            HomeTab.Conversations -> drawConversationsIcon(selection, bounce, selectedColor, unselectedColor, cutoutColor)
-            HomeTab.Workflow -> drawWorkflowIcon(selection, bounce, selectedColor, unselectedColor, cutoutColor)
+            HomeTab.Documents -> drawDocumentsIcon(ink, flourish, selectedColor, unselectedColor)
+            HomeTab.Agent -> drawAgentCodeIcon(ink, flourish, selectedColor, unselectedColor, cutoutColor)
+            HomeTab.Conversations -> drawConversationsIcon(ink, flourish, selectedColor, unselectedColor, cutoutColor)
+            HomeTab.Workflow -> drawWorkflowIcon(ink, flourish, selectedColor, unselectedColor, cutoutColor)
         }
     }
 }
 
+/**
+ * Documents / Projects icon inspired by Claude `n2` style `M=3` (segmented sheet lift + solid tray).
+ */
 private fun DrawScope.drawDocumentsIcon(
-    selection: Float,
-    bounce: Float,
+    ink: Float,
+    flourish: Float,
     selectedColor: Color,
     unselectedColor: Color,
 ) {
     val u = size.minDimension / 24f
-    val strokeColor = lerp(unselectedColor, selectedColor, selection)
+    val strokeColor = lerp(unselectedColor, selectedColor, ink)
     val strokeWidth = 1.75f * u
     val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    // Upper stacked sheets subtly fan upward when selected/tapped.
-    val topLift = (1.6f * bounce + 0.35f * selection) * u
-    val midLift = (0.9f * bounce + 0.15f * selection) * u
+    // Staggered 3-stage segmented flourish matching Claude M=3 cadence.
+    val topPulse = claudeFlourishImpulse((flourish / 0.85f).coerceIn(0f, 1f))
+    val midPulse = claudeFlourishImpulse(((flourish - 0.12f) / 0.88f).coerceIn(0f, 1f))
+    val bodyPulse = claudeFlourishImpulse(((flourish - 0.06f) / 0.94f).coerceIn(0f, 1f))
+
+    val topLift = (1.8f * topPulse + 0.3f * ink) * u
+    val midLift = (1.0f * midPulse + 0.15f * ink) * u
 
     drawLine(
         color = strokeColor,
@@ -79,7 +106,6 @@ private fun DrawScope.drawDocumentsIcon(
         cap = StrokeCap.Round,
     )
 
-    // Tapered rounded document tray matching Claude's Projects silhouette.
     val trayPath = Path().apply {
         moveTo(6.4f * u, 11.1f * u)
         lineTo(17.6f * u, 11.1f * u)
@@ -93,12 +119,12 @@ private fun DrawScope.drawDocumentsIcon(
         close()
     }
 
-    val bodyScale = 1f + 0.055f * bounce
+    val bodyScale = 1f + 0.05f * bodyPulse
     scale(scale = bodyScale, pivot = Offset(12f * u, 15.5f * u)) {
-        if (selection > 0.01f) {
+        if (ink > 0.01f) {
             drawPath(
                 path = trayPath,
-                color = selectedColor.copy(alpha = selection),
+                color = selectedColor.copy(alpha = ink),
                 style = Fill,
             )
         }
@@ -110,75 +136,84 @@ private fun DrawScope.drawDocumentsIcon(
     }
 }
 
+/**
+ * Agent / Code icon inspired by Claude `n2` style `M=4`: mirrored chevron expansion
+ * (`translateX = ±1.3 * impulse * scale`) inside a solidifying code frame.
+ */
 private fun DrawScope.drawAgentCodeIcon(
-    selection: Float,
-    bounce: Float,
+    ink: Float,
+    flourish: Float,
     selectedColor: Color,
     unselectedColor: Color,
     cutoutColor: Color,
 ) {
     val u = size.minDimension / 24f
-    val strokeColor = lerp(unselectedColor, selectedColor, selection)
+    val pulse = claudeFlourishImpulse(flourish)
+    val strokeColor = lerp(unselectedColor, selectedColor, ink)
     val stroke = Stroke(width = 1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val chevronPhase = ((selection - 0.2f) / 0.55f).coerceIn(0f, 1f)
+    val chevronPhase = ((ink - 0.2f) / 0.55f).coerceIn(0f, 1f)
     val chevronColor = lerp(unselectedColor, cutoutColor, chevronPhase)
     val chevronStroke = Stroke(width = 1.7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     val boxTopLeft = Offset(3.8f * u, 5.1f * u)
     val boxSize = Size(16.4f * u, 13.8f * u)
     val corner = CornerRadius(3.8f * u, 3.8f * u)
-
     val pivot = Offset(12f * u, 12f * u)
-    rotate(degrees = -3.5f * bounce, pivot = pivot) {
-        scale(scale = 1f + 0.07f * bounce, pivot = pivot) {
-            if (selection > 0.01f) {
-                drawRoundRect(
-                    color = selectedColor.copy(alpha = selection),
-                    topLeft = boxTopLeft,
-                    size = boxSize,
-                    cornerRadius = corner,
-                    style = Fill,
-                )
-            }
+
+    scale(scale = 1f + 0.05f * pulse, pivot = pivot) {
+        if (ink > 0.01f) {
             drawRoundRect(
-                color = strokeColor,
+                color = selectedColor.copy(alpha = ink),
                 topLeft = boxTopLeft,
                 size = boxSize,
                 cornerRadius = corner,
-                style = stroke,
+                style = Fill,
             )
-
-            // Crisp `< >` code chevrons breathe outward on selection impulse.
-            val spread = 1.15f * bounce * u
-            val leftChevron = Path().apply {
-                moveTo(10.2f * u - spread, 9.6f * u)
-                lineTo(7.7f * u - spread, 12.0f * u)
-                lineTo(10.2f * u - spread, 14.4f * u)
-            }
-            val rightChevron = Path().apply {
-                moveTo(13.8f * u + spread, 9.6f * u)
-                lineTo(16.3f * u + spread, 12.0f * u)
-                lineTo(13.8f * u + spread, 14.4f * u)
-            }
-            drawPath(path = leftChevron, color = chevronColor, style = chevronStroke)
-            drawPath(path = rightChevron, color = chevronColor, style = chevronStroke)
         }
+        drawRoundRect(
+            color = strokeColor,
+            topLeft = boxTopLeft,
+            size = boxSize,
+            cornerRadius = corner,
+            style = stroke,
+        )
+
+        // Mirrored `< >` chevrons shift ±1.3u on flourish (Claude M=4).
+        val spread = 1.3f * pulse * u
+        val leftChevron = Path().apply {
+            moveTo(10.2f * u - spread, 9.6f * u)
+            lineTo(7.7f * u - spread, 12.0f * u)
+            lineTo(10.2f * u - spread, 14.4f * u)
+        }
+        val rightChevron = Path().apply {
+            moveTo(13.8f * u + spread, 9.6f * u)
+            lineTo(16.3f * u + spread, 12.0f * u)
+            lineTo(13.8f * u + spread, 14.4f * u)
+        }
+        drawPath(path = leftChevron, color = chevronColor, style = chevronStroke)
+        drawPath(path = rightChevron, color = chevronColor, style = chevronStroke)
     }
 }
 
+/**
+ * Conversations / Chat icon inspired by Claude `n2` style `M=2`: staggered two-layer bubbles
+ * (`fB2 = min(flourish / 0.88, 1)`, `fB3 = max((flourish - 0.12) / 0.88, 0)`).
+ */
 private fun DrawScope.drawConversationsIcon(
-    selection: Float,
-    bounce: Float,
+    ink: Float,
+    flourish: Float,
     selectedColor: Color,
     unselectedColor: Color,
     cutoutColor: Color,
 ) {
     val u = size.minDimension / 24f
-    val strokeColor = lerp(unselectedColor, selectedColor, selection)
+    val strokeColor = lerp(unselectedColor, selectedColor, ink)
     val primaryStroke = Stroke(width = 1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
     val secondaryStroke = Stroke(width = 1.65f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    // Secondary companion bubble nestled at lower-right.
+    val primaryPulse = claudeFlourishImpulse((flourish / 0.88f).coerceIn(0f, 1f))
+    val secondaryPulse = claudeFlourishImpulse(((flourish - 0.12f) / 0.88f).coerceIn(0f, 1f))
+
     val secondaryBubble = Path().apply {
         moveTo(15.6f * u, 10.7f * u)
         cubicTo(18.5f * u, 10.7f * u, 20.3f * u, 12.3f * u, 20.3f * u, 14.4f * u)
@@ -191,24 +226,21 @@ private fun DrawScope.drawConversationsIcon(
         close()
     }
 
-    translate(left = 1.05f * bounce * u, top = 0.75f * bounce * u) {
-        rotate(degrees = 4.5f * bounce, pivot = Offset(15.6f * u, 14.5f * u)) {
-            if (selection > 0.01f) {
-                drawPath(
-                    path = secondaryBubble,
-                    color = selectedColor.copy(alpha = 0.14f * selection),
-                    style = Fill,
-                )
-            }
+    translate(left = 0.9f * secondaryPulse * u, top = -1.6f * secondaryPulse * u) {
+        if (ink > 0.01f) {
             drawPath(
                 path = secondaryBubble,
-                color = strokeColor,
-                style = secondaryStroke,
+                color = selectedColor.copy(alpha = 0.14f * ink),
+                style = Fill,
             )
         }
+        drawPath(
+            path = secondaryBubble,
+            color = strokeColor,
+            style = secondaryStroke,
+        )
     }
 
-    // Primary upper-left chat bubble with crisp cutout halo for clean overlap.
     val primaryBubble = Path().apply {
         moveTo(10.0f * u, 4.7f * u)
         cubicTo(13.8f * u, 4.7f * u, 16.4f * u, 7.0f * u, 16.4f * u, 9.9f * u)
@@ -221,54 +253,59 @@ private fun DrawScope.drawConversationsIcon(
         close()
     }
 
-    scale(scale = 1f + 0.07f * bounce, pivot = Offset(10f * u, 10f * u)) {
-        // Mask out underlying secondary stroke so both bubbles read cleanly.
-        drawPath(path = primaryBubble, color = cutoutColor, style = Fill)
-        drawPath(
-            path = primaryBubble,
-            color = cutoutColor,
-            style = Stroke(width = 3.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        if (selection > 0.01f) {
+    translate(left = 0f, top = -1.8f * primaryPulse * u) {
+        scale(scale = 1f + 0.055f * primaryPulse, pivot = Offset(10f * u, 10f * u)) {
+            drawPath(path = primaryBubble, color = cutoutColor, style = Fill)
             drawPath(
                 path = primaryBubble,
-                color = selectedColor.copy(alpha = selection),
-                style = Fill,
+                color = cutoutColor,
+                style = Stroke(width = 3.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            if (ink > 0.01f) {
+                drawPath(
+                    path = primaryBubble,
+                    color = selectedColor.copy(alpha = ink),
+                    style = Fill,
+                )
+            }
+            drawPath(
+                path = primaryBubble,
+                color = strokeColor,
+                style = primaryStroke,
             )
         }
-        drawPath(
-            path = primaryBubble,
-            color = strokeColor,
-            style = primaryStroke,
-        )
     }
 }
 
+/**
+ * Workflow / Artifacts icon inspired by Claude `n2` style `M=5`: opposing vertical layer flourish
+ * with fanning background card and solid foreground card.
+ */
 private fun DrawScope.drawWorkflowIcon(
-    selection: Float,
-    bounce: Float,
+    ink: Float,
+    flourish: Float,
     selectedColor: Color,
     unselectedColor: Color,
     cutoutColor: Color,
 ) {
     val u = size.minDimension / 24f
-    val strokeColor = lerp(unselectedColor, selectedColor, selection)
+    val pulse = claudeFlourishImpulse(flourish)
+    val strokeColor = lerp(unselectedColor, selectedColor, ink)
     val stroke = Stroke(width = 1.75f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
     val backStroke = Stroke(width = 1.65f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    // Back card fans gently clockwise when selected/tapped.
     val backTopLeft = Offset(10.1f * u, 4.5f * u)
     val backSize = Size(8.8f * u, 11.4f * u)
     val backCorner = CornerRadius(2.2f * u, 2.2f * u)
 
-    translate(left = (0.35f * selection + 0.7f * bounce) * u, top = (-0.4f * bounce) * u) {
+    translate(left = (0.35f * ink + 0.8f * pulse) * u, top = (-1.4f * pulse) * u) {
         rotate(
-            degrees = 6.5f + 3.5f * selection + 6.0f * bounce,
+            degrees = 6.5f + 3.5f * ink + 5.5f * pulse,
             pivot = Offset(11.5f * u, 15.0f * u),
         ) {
-            if (selection > 0.01f) {
+            if (ink > 0.01f) {
                 drawRoundRect(
-                    color = selectedColor.copy(alpha = 0.13f * selection),
+                    color = selectedColor.copy(alpha = 0.13f * ink),
                     topLeft = backTopLeft,
                     size = backSize,
                     cornerRadius = backCorner,
@@ -285,44 +322,45 @@ private fun DrawScope.drawWorkflowIcon(
         }
     }
 
-    // Front card with crisp knockout mask and solid ink fill when active.
     val frontTopLeft = Offset(5.0f * u, 7.6f * u)
     val frontSize = Size(9.0f * u, 11.8f * u)
     val frontCorner = CornerRadius(2.3f * u, 2.3f * u)
     val frontPivot = Offset(9.5f * u, 13.5f * u)
 
-    rotate(degrees = -2.0f - 1.5f * selection - 3.5f * bounce, pivot = frontPivot) {
-        scale(scale = 1f + 0.055f * bounce, pivot = frontPivot) {
-            drawRoundRect(
-                color = cutoutColor,
-                topLeft = frontTopLeft,
-                size = frontSize,
-                cornerRadius = frontCorner,
-                style = Fill,
-            )
-            drawRoundRect(
-                color = cutoutColor,
-                topLeft = frontTopLeft,
-                size = frontSize,
-                cornerRadius = frontCorner,
-                style = Stroke(width = 3.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-            if (selection > 0.01f) {
+    translate(left = 0f, top = 0.9f * pulse * u) {
+        rotate(degrees = -2.0f - 1.5f * ink - 3.0f * pulse, pivot = frontPivot) {
+            scale(scale = 1f + 0.05f * pulse, pivot = frontPivot) {
                 drawRoundRect(
-                    color = selectedColor.copy(alpha = selection),
+                    color = cutoutColor,
                     topLeft = frontTopLeft,
                     size = frontSize,
                     cornerRadius = frontCorner,
                     style = Fill,
                 )
+                drawRoundRect(
+                    color = cutoutColor,
+                    topLeft = frontTopLeft,
+                    size = frontSize,
+                    cornerRadius = frontCorner,
+                    style = Stroke(width = 3.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+                if (ink > 0.01f) {
+                    drawRoundRect(
+                        color = selectedColor.copy(alpha = ink),
+                        topLeft = frontTopLeft,
+                        size = frontSize,
+                        cornerRadius = frontCorner,
+                        style = Fill,
+                    )
+                }
+                drawRoundRect(
+                    color = strokeColor,
+                    topLeft = frontTopLeft,
+                    size = frontSize,
+                    cornerRadius = frontCorner,
+                    style = stroke,
+                )
             }
-            drawRoundRect(
-                color = strokeColor,
-                topLeft = frontTopLeft,
-                size = frontSize,
-                cornerRadius = frontCorner,
-                style = stroke,
-            )
         }
     }
 }

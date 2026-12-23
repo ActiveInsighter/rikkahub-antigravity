@@ -182,15 +182,20 @@ fun WorkflowPage(
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
         sceneDecoratorStrategies = listOf(workflowPredictiveDecorator),
         modifier = Modifier.fillMaxSize(),
-        onBack = ::popSubRoute,
+        onBack = {
+            if (subBackStack.size > 1) {
+                workflowNavDirection.onBackInvoked()
+                popSubRoute()
+            }
+        },
         transitionSpec = {
-            appPushTransitionSpec(workflowNavDirection)
+            appPushTransitionSpec(workflowNavDirection, targetZIndex = subBackStack.size.toFloat())
         },
         popTransitionSpec = {
-            appPopTransitionSpec(workflowNavDirection)
+            appPopTransitionSpec(workflowNavDirection, targetZIndex = subBackStack.size.toFloat())
         },
         predictivePopTransitionSpec = { swipeEdge ->
-            appPredictivePopTransitionSpec(workflowNavDirection, swipeEdge)
+            appPredictivePopTransitionSpec(workflowNavDirection, swipeEdge, targetZIndex = subBackStack.size.toFloat())
         },
         entryProvider = entryProvider {
             entry<WorkflowRoute.Home> {

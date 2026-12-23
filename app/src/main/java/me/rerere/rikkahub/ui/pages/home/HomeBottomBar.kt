@@ -24,7 +24,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -42,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,16 +71,17 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.rerere.hugeicons.HugeIcons
@@ -97,7 +97,14 @@ import me.rerere.rikkahub.ui.components.nav.ClaudeEmphasizedEasing
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.theme.LocalDarkMode
 
-internal val HomeBottomBarHeight = 62.dp
+// Balanced Claude-inspired docked bottom bar geometry:
+// 56dp height above navigation bar insets with centered 64dp x 38dp (12dp radius) lit-tab capsule.
+internal val HomeBottomBarHorizontalPadding = 12.dp
+internal val HomeBottomBarItemSpacing = 4.dp
+internal val HomeBottomBarIndicatorWidth = 64.dp
+internal val HomeBottomBarIndicatorHeight = 38.dp
+internal val HomeBottomBarItemCornerRadius = 12.dp
+internal val HomeBottomBarHeight = 56.dp
 internal val HomeBottomFadeHeight = 14.dp
 
 private data class HeaderTitleState(
@@ -201,7 +208,6 @@ internal fun HomeTopBar(
 
             Spacer(Modifier.width(12.dp))
 
-            // Directional animated title + optional live status pill
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -260,9 +266,15 @@ internal fun HomeTopBar(
 
             Spacer(Modifier.width(8.dp))
 
-            // Right: Floating white segmented split-pill action buttons
+            val actionModeKey = when {
+                tab == HomeTab.Conversations && assistants -> 2
+                tab == HomeTab.Conversations -> 1
+                else -> 0
+            }
+
             AnimatedContent(
                 targetState = actions,
+                contentKey = { actionModeKey },
                 transitionSpec = {
                     if (!animateTransitions) {
                         EnterTransition.None togetherWith ExitTransition.None
@@ -364,6 +376,7 @@ private fun ProfileAvatarButton(
                 name = nickname,
                 value = settings.displaySetting.userAvatar,
                 shape = CircleShape,
+                onClick = onClick,
                 modifier = Modifier.size(34.dp),
             )
         }
@@ -458,8 +471,6 @@ internal fun HomeActionPillFab(
         modifier = modifier,
     ) {
         val isChat = tab == HomeTab.Conversations
-        // Keep generous unclipped breathing room inside AnimatedVisibility so the 16dp Gaussian blur
-        // + 6dp downward offset is never clipped at the layer boundary.
         Box(
             modifier = Modifier
                 .padding(HomeFabShadowPadding)
@@ -542,14 +553,18 @@ internal fun HomeActionPillFab(
 }
 
 /**
- * Refined docked icon tab bar:
- * - Spacious 62dp bar height on pure sheet surface with scroll-aware hairline divider & soft top fade
- * - Continuous draw-phase sliding & velocity-stretching neutral pill indicator
- * - Larger 28dp outline-to-solid animated Canvas icons with tactile spring bounce & haptics
+ * Claude Android v2 bottom navigation bar (`d48.bb8` + `d48.b94` + `d48.j0.J`, REPORT-v2 §2.5–2.9):
+ *
+ * - Full-width rectangular surface strip (no floating capsule, no blur).
+ * - Plain height **48dp** (`3dp` container top/bottom + `9dp` row top/bottom + `24dp` icons).
+ * - **4dp** item spacing and **9dp** active cell indicator & press corner radius.
+ * - Full-cell "lit tab" sliding indicator (`Spring(1.0, 1500)`) + "lit tab alpha" (`Spring(1.0, 400)`).
+ * - Per-tab "tab ink" (`Spring(1.0, 800)`) + "tab flourish" (`tween(460ms, Linear)` / `Snap` on deselect).
+ * - Automatically hides when visible tabs `<= 1` (`d48.bb3.B`).
  */
 @Composable
 internal fun HomeBottomBar(
-    selectedTab: HomeTab,
+    selectedTab: HomeTab?,
     indicatorPositionProvider: () -> Float,
     showTopDivider: Boolean,
     generatingCount: Int,
@@ -557,9 +572,23 @@ internal fun HomeBottomBar(
     palette: HomePalette,
     onSelect: (HomeTab) -> Unit,
     modifier: Modifier = Modifier,
+    visibleTabs: List<HomeTab> = HomeTab.entries,
+    canGoToFirstPage: Boolean = true,
 ) {
-    val tabs = HomeTab.entries
+    // Claude `d48.bb3.B`: hide entire bottom bar when <= 1 tab is visible.
+    if (visibleTabs.size <= 1) return
+
     val haptic = LocalHapticFeedback.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val selectedIndex = selectedTab?.let { visibleTabs.indexOf(it) } ?: -1
+
+    // `d48.b94.C`: "lit tab alpha" (`Spring(1.0, 400)`).
+    val litTabAlpha by animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = HomeMotion.litTabAlphaSpring,
+        label = "lit tab alpha",
+    )
+
     val dividerAlpha by animateFloatAsState(
         targetValue = if (showTopDivider) 1f else 0f,
         animationSpec = tween(180),
@@ -584,29 +613,37 @@ internal fun HomeBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HomeBottomBarHeight)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = HomeBottomBarHorizontalPadding)
                     .selectableGroup()
                     .drawBehind {
-                        val metrics = calculateSlidingPillMetrics(
-                            rowWidthPx = size.width,
-                            tabCount = tabs.size,
-                            position = indicatorPositionProvider(),
-                            maxPillWidthPx = 76.dp.toPx(),
-                            minInsetPx = 6.dp.toPx(),
-                        )
-                        val pillHeight = 44.dp.toPx().coerceAtMost(size.height - 8.dp.toPx())
-                        val pillTop = (size.height - pillHeight) / 2f
-                        val radius = pillHeight / 2f
-                        drawRoundRect(
-                            color = palette.activeTabPill,
-                            topLeft = Offset(metrics.leftPx, pillTop),
-                            size = Size(metrics.widthPx, pillHeight),
-                            cornerRadius = CornerRadius(radius, radius),
-                        )
+                        if (litTabAlpha > 0.001f) {
+                            val metrics = calculateLitTabMetrics(
+                                totalWidthPx = size.width,
+                                tabCount = visibleTabs.size,
+                                litTabPosition = indicatorPositionProvider(),
+                                horizontalPaddingPx = 0f,
+                                itemSpacingPx = HomeBottomBarItemSpacing.toPx(),
+                                maxIndicatorWidthPx = HomeBottomBarIndicatorWidth.toPx(),
+                                isRtl = isRtl,
+                            )
+                            val pillHeight = HomeBottomBarIndicatorHeight.toPx()
+                                .coerceAtMost(size.height - 10.dp.toPx())
+                            val pillTop = (size.height - pillHeight) * 0.5f
+                            val radius = HomeBottomBarItemCornerRadius.toPx()
+                            drawRoundRect(
+                                color = palette.activeTabPill.copy(
+                                    alpha = palette.activeTabPill.alpha * litTabAlpha,
+                                ),
+                                topLeft = Offset(metrics.leftPx, pillTop),
+                                size = Size(metrics.widthPx, pillHeight),
+                                cornerRadius = CornerRadius(radius, radius),
+                            )
+                        }
                     },
+                horizontalArrangement = Arrangement.spacedBy(HomeBottomBarItemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEach { tab ->
+                visibleTabs.forEach { tab ->
                     val isSelected = tab == selectedTab
                     val badgeCount = when (tab) {
                         HomeTab.Conversations -> generatingCount
@@ -616,7 +653,7 @@ internal fun HomeBottomBar(
                     HomeBottomTabItem(
                         tab = tab,
                         selected = isSelected,
-                        selectionProvider = { tabSelectionProgress(tab.ordinal, indicatorPositionProvider()) },
+                        canGoToFirstPage = isSelected && canGoToFirstPage,
                         badgeCount = badgeCount,
                         palette = palette,
                         onClick = {
@@ -627,7 +664,7 @@ internal fun HomeBottomBar(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .height(HomeBottomBarHeight),
                     )
                 }
             }
@@ -639,7 +676,7 @@ internal fun HomeBottomBar(
 private fun HomeBottomTabItem(
     tab: HomeTab,
     selected: Boolean,
-    selectionProvider: () -> Float,
+    canGoToFirstPage: Boolean,
     badgeCount: Int,
     palette: HomePalette,
     onClick: () -> Unit,
@@ -649,59 +686,70 @@ private fun HomeBottomTabItem(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
+        targetValue = if (pressed) 0.92f else 1f,
         animationSpec = HomeMotion.pressSpring,
         label = "tab_press_scale_${tab.name}",
     )
 
-    // Re-triggerable playful micro-bounce whenever this tab becomes active or is re-tapped.
-    var tapCount by remember { mutableIntStateOf(0) }
+    // `d48.j0.J`: "tab ink" (`Spring(1.0, 800)`).
+    val tabInk by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = HomeMotion.tabInkSpring,
+        label = "tab ink",
+    )
+
+    // `d48.j0.J`: "tab flourish" (`tween(460ms, Linear)` on select/re-tap; `Snap(0f)` on deselect).
+    var retapCount by remember { mutableIntStateOf(0) }
     var initialized by remember { mutableStateOf(false) }
-    val bounce = remember { Animatable(0f) }
-    LaunchedEffect(selected, tapCount) {
+    val flourish = remember { Animatable(if (selected) 1f else 0f) }
+    LaunchedEffect(selected, retapCount) {
         if (!initialized) {
             initialized = true
+            flourish.snapTo(if (selected) 1f else 0f)
             return@LaunchedEffect
         }
         if (selected) {
-            bounce.snapTo(0f)
-            bounce.animateTo(1f, animationSpec = HomeMotion.iconBounceUp)
-            bounce.animateTo(0f, animationSpec = HomeMotion.iconBounceSettle)
+            flourish.snapTo(0f)
+            flourish.animateTo(1f, animationSpec = HomeMotion.tabFlourishSpec)
         } else {
-            bounce.animateTo(0f, animationSpec = tween(140))
+            flourish.snapTo(0f)
         }
     }
 
+    val itemShape = RoundedCornerShape(HomeBottomBarItemCornerRadius)
+
     Box(
         modifier = modifier
-            .clip(CircleShape)
-            .semantics {
-                role = Role.Tab
-                this.selected = selected
-                contentDescription = label
-            }
-            .clickable(
+            .clip(itemShape)
+            .selectable(
+                selected = selected,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Tab,
                 onClick = {
-                    if (selected) tapCount++
+                    if (selected) retapCount++
                     onClick()
                 },
-            ),
+            )
+            .semantics {
+                contentDescription = label
+                if (canGoToFirstPage) {
+                    onClick(label = "Go to the first page", action = null)
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier.graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
-                translationY = -1.5.dp.toPx() * bounce.value
             },
             contentAlignment = Alignment.Center,
         ) {
             HomeTabIcon(
                 tab = tab,
-                selectionProvider = selectionProvider,
-                bounceProvider = { bounce.value },
+                inkProvider = { tabInk },
+                flourishProvider = { flourish.value },
                 selectedColor = palette.iconSelected,
                 unselectedColor = palette.iconUnselected,
                 barColor = palette.bottomBar,
@@ -710,7 +758,7 @@ private fun HomeBottomTabItem(
 
             AnimatedVisibility(
                 visible = badgeCount > 0,
-                enter = scaleIn(HomeMotion.iconBounceUp) + fadeIn(tween(150)),
+                enter = scaleIn(HomeMotion.badgePopSpring) + fadeIn(tween(150)),
                 exit = scaleOut(tween(120)) + fadeOut(tween(120)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)

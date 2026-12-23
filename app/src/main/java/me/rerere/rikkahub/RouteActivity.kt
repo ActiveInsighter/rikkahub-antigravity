@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -73,12 +74,17 @@ import me.rerere.rikkahub.data.event.AppEventBus
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationForegroundService
 import me.rerere.rikkahub.ui.activity.SafeModeActivity
+import me.rerere.rikkahub.ui.components.nav.CLAUDE_WIDE_BREAKPOINT_DP
 import me.rerere.rikkahub.ui.components.nav.appFadeTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPopTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPredictivePopTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.appPushTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appShortFadeTransitionSpec
+import me.rerere.rikkahub.ui.components.nav.appSlideUpTransitionSpec
 import me.rerere.rikkahub.ui.components.nav.rememberNavTransitionDirectionState
 import me.rerere.rikkahub.ui.components.nav.rememberPredictiveBackSceneDecoratorStrategy
+import me.rerere.rikkahub.ui.context.RouteTransitionKind
+import me.rerere.rikkahub.ui.context.resolveRouteTransitionKind
 import me.rerere.rikkahub.ui.components.ui.TTSController
 import me.rerere.rikkahub.ui.context.LocalASRState
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -385,6 +391,7 @@ class RouteActivity : ComponentActivity() {
         )
         val navDirectionState = rememberNavTransitionDirectionState()
         val predictiveBackDecorator = rememberPredictiveBackSceneDecoratorStrategy<NavKey>(navDirectionState)
+        val wideHost = LocalConfiguration.current.screenWidthDp >= CLAUDE_WIDE_BREAKPOINT_DP
         SideEffect {
             navStack = backStack
             while (pendingIntents.isNotEmpty()) {
@@ -438,17 +445,29 @@ class RouteActivity : ComponentActivity() {
                             }
                         },
                         transitionSpec = {
-                            if (backStack.size == 1) {
-                                appFadeTransitionSpec(navDirectionState)
-                            } else {
-                                appPushTransitionSpec(navDirectionState)
+                            val from = backStack.getOrNull(backStack.lastIndex - 1) as? Screen
+                            val to = backStack.lastOrNull() as? Screen
+                            val depthZ = backStack.size.toFloat()
+                            when (resolveRouteTransitionKind(from, to, imMode, backStack.size)) {
+                                RouteTransitionKind.Fade -> appFadeTransitionSpec(navDirectionState, targetZIndex = depthZ)
+                                RouteTransitionKind.FadeShort -> appShortFadeTransitionSpec(navDirectionState, targetZIndex = depthZ)
+                                RouteTransitionKind.SlideUp -> appSlideUpTransitionSpec(navDirectionState, targetZIndex = depthZ)
+                                RouteTransitionKind.Push -> appPushTransitionSpec(navDirectionState, wideHost = wideHost, targetZIndex = depthZ)
                             }
                         },
                         popTransitionSpec = {
-                            appPopTransitionSpec(navDirectionState)
+                            appPopTransitionSpec(
+                                navDirectionState,
+                                wideHost = wideHost,
+                                targetZIndex = backStack.size.toFloat(),
+                            )
                         },
                         predictivePopTransitionSpec = { swipeEdge ->
-                            appPredictivePopTransitionSpec(navDirectionState, swipeEdge)
+                            appPredictivePopTransitionSpec(
+                                navDirectionState,
+                                swipeEdge = swipeEdge,
+                                targetZIndex = backStack.size.toFloat(),
+                            )
                         },
                         entryProvider = entryProvider {
                             entry<Screen.Chat>(
@@ -557,11 +576,11 @@ class RouteActivity : ComponentActivity() {
                                 MediaCreationSessionsPage()
                             }
 
-                            // 从会话列表展开（容器变换），页面本身只做淡入淡出，避免和平移打架
+                            // 从会话列表展开（容器变换），页面本身只做 150ms 淡入淡出（Claude k02.fz.B），避免和平移打架
                             entry<Screen.MediaCreation>(
-                                metadata = NavDisplay.transitionSpec { appFadeTransitionSpec(navDirectionState) }
-                                    + NavDisplay.popTransitionSpec { appFadeTransitionSpec(navDirectionState) }
-                                    + NavDisplay.predictivePopTransitionSpec { _ -> appFadeTransitionSpec(navDirectionState) }
+                                metadata = NavDisplay.transitionSpec { appShortFadeTransitionSpec(navDirectionState) }
+                                    + NavDisplay.popTransitionSpec { appShortFadeTransitionSpec(navDirectionState) }
+                                    + NavDisplay.predictivePopTransitionSpec { _ -> appShortFadeTransitionSpec(navDirectionState) }
                             ) { key ->
                                 MediaCreationPage(key.id)
                             }

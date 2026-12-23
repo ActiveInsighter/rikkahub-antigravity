@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class NavMotionAndTokensTest {
     @Test
@@ -66,22 +67,66 @@ class NavMotionAndTokensTest {
     }
 
     @Test
-    fun predictiveBackEdgeTransformDiffersBySwipeEdgeAndStaysInRange() {
-        val left = predictiveEdgeTransform(NavigationEvent.EDGE_LEFT)
-        val right = predictiveEdgeTransform(NavigationEvent.EDGE_RIGHT)
-        val none = predictiveEdgeTransform(NavigationEvent.EDGE_NONE)
+    fun claudeV2EasingsAndNormalizedPushCurveMatchReportSpecs() {
+        assertEquals(0.09f, ClaudePush200Easing.transform(0f), 0.0001f)
+        assertEquals(0.59f, ClaudePush200Easing.transform(0.5f), 0.0001f)
+        assertEquals(1.0f, ClaudePush200Easing.transform(0.91f), 0.0001f)
+        assertEquals(1.0f, ClaudePush200Easing.transform(1.0f), 0.0001f)
 
-        assertTrue("Left-edge swipe should pivot toward right", left.pivotX > 0.65f)
-        assertTrue("Right-edge swipe should pivot toward left", right.pivotX < 0.35f)
-        assertEquals(0.5f, none.pivotX, 0.001f)
-        assertTrue(left.targetScale in 0.85f..0.92f)
-        assertTrue(right.targetScale in 0.85f..0.92f)
+        assertTrue(ClaudePushHostEasing.transform(0f) > 0f)
+        assertEquals(1.0f, ClaudePushHostEasing.transform(0.90f), 0.0001f)
+
+        assertEquals(0f, claudePushNormalizedEase(0f), 0.0001f)
+        assertEquals(1.0f, claudePushNormalizedEase(2f / 3f), 0.002f)
+        assertEquals(1.049f, claudePushNormalizedEase(1.0f), 0.005f)
     }
 
     @Test
-    fun claudePredictiveBackFrameIsEdgeSymmetricFullBleedAndClearsScrim() {
-        val width = 1200f
-        val height = 2600f
+    fun claudeV2PushTransformUses30dpRoundedPixelsRtlFlipAndSettleScale() {
+        val density = 3f
+        val enterStart = calculateClaudePushLayerTransform(
+            progress = 1f,
+            role = ClaudeSceneRole.ENTER_FRONT,
+            density = density,
+            isRtl = false,
+        )
+        val expectedStartPx = (CLAUDE_PUSH_OFFSET_DP * density * claudePushNormalizedEase(1f)).roundToInt().toFloat()
+        assertEquals(expectedStartPx, enterStart.translationX, 0.01f)
+        assertEquals(0f, enterStart.alpha, 0.0001f)
+        assertEquals(0f, enterStart.zIndex, 0.0001f)
+        assertEquals(1f, enterStart.scale, 0.0001f)
+
+        val enterStartRtl = calculateClaudePushLayerTransform(
+            progress = 1f,
+            role = ClaudeSceneRole.ENTER_FRONT,
+            density = density,
+            isRtl = true,
+        )
+        assertEquals(-expectedStartPx, enterStartRtl.translationX, 0.01f)
+
+        val exitBack = calculateClaudePushLayerTransform(
+            progress = 0.5f,
+            role = ClaudeSceneRole.EXIT_BACK,
+            density = density,
+            isRtl = false,
+        )
+        assertTrue("Back role should shift negative in LTR", exitBack.translationX < 0f)
+        assertEquals(-1f, exitBack.zIndex, 0.0001f)
+        assertEquals(1f, exitBack.alpha, 0.0001f)
+
+        val nearRest = calculateClaudePushLayerTransform(
+            progress = 0.001f,
+            role = ClaudeSceneRole.ENTER_FRONT,
+            density = density,
+        )
+        assertEquals(0f, nearRest.translationX, 0.0001f)
+        assertEquals(1f + 0.05f * 0.001f, nearRest.scale, 0.0001f)
+    }
+
+    @Test
+    fun predictiveBackFrameKeepsForegroundOpaqueDuringDragAndBackgroundFullBleed() {
+        val width = 1080f
+        val height = 2400f
         val density = 3f
 
         val startDrag = calculateClaudePredictiveBackFrame(
@@ -92,7 +137,7 @@ class NavMotionAndTokensTest {
             heightPx = height,
             density = density,
         )
-        val leftDrag = calculateClaudePredictiveBackFrame(
+        val fullDragLeft = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
             commitProgress = 0f,
             swipeEdge = NavigationEvent.EDGE_LEFT,
@@ -101,7 +146,7 @@ class NavMotionAndTokensTest {
             density = density,
             deltaTouchYPx = 180f,
         )
-        val rightDrag = calculateClaudePredictiveBackFrame(
+        val fullDragRight = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
             commitProgress = 0f,
             swipeEdge = NavigationEvent.EDGE_RIGHT,
@@ -111,30 +156,27 @@ class NavMotionAndTokensTest {
             deltaTouchYPx = 180f,
         )
 
-        // Foreground stays 100% opaque during drag and scales cleanly to 0.90.
-        assertEquals(1f, leftDrag.foreground.alpha, 0.0001f)
-        assertEquals(1f, rightDrag.foreground.alpha, 0.0001f)
-        assertEquals(0.90f, leftDrag.foreground.scale, 0.0001f)
-        assertEquals(0.90f, rightDrag.foreground.scale, 0.0001f)
+        // Foreground stays 100% opaque throughout drag (never vanishes at 5%) and scales 1 -> 0.90.
+        assertEquals(1f, startDrag.foreground.alpha, 0.0001f)
+        assertEquals(1f, fullDragLeft.foreground.alpha, 0.0001f)
+        assertEquals(1f, fullDragRight.foreground.alpha, 0.0001f)
+        assertEquals(0.90f, fullDragLeft.foreground.scale, 0.0001f)
 
-        // Edge-aware horizontal shift pulls cleanly away from whichever edge the user drags from.
+        // Edge-aware shift pulls cleanly away from swiped edge.
         val expectedShift = (width * 0.05f) - (8f * density)
-        assertEquals(expectedShift, leftDrag.foreground.translationX, 0.01f)
-        assertEquals(-expectedShift, rightDrag.foreground.translationX, 0.01f)
-        assertTrue(leftDrag.foreground.translationY > 0f)
-        assertEquals(PREDICTIVE_BACK_CORNER_RADIUS_DP * density, leftDrag.foreground.cornerRadiusPx, 0.01f)
+        assertEquals(expectedShift, fullDragLeft.foreground.translationX, 0.01f)
+        assertEquals(-expectedShift, fullDragRight.foreground.translationX, 0.01f)
+        assertTrue(fullDragLeft.foreground.translationY > 0f)
 
-        // Background stays 100% full-bleed (no exposed gaps) and its scrim clears as user drags.
-        assertEquals(1f, leftDrag.background.scale, 0.0001f)
-        assertEquals(0f, leftDrag.background.translationX, 0.0001f)
-        assertEquals(0f, leftDrag.background.translationY, 0.0001f)
-        assertTrue(
-            "Background scrim should lighten as drag progresses toward previous screen",
-            leftDrag.background.scrimAlpha < startDrag.background.scrimAlpha,
-        )
+        // Background stays 100% full-bleed (no shrunk floating cards) with clearing scrim.
+        assertEquals(1f, fullDragLeft.background.scale, 0.0001f)
+        assertEquals(1f, fullDragLeft.background.alpha, 0.0001f)
+        assertEquals(0f, fullDragLeft.background.translationX, 0.0001f)
+        assertEquals(0f, fullDragLeft.background.cornerRadiusPx, 0.0001f)
+        assertTrue(fullDragLeft.background.scrimAlpha < startDrag.background.scrimAlpha)
 
-        // Commit phase continues shrinking (never pops larger), glides in swipe direction, dissolves.
-        val committedLeft = calculateClaudePredictiveBackFrame(
+        // Commit glides further and dissolves cleanly while background scrim reaches 0.
+        val committed = calculateClaudePredictiveBackFrame(
             dragProgress = 1f,
             commitProgress = 1f,
             swipeEdge = NavigationEvent.EDGE_LEFT,
@@ -143,23 +185,11 @@ class NavMotionAndTokensTest {
             density = density,
             deltaTouchYPx = 180f,
         )
-        val committedRight = calculateClaudePredictiveBackFrame(
-            dragProgress = 1f,
-            commitProgress = 1f,
-            swipeEdge = NavigationEvent.EDGE_RIGHT,
-            widthPx = width,
-            heightPx = height,
-            density = density,
-            deltaTouchYPx = 180f,
-        )
-        assertEquals(0f, committedLeft.foreground.alpha, 0.0001f)
-        assertTrue("Foreground must not grow back larger on commit", committedLeft.foreground.scale < leftDrag.foreground.scale)
-        assertEquals(width * 0.28f, committedLeft.foreground.translationX, 0.01f)
-        assertEquals(-width * 0.28f, committedRight.foreground.translationX, 0.01f)
-        assertEquals(0f, committedLeft.foreground.translationY, 0.0001f)
-        assertEquals(1f, committedLeft.background.scale, 0.0001f)
-        assertEquals(0f, committedLeft.background.translationX, 0.0001f)
-        assertEquals(0f, committedLeft.background.scrimAlpha, 0.0001f)
+        assertEquals(0f, committed.foreground.alpha, 0.0001f)
+        assertTrue(committed.foreground.scale < fullDragLeft.foreground.scale)
+        assertEquals(width * 0.24f, committed.foreground.translationX, 0.01f)
+        assertEquals(0f, committed.foreground.translationY, 0.0001f)
+        assertEquals(0f, committed.background.scrimAlpha, 0.0001f)
     }
 
     @Test
@@ -195,24 +225,33 @@ class NavMotionAndTokensTest {
         assertTrue(state.isPredictiveCommitInFlight)
         assertEquals(0.4f, state.commitStartRawProgress, 0.0001f)
 
-        // Calling beginPop while predictive commit is in-flight must NOT overwrite mode or clear state.
         state.beginPop()
         assertEquals(NavTransitionMode.PredictivePop, state.mode)
         assertTrue(state.isGestureCommitted)
 
-        // Settling the transition clears predictive commit state so subsequent button pops work normally.
         state.onTransitionSettled()
         assertFalse(state.isGestureCommitted)
         assertFalse(state.isPredictiveCommitInFlight)
 
         state.beginPop()
         assertEquals(NavTransitionMode.Pop, state.mode)
+    }
 
-        // Starting a fresh predictive gesture resets state cleanly.
-        state.beginPredictivePop(NavigationEvent.EDGE_RIGHT)
-        assertFalse(state.isGestureCommitted)
-        assertEquals(NavigationEvent.EDGE_RIGHT, state.gestureSwipeEdge)
-        assertEquals(0f, state.commitStartRawProgress, 0.0001f)
+    @Test
+    fun deviceCornerRadiiInterpolatesSmoothlyFromZeroAtRestToPhysicalCorners() {
+        val corners = DeviceCornerRadiiPx(
+            topStartPx = 96f,
+            topEndPx = 96f,
+            bottomEndPx = 48f,
+            bottomStartPx = 48f,
+            topStartFixed = true,
+            topEndFixed = true,
+            bottomEndFixed = false,
+            bottomStartFixed = false,
+        )
+        assertEquals(0f, corners.maxRadiusAt(0f, fallbackCornerPx = 48f), 0.01f)
+        assertEquals(48f, corners.maxRadiusAt(0.5f, fallbackCornerPx = 48f), 0.01f)
+        assertEquals(96f, corners.maxRadiusAt(1.0f, fallbackCornerPx = 48f), 0.01f)
     }
 
     @Test
@@ -244,19 +283,5 @@ class NavMotionAndTokensTest {
 
         assertEquals(0f, calculateTopBarDividerAlpha(0f, 0f, density), 0.0001f)
         assertEquals(1f, calculateTopBarDividerAlpha(-120f, 1f, density), 0.0001f)
-    }
-
-    @Test
-    fun predictiveBackEasingsKeepCardOpaqueDuringDragAndRoundCornersEarly() {
-        assertEquals(0f, PredictiveBackLateFadeEasing.transform(0f), 0.0001f)
-        assertEquals(0f, PredictiveBackLateFadeEasing.transform(0.5f), 0.0001f)
-        assertEquals(0f, PredictiveBackLateFadeEasing.transform(0.72f), 0.0001f)
-        assertTrue(PredictiveBackLateFadeEasing.transform(0.86f) in 0.45f..0.55f)
-        assertEquals(1f, PredictiveBackLateFadeEasing.transform(1f), 0.0001f)
-
-        assertEquals(0f, PredictiveBackEarlyCornerEasing.transform(0f), 0.0001f)
-        assertTrue(PredictiveBackEarlyCornerEasing.transform(0.175f) in 0.45f..0.55f)
-        assertEquals(1f, PredictiveBackEarlyCornerEasing.transform(0.35f), 0.0001f)
-        assertEquals(1f, PredictiveBackEarlyCornerEasing.transform(1f), 0.0001f)
     }
 }

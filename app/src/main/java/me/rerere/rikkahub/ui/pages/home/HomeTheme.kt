@@ -1,19 +1,21 @@
 package me.rerere.rikkahub.ui.pages.home
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import me.rerere.rikkahub.ui.components.nav.ClaudeSpring1500
+import me.rerere.rikkahub.ui.components.nav.ClaudeSpring400
+import me.rerere.rikkahub.ui.components.nav.ClaudeSpring800
 import me.rerere.rikkahub.ui.theme.surfaceTokens
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.pow
-import kotlin.math.sin
 
 /**
  * Semantic color projection for the Home shell, derived strictly from [MaterialTheme.surfaceTokens]
@@ -71,38 +73,48 @@ fun rememberHomePalette(): HomePalette {
     }
 }
 
+internal const val CLAUDE_TAB_FLOURISH_DURATION_MS = 460
+
+/**
+ * Claude Android v2 verified motion specs for Home bottom bar & controls (REPORT-v2 §2.6, §6.2).
+ */
 internal object HomeMotion {
-    fun pagerSpring(distance: Int): SpringSpec<Float> = spring(
-        dampingRatio = if (distance > 1) 0.90f else 0.86f,
-        stiffness = if (distance > 1) 460f else 420f,
+    /** Active tab indicator slide ("lit tab"): `Spring(1.0, 1500, threshold = 0.01)`. */
+    val litTabSpring: SpringSpec<Float> = ClaudeSpring1500
+
+    /** Active tab indicator opacity ("lit tab alpha"): `Spring(1.0, 400)`. */
+    val litTabAlphaSpring: SpringSpec<Float> = ClaudeSpring400
+
+    /** Tab icon ink coloring ("tab ink"): `Spring(1.0, 800)`. */
+    val tabInkSpring: SpringSpec<Float> = ClaudeSpring800
+
+    /** Tab icon flourish ramp on selection ("tab flourish"): `tween(460ms, Linear)`. */
+    val tabFlourishSpec: TweenSpec<Float> = tween(
+        durationMillis = CLAUDE_TAB_FLOURISH_DURATION_MS,
+        delayMillis = 0,
+        easing = LinearEasing,
     )
 
-    val pillGlideSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.80f,
-        stiffness = 480f,
-    )
-
+    /** Snappy press feedback matching Claude `gk.D = Spring(0.9, 1400)`. */
     val pressSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.68f,
-        stiffness = 740f,
+        dampingRatio = 0.9f,
+        stiffness = 1400f,
     )
 
-    val iconBounceUp: SpringSpec<Float> = spring(
-        dampingRatio = 0.58f,
-        stiffness = 620f,
-    )
-
-    val iconBounceSettle: SpringSpec<Float> = spring(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = 440f,
+    /** Badge pop-in matching Claude `gj.B = Spring(0.6, 800)`. */
+    val badgePopSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.6f,
+        stiffness = 800f,
     )
 }
 
+@Immutable
 internal data class TabPillMetrics(
     val leftPx: Float,
     val widthPx: Float,
 )
 
+@Immutable
 internal data class PageTransformValues(
     val scale: Float,
     val alpha: Float,
@@ -110,38 +122,49 @@ internal data class PageTransformValues(
 )
 
 /**
- * Computes the continuous horizontal bounds of the active tab indicator pill.
- * The pill glides smoothly across slots and subtly elongates mid-transition for a liquid feel.
+ * Computes the horizontal bounds of the active "lit tab" indicator (`d48.b94`, REPORT-v2 §2.6).
+ *
+ * When [maxIndicatorWidthPx] is positive, the indicator is capped and centered inside each equal
+ * tab cell for clean visual proportion; when `0f`, it spans the full equal cell width.
+ * Mirrors cleanly under RTL.
  */
-internal fun calculateSlidingPillMetrics(
-    rowWidthPx: Float,
+internal fun calculateLitTabMetrics(
+    totalWidthPx: Float,
     tabCount: Int,
-    position: Float,
-    maxPillWidthPx: Float,
-    minInsetPx: Float,
+    litTabPosition: Float,
+    horizontalPaddingPx: Float = 0f,
+    itemSpacingPx: Float = 0f,
+    maxIndicatorWidthPx: Float = 0f,
+    isRtl: Boolean = false,
 ): TabPillMetrics {
-    if (tabCount <= 0 || rowWidthPx <= 0f) return TabPillMetrics(0f, 0f)
-    val clampedPos = position.coerceIn(0f, (tabCount - 1).toFloat())
-    val slotWidth = rowWidthPx / tabCount
-    val baseWidth = minOf(maxPillWidthPx, (slotWidth - minInsetPx * 2f).coerceAtLeast(slotWidth * 0.58f))
-    val fraction = clampedPos - floor(clampedPos)
-    val stretchFactor = 1f + 0.16f * sin(PI * fraction).toFloat()
-    val width = (baseWidth * stretchFactor).coerceAtMost(slotWidth * 1.14f).coerceAtMost(rowWidthPx)
-    val centerX = (clampedPos + 0.5f) * slotWidth
-    val left = (centerX - width / 2f).coerceIn(0f, (rowWidthPx - width).coerceAtLeast(0f))
-    return TabPillMetrics(leftPx = left, widthPx = width)
+    if (tabCount <= 0 || totalWidthPx <= 0f) return TabPillMetrics(0f, 0f)
+    val clampedPos = litTabPosition.coerceIn(0f, (tabCount - 1).toFloat())
+    val totalSpacing = itemSpacingPx * (tabCount - 1).coerceAtLeast(0)
+    val availableWidth = (totalWidthPx - 2f * horizontalPaddingPx - totalSpacing).coerceAtLeast(0f)
+    val cellWidth = availableWidth / tabCount
+    val indicatorWidth = if (maxIndicatorWidthPx > 0f) {
+        minOf(maxIndicatorWidthPx, cellWidth)
+    } else {
+        cellWidth
+    }
+    val cellCenterX = horizontalPaddingPx + clampedPos * (cellWidth + itemSpacingPx) + cellWidth * 0.5f
+    val rawLeft = cellCenterX - indicatorWidth * 0.5f
+    val left = if (isRtl) {
+        (totalWidthPx - rawLeft - indicatorWidth).coerceIn(0f, (totalWidthPx - indicatorWidth).coerceAtLeast(0f))
+    } else {
+        rawLeft.coerceIn(0f, (totalWidthPx - indicatorWidth).coerceAtLeast(0f))
+    }
+    return TabPillMetrics(leftPx = left, widthPx = indicatorWidth)
 }
 
 /**
- * Continuous selection weight in [0f, 1f] for a tab at [tabIndex] given the indicator's fractional position.
+ * Continuous selection weight in `[0f, 1f]` for a tab at [tabIndex] given the indicator's fractional position.
  */
 internal fun tabSelectionProgress(tabIndex: Int, pagerPosition: Float): Float =
     (1f - abs(pagerPosition - tabIndex)).coerceIn(0f, 1f)
 
 /**
- * Depth, scale, and alpha curves for each page inside the home HorizontalPager.
- * Uses a gentle nonlinear damping curve so pages feel solid during swipes and whisper cleanly
- * past intermediate slots during multi-tab jumps.
+ * Depth, scale, and alpha curves for auxiliary pager surfaces.
  */
 internal fun pageTransitionValues(
     pageOffset: Float,

@@ -10,62 +10,63 @@ import org.junit.Test
 
 class HomeUiMetricsTest {
     @Test
-    fun slidingPillCentersOnEachSlotAtRest() {
-        val rowWidth = 400f
-        val maxPill = 74f
-        val minInset = 6f
+    fun litTabMetricsCenterCappedIndicatorInsideEqualCellsAndMirrorInRtl() {
+        val totalWidth = 412f
+        val spacing = 4f
+        val maxPill = 64f
+        // 4 cells + 3 gaps of 4px = 400px -> each cell is 100px wide, indicator is 64px centered
         for (index in 0..3) {
-            val metrics = calculateSlidingPillMetrics(
-                rowWidthPx = rowWidth,
+            val ltr = calculateLitTabMetrics(
+                totalWidthPx = totalWidth,
                 tabCount = 4,
-                position = index.toFloat(),
-                maxPillWidthPx = maxPill,
-                minInsetPx = minInset,
+                litTabPosition = index.toFloat(),
+                horizontalPaddingPx = 0f,
+                itemSpacingPx = spacing,
+                maxIndicatorWidthPx = maxPill,
+                isRtl = false,
             )
-            val expectedCenter = (index + 0.5f) * 100f
-            val actualCenter = metrics.leftPx + metrics.widthPx / 2f
-            assertEquals(maxPill, metrics.widthPx, 0.01f)
-            assertEquals(expectedCenter, actualCenter, 0.01f)
+            val expectedCenter = index * 104f + 50f
+            assertEquals(maxPill, ltr.widthPx, 0.01f)
+            assertEquals(expectedCenter, ltr.leftPx + ltr.widthPx * 0.5f, 0.01f)
+
+            val rtl = calculateLitTabMetrics(
+                totalWidthPx = totalWidth,
+                tabCount = 4,
+                litTabPosition = index.toFloat(),
+                horizontalPaddingPx = 0f,
+                itemSpacingPx = spacing,
+                maxIndicatorWidthPx = maxPill,
+                isRtl = true,
+            )
+            assertEquals(maxPill, rtl.widthPx, 0.01f)
+            assertEquals(totalWidth - expectedCenter, rtl.leftPx + rtl.widthPx * 0.5f, 0.01f)
         }
     }
 
     @Test
-    fun slidingPillStretchesSmoothlyMidTransitionAndStaysWithinBounds() {
-        val rest = calculateSlidingPillMetrics(
-            rowWidthPx = 400f,
+    fun litTabMetricsSpanFullCellWhenUncappedAndHandleEmptyInputSafely() {
+        val full = calculateLitTabMetrics(
+            totalWidthPx = 412f,
             tabCount = 4,
-            position = 1f,
-            maxPillWidthPx = 74f,
-            minInsetPx = 6f,
+            litTabPosition = 1.5f,
+            itemSpacingPx = 4f,
+            maxIndicatorWidthPx = 0f,
         )
-        val mid = calculateSlidingPillMetrics(
-            rowWidthPx = 400f,
-            tabCount = 4,
-            position = 1.5f,
-            maxPillWidthPx = 74f,
-            minInsetPx = 6f,
-        )
-        assertTrue("Expected pill to stretch mid-glide", mid.widthPx > rest.widthPx)
-        assertEquals(200f, mid.leftPx + mid.widthPx / 2f, 0.01f)
+        assertEquals(100f, full.widthPx, 0.01f)
+        assertEquals(1.5f * 104f, full.leftPx, 0.01f)
 
-        // Narrow pane clamping check
-        val narrow = calculateSlidingPillMetrics(
-            rowWidthPx = 180f,
-            tabCount = 4,
-            position = 3.4f,
-            maxPillWidthPx = 74f,
-            minInsetPx = 6f,
-        )
-        assertTrue(narrow.leftPx >= 0f)
-        assertTrue(narrow.leftPx + narrow.widthPx <= 180.01f)
+        val zero = calculateLitTabMetrics(0f, 4, 1f)
+        assertEquals(0f, zero.widthPx, 0.001f)
+        val noTabs = calculateLitTabMetrics(400f, 0, 0f)
+        assertEquals(0f, noTabs.widthPx, 0.001f)
     }
 
     @Test
-    fun slidingPillHandlesEmptyInputSafely() {
-        val zero = calculateSlidingPillMetrics(0f, 4, 1f, 74f, 6f)
-        assertEquals(0f, zero.widthPx, 0.001f)
-        val noTabs = calculateSlidingPillMetrics(400f, 0, 0f, 74f, 6f)
-        assertEquals(0f, noTabs.widthPx, 0.001f)
+    fun flourishImpulseStartsAndEndsAtZeroWithMidPeak() {
+        assertEquals(0f, claudeFlourishImpulse(0f), 0.0001f)
+        assertEquals(1f, claudeFlourishImpulse(0.35f), 0.001f)
+        assertTrue(claudeFlourishImpulse(0.6f) in 0.1f..0.7f)
+        assertEquals(0f, claudeFlourishImpulse(1f), 0.0001f)
     }
 
     @Test
@@ -117,33 +118,52 @@ class HomeUiMetricsTest {
     }
 
     @Test
-    fun tabHistoryWalksBackThroughVisitedTabsUntilHomeRoot() {
+    fun selectSectionSmartResetAndMruWalkBackMatchClaudeK41Spec() {
         val state = HomeTabHistoryState()
         assertEquals(HomeTab.Conversations, state.currentTab)
+        assertEquals(RootBackPolicy.LeavesApp, state.rootBackPolicy)
         assertFalse(state.canGoBack)
         assertNull(state.peekBackTarget())
 
-        assertTrue(state.selectTab(HomeTab.Documents))
-        assertTrue(state.selectTab(HomeTab.Agent))
-        assertTrue(state.selectTab(HomeTab.Workflow))
+        val r1 = state.selectTab(HomeTab.Documents)
+        assertTrue(r1.tabChanged)
+        assertFalse(r1.showList)
+        assertTrue(r1.closedOverlays)
+        assertEquals(TabResetMode.PopToRoot, r1.resolvedReset)
+        assertEquals(RootBackPolicy.WalksBack, state.rootBackPolicy)
+
+        assertTrue(state.selectTab(HomeTab.Agent).tabChanged)
+        assertTrue(state.selectTab(HomeTab.Workflow).tabChanged)
         assertEquals(
             listOf(HomeTab.Conversations, HomeTab.Documents, HomeTab.Agent),
             state.history,
         )
         assertEquals(HomeTabViewState(HomeTab.Agent), state.peekBackTarget())
 
+        // Re-tapping active tab uses StackCopy + emits ShowList without mutating MRU history.
+        val retap = state.selectTab(HomeTab.Workflow)
+        assertFalse(retap.tabChanged)
+        assertTrue(retap.showList)
+        assertEquals(TabResetMode.StackCopy, retap.resolvedReset)
+        assertEquals(
+            listOf(HomeTab.Conversations, HomeTab.Documents, HomeTab.Agent),
+            state.history,
+        )
+
+        // Back walks MRU history in reverse until returning to Conversations and exiting cleanly.
         assertTrue(state.popBack())
         assertEquals(HomeTab.Agent, state.currentTab)
         assertTrue(state.popBack())
         assertEquals(HomeTab.Documents, state.currentTab)
         assertTrue(state.popBack())
         assertEquals(HomeTab.Conversations, state.currentTab)
+        assertEquals(RootBackPolicy.LeavesApp, state.rootBackPolicy)
         assertFalse(state.canGoBack)
         assertFalse(state.popBack())
     }
 
     @Test
-    fun tabHistoryDeduplicatesMruRevisitsAndResetsOnExplicitHomeTap() {
+    fun tabHistoryDeduplicatesMruRevisitsAnchorsHomeAndRespectsBackPriorityTree() {
         val state = HomeTabHistoryState()
         state.selectTab(HomeTab.Documents)
         state.selectTab(HomeTab.Agent)
@@ -155,26 +175,26 @@ class HomeUiMetricsTest {
             listOf(HomeTab.Conversations, HomeTab.Agent, HomeTab.Workflow),
             state.history,
         )
-        assertFalse("Selecting current tab should report unchanged", state.selectTab(HomeTab.Documents))
 
-        // Explicitly tapping Home tab clears history so Back exits cleanly.
-        assertTrue(state.selectTab(HomeTab.Conversations))
+        // Explicitly tapping Conversations anchors back at Home so Back exits cleanly.
+        state.selectTab(HomeTab.Conversations)
         assertTrue(state.history.isEmpty())
-        assertFalse(state.canGoBack)
-    }
+        assertEquals(RootBackPolicy.LeavesApp, state.rootBackPolicy)
 
-    @Test
-    fun tabHistoryPrioritizesAssistantsSubviewBeforeExitingHome() {
-        val state = HomeTabHistoryState()
+        // Back decision priority: Claimed > DismissOverlay > PopSubview > ExitApp.
         state.toggleAssistants()
-        assertTrue(state.assistants)
-        assertTrue(state.canGoBack)
-        assertEquals(HomeTabViewState(HomeTab.Conversations, assistants = false), state.peekBackTarget())
-
+        assertEquals(
+            HomeBackDecision.Claimed,
+            state.resolveBackDecision(hasClaimedBack = true, hasDismissibleOverlay = true),
+        )
+        assertEquals(
+            HomeBackDecision.DismissOverlay,
+            state.resolveBackDecision(hasClaimedBack = false, hasDismissibleOverlay = true),
+        )
+        assertEquals(HomeBackDecision.PopSubview, state.resolveBackDecision())
         assertTrue(state.popBack())
         assertFalse(state.assistants)
-        assertEquals(HomeTab.Conversations, state.currentTab)
-        assertFalse(state.canGoBack)
+        assertEquals(HomeBackDecision.ExitApp, state.resolveBackDecision())
     }
 
     @Test
@@ -188,6 +208,7 @@ class HomeUiMetricsTest {
         }!!
         val restored = HomeTabHistoryState.Saver.restore(saved)!!
         assertEquals(HomeTab.Workflow, restored.currentTab)
+        assertEquals(RootBackPolicy.WalksBack, restored.rootBackPolicy)
         assertEquals(listOf(HomeTab.Conversations, HomeTab.Documents), restored.history)
         assertFalse(restored.assistants)
     }
