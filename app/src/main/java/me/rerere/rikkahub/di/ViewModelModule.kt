@@ -196,4 +196,10 @@ val viewModelModule = module {
             settingsStore = get(),
         )
     }
+    viewModel {
+        me.rerere.rikkahub.ui.pages.codeeditor.CodeEditorVM(
+            client = get(),
+            store = get(),
+        )
+    }
 }

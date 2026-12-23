@@ -790,6 +790,10 @@ class RouteActivity : ComponentActivity() {
                                     collectionName = key.collectionName,
                                 )
                             }
+
+                            entry<Screen.CodeEditor> {
+                                me.rerere.rikkahub.ui.pages.codeeditor.CodeEditorPage()
+                            }
                         }
                     )
                     if (BuildConfig.DEBUG) {
@@ -1082,4 +1086,7 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data class PocketBaseCollection(val collectionName: String) : Screen
+
+    @Serializable
+    data object CodeEditor : Screen
 }

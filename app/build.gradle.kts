@@ -438,6 +438,10 @@ dependencies {
     // sqlite-android (requery SQLite for Android)
     implementation(libs.sqlite.android)
 
+    // Sora Editor
+    implementation(platform(libs.sora.editor.bom))
+    implementation(libs.sora.editor)
+
     // modules
     implementation(project(":ai"))
     implementation(project(":web"))

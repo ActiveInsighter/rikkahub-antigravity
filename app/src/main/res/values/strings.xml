@@ -1989,6 +1989,8 @@
   <string name="home_server_summary">Beszel · Live metrics and alerts</string>
   <string name="home_database">Database</string>
   <string name="home_database_summary">PocketBase · Tables, records and SQL</string>
+  <string name="home_code_editor">Code Editor</string>
+  <string name="home_code_editor_summary">Sora Editor · Cloud compile &amp; run</string>
   <string name="home_new_chat">New chat</string>
   <string name="home_docs_sites">Sites</string>
   <string name="home_recent_reading_empty">Recently opened documents will appear here.</string>

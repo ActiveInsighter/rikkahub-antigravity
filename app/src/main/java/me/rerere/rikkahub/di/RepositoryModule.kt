@@ -159,6 +159,8 @@ val repositoryModule = module {
     single { me.rerere.rikkahub.data.beszel.BeszelClient(get()) }
     single { me.rerere.rikkahub.data.pocketbase.PocketBaseSettingsStore(get()) }
     single { me.rerere.rikkahub.data.pocketbase.PocketBaseClient(get(), get()) }
+    single { me.rerere.rikkahub.data.codeeditor.CodeEditorStore(get()) }
+    single { me.rerere.rikkahub.data.codeeditor.OnlineCompilerClient(get()) }
 
     single {
         DeepSeekMigrator(get(), get(), get(), get())

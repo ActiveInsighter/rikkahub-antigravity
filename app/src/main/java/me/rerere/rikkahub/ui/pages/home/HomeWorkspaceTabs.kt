@@ -48,6 +48,7 @@ import me.rerere.hugeicons.stroke.CloudServer
 import me.rerere.hugeicons.stroke.Database02
 import me.rerere.hugeicons.stroke.Download01
 import me.rerere.hugeicons.stroke.GitFork
+import me.rerere.hugeicons.stroke.SourceCode
 import me.rerere.hugeicons.stroke.Sparkles
 import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.R
@@ -569,6 +570,8 @@ internal fun WorkflowTab(
     val metrics = stringResource(R.string.home_server_summary)
     val database = stringResource(R.string.home_database)
     val records = stringResource(R.string.home_database_summary)
+    val codeEditor = stringResource(R.string.home_code_editor)
+    val codeEditorSummary = stringResource(R.string.home_code_editor_summary)
     val updates = stringResource(R.string.apk_updates_title)
     val installedVersion = if (usesAntigravityUpdates) {
         stringResource(
@@ -609,6 +612,12 @@ internal fun WorkflowTab(
                         title = database,
                         subtitle = records,
                         onClick = { nav.navigate(Screen.PocketBase) },
+                    ),
+                    HomeGroupEntry(
+                        icon = HugeIcons.SourceCode,
+                        title = codeEditor,
+                        subtitle = codeEditorSummary,
+                        onClick = { nav.navigate(Screen.CodeEditor) },
                     ),
                 ),
                 palette = palette,

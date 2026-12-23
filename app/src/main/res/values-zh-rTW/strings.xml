@@ -1983,6 +1983,8 @@
   <string name="home_server_summary">Beszel · 即時指標與警報</string>
   <string name="home_database">資料庫</string>
   <string name="home_database_summary">PocketBase · 資料表、記錄與 SQL</string>
+  <string name="home_code_editor">程式碼編輯器</string>
+  <string name="home_code_editor_summary">Sora Editor · 雲端編譯與執行</string>
   <string name="home_new_chat">新對話</string>
   <string name="home_docs_sites">文件站點</string>
   <string name="home_recent_reading_empty">最近閱讀過的文件會顯示在這裡。</string>
